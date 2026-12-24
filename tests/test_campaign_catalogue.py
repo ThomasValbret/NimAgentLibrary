@@ -25,12 +25,88 @@ from campaign_credentials import CredentialError
 
 
 def plan(repetitions=1):
-    return c.build_plan("a" * 40, {"version": c.VERSION, "models": list(c.MODELS),
+    return c.build_plan("a" * 40, {"version": c.VERSION, "models": list(c.DEFAULT_CATALOGUE_MODELS),
                         "repetitions": repetitions, "catalogue_token_cap": 2048,
                         "budget_usd_micros": 3_000_000}, {"nim": "fixture"}, "b" * 64)
 
 
 class CatalogueCampaignTests(unittest.TestCase):
+    def test_explicit_mixed_matrix_527_roundtrip_and_budget(self):
+        cases = ["catalogue-code-varied", "catalogue-documents-varied", "catalogue-documents-long",
+                 "catalogue-documents-navigation-mission", "catalogue-code-repair",
+                 "catalogue-code-repair-python-affine", "catalogue-code-repair-python-clamp",
+                 "catalogue-code-repair-typescript-affine"]
+        arms = ["omit=stable", "before_history=progressive", "before_decision=progressive",
+                "before_history=handoff", "before_history=recovery_only"]
+        settings = dict(plan()["settings"], models=list(c.MODELS),
+            cases=cases, arms=arms, architectures=["react","review","metacognition"],
+            repetitions=2, max_steps=16, trajectory_max_steps=8,
+            context_limit_tokens=131072, budget_usd_micros=15000000, parallelism=10)
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["lanes"]),5)
+        self.assertEqual(len(p["jobs"]),1200)
+        self.assertEqual(p["max_posts"],28800)
+        self.assertEqual(p["job_seconds"],64*c.REQUEST_SECONDS+120)
+        self.assertEqual(p["budget_usd_micros"],15_000_000)
+        self.assertEqual(p["provider_budgets_usd_micros"],{"ollama":15_000_000})
+        self.assertEqual(sum(lane["max_posts"] for lane in p["lanes"]),p["max_posts"])
+        self.assertEqual({lane["base_url"] for lane in p["lanes"]},{"https://ollama.com/api"})
+        self.assertEqual([lane["model"] for lane in p["lanes"]],settings["models"])
+        self.assertEqual({lane["model"]:lane["input_usd_micros_per_million"] for lane in p["lanes"]},
+                         {"gpt-oss:120b":150000,"deepseek-v4.1-flash:1017":300000,
+                          "gemma4:31b":140000,"glm-5.3-flash":150000,"beam":125000})
+        self.assertEqual(c.multilingual_controls(settings),tuple(cases[-3:]))
+        groups = {}
+        for job in p["jobs"]:
+            stages = len(fixtures.stages_for(job["case_id"]))
+            self.assertEqual(job["max_steps"],8 if stages>1 else 16)
+            self.assertEqual(job["max_posts"],stages*job["max_steps"])
+            self.assertEqual(job["max_tool_calls"],job["max_posts"])
+            groups.setdefault(job["block_id"],[]).append(job)
+        self.assertEqual(len(groups),240)
+        self.assertEqual(len(set(j["id"] for j in p["jobs"])),1200)
+        for group in groups.values():
+            self.assertEqual({(j["placement"],j["catalogue_ranking"]) for j in group},
+                             {tuple(a.split("=")) for a in arms})
+            self.assertEqual({j["position"] for j in group},set(range(1,6)))
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in group}),1)
+        self.assertNotEqual(p["jobs"][0]["case_id"],next(j["case_id"] for j in p["jobs"] if j["repetition"]==2))
+        self.assertEqual(len({j["lane_id"] for j in p["jobs"]}),5)
+        for bad in ({"budget_usd_micros":15_000_001}, {"cases":cases+[cases[0]]}, {"cases":["not-a-fixture"]},
+                    {"cases":[]}, {"arms":arms+[arms[0]]}, {"arms":arms[1:]},
+                    {"arms":["omit=progressive",arms[1]]}, {"arms":[arms[0],"before_history=learned"]},
+                    {"corpus_profile":"long"}, {"placements":["omit","before_history"]},
+                    {"catalogue_ranking":"lexical"}, {"trajectory_max_steps":16},
+                    {"max_steps":4}, {"model_placements":{m:"before_history" for m in settings["models"]}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,**bad),{},"b"*64)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td).resolve()
+            worker = out/"worker-bin/catalogue-worker"
+            worker.parent.mkdir()
+            worker.write_bytes(b"fixture")
+            frozen = c.build_plan("a"*40,settings,{},c.offline.file_hash(worker))
+            (out/"plan.json").write_text(json.dumps(frozen))
+            argv = make_card(out,527,sha256(frozen),"/private/keys")["commands"][0]
+            self.assertEqual(argv[argv.index("--cases")+1:argv.index("--cases")+1+len(cases)],cases)
+            self.assertEqual(argv[argv.index("--arms")+1:argv.index("--arms")+1+len(arms)],arms)
+            self.assertEqual(argv[argv.index("--trajectory-max-steps")+1],"8")
+            self.assertEqual(argv[argv.index("--budget-usd")+1],"15")
+            self.assertEqual(argv[argv.index("--authorize-plan")+1],sha256(frozen))
+
+    def test_mixed_plan_status_checks_only_selected_multilingual_controls(self):
+        settings = dict(plan()["settings"], models=["beam"], cases=["catalogue-documents-long",
+            "catalogue-code-repair-python-clamp"], arms=["omit=stable","before_history=handoff"],
+            max_steps=16, trajectory_max_steps=8)
+        p = c.build_plan("a"*40,settings,{},"b"*64)
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td).resolve()
+            with c.offline.campaign_lock(out):
+                c.offline.atomic_json(out/"plan.json",p)
+            observed=status.inspect(out)
+            self.assertEqual(set(observed["stages"]),set(status.STAGES)|{"multilingual-catalogue-code-repair-python-clamp"})
+            self.assertEqual(observed["ledger"],"absent")
+
     def test_cycle_is_paired_against_progressive_at_each_fixed_placement(self):
         settings = dict(plan()["settings"], architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
@@ -188,7 +264,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertNotEqual(sha256(p),sha256(c.build_plan("a"*40,dict(settings,parallelism=1),{},"b"*64)))
 
     def test_reactive_paired_plan_and_unobserved_pairs(self):
-        settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
+        settings = dict(plan()["settings"], models=list(c.DEFAULT_CATALOGUE_MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
             max_steps=8, corpus_profile="long", catalogue_ranking="reactive_paired",
             placements=["omit","before_history"])
@@ -223,7 +299,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertEqual(agg["paired_normalized_deltas"]["prompt_tokens"],{"n":0,"sum":None})
 
     def test_single_mission_panel_requests_one_global_task_and_four_targets(self):
-        p = c.build_plan("a"*40, dict(models=list(c.MODELS),architectures=["review","metacognition"],
+        p = c.build_plan("a"*40, dict(models=list(c.DEFAULT_CATALOGUE_MODELS),architectures=["review","metacognition"],
             repetitions=10,catalogue_token_cap=2048,context_limit_tokens=131072,
             budget_usd_micros=8000000,max_steps=16,corpus_profile="mission",
             catalogue_ranking="progressive_paired",placements=["omit","before_history"]),{},"b"*64)
@@ -268,7 +344,7 @@ class CatalogueCampaignTests(unittest.TestCase):
                 with self.assertRaises(c.offline.CampaignError): live.worker_result(path,j)
 
     def test_navigation_panel_preserves_old_mission_plan(self):
-        settings = dict(models=list(c.MODELS),architectures=["react","review","metacognition"],
+        settings = dict(models=list(c.DEFAULT_CATALOGUE_MODELS),architectures=["react","review","metacognition"],
             repetitions=10,catalogue_token_cap=2048,context_limit_tokens=131072,
             budget_usd_micros=8000000,max_steps=16,corpus_profile="navigation",
             catalogue_ranking="progressive_paired",placements=["omit","before_history"])
@@ -281,7 +357,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertEqual(set(fixtures.MISSION_CASES),{"catalogue-code-mission","catalogue-documents-mission"})
 
     def test_progressive_pair_is_normalized_and_usage_matched_only_when_observed(self):
-        settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
+        settings = dict(plan()["settings"], models=list(c.DEFAULT_CATALOGUE_MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
             max_steps=8, corpus_profile="long", catalogue_ranking="progressive_paired",
             placements=["omit","before_history"])
@@ -315,7 +391,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertFalse(shifted["quality_matched"])
 
     def test_all_rankings_plan_retains_admitted_stable_training_control(self):
-        settings = dict(plan()["settings"], models=list(c.MODELS), architectures=["review","metacognition"],
+        settings = dict(plan()["settings"], models=list(c.DEFAULT_CATALOGUE_MODELS), architectures=["review","metacognition"],
             repetitions=10, context_limit_tokens=131072, budget_usd_micros=8000000,
             max_steps=8, corpus_profile="long", catalogue_ranking="all_rankings",
             placements=["omit","before_history"])
@@ -333,7 +409,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         self.assertTrue(all(not r["observed"] for r in report["ranking_pairs"]+report["reactive_pairs"]))
 
     def test_varied_balanced_families_and_sources(self):
-        p = c.build_plan("a"*40, dict(models=list(c.MODELS), architectures=["review","metacognition"],
+        p = c.build_plan("a"*40, dict(models=list(c.DEFAULT_CATALOGUE_MODELS), architectures=["review","metacognition"],
             repetitions=12, catalogue_token_cap=2048, context_limit_tokens=65536,
             budget_usd_micros=6_000_000, max_steps=8, corpus_profile="varied",
             catalogue_ranking="paired", placements=["omit","before_latest_user","decision_tail"]), {}, "b"*64)
@@ -355,7 +431,7 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertEqual(j["repetition_family"], fixtures.repetition_family(j["case_id"],j["repetition"]))
 
     def test_long_trajectory_balanced_plan_and_stage_integrity(self):
-        settings = dict(models=list(c.MODELS), architectures=["review", "metacognition"],
+        settings = dict(models=list(c.DEFAULT_CATALOGUE_MODELS), architectures=["review", "metacognition"],
                         repetitions=6, catalogue_token_cap=2048, context_limit_tokens=131072,
                         budget_usd_micros=8_000_000, max_steps=8, corpus_profile="long",
                         catalogue_ranking="paired", placements=["omit", "before_history", "before_latest_user"])
@@ -753,6 +829,26 @@ class CatalogueCampaignTests(unittest.TestCase):
                     "credentials": "configured", "availability": "rejected", "http_status": 401})
                 self.assertEqual(key.stat().st_mode & 0o777, 0o644)
                 self.assertNotIn("fixture-only", err.getvalue())
+                # Exercise a mixed prepare -> generated authorization command
+                # through the real parser and selected native-control list.
+                mixed = root / "mixed-output"
+                self.assertEqual(c.main(["--prepare","--output",str(mixed),"--budget-usd","15",
+                    "--models","beam","glm-5.3-flash","--cases","catalogue-documents-long",
+                    "catalogue-code-repair-python-affine","--arms","omit=stable","before_history=handoff",
+                    "--max-steps","16","--trajectory-max-steps","8"]),0)
+                mixed_plan=c.offline.read_json(mixed/"plan.json")
+                self.assertEqual(len(mixed_plan["jobs"]),8)
+                self.assertEqual(mixed_plan["max_posts"],320)
+                self.assertEqual(status.inspect(mixed)["stages"],dict.fromkeys(
+                    status.STAGES+("multilingual-catalogue-code-repair-python-affine",),"passed"))
+                mixed_command=make_card(mixed,527,sha256(mixed_plan),key)["commands"][0][2:]
+                with patch.object(c,"preflight_availability",return_value={"available":False,
+                        "reason":"model_not_found","http_status":200}) as get, \
+                        patch.object(c.live,"execute_jobs") as posts, redirect_stderr(StringIO()):
+                    self.assertEqual(c.cli(mixed_command),2)
+                    self.assertEqual(get.call_count,2)
+                    posts.assert_not_called()
+                self.assertEqual(status.inspect(mixed)["reserved_posts"],0)
                 diagnostic = status.inspect(output)
                 self.assertEqual(diagnostic["reserved_posts"], 0)
                 self.assertEqual(diagnostic["availability"]["availability-rejected.json"][0]["http_status"], 401)

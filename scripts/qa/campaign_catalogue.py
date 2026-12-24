@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C05g controlled Ollama Cloud catalogue placement campaign; no local model server.
+"""Controlled Ollama Cloud catalogue placement campaign; no local model server.
 
 Reuse the native campaign's durable gateway/ledger and worker receipts. This
 separate operator entry point cannot consume or extend an older allowance.
@@ -42,12 +42,78 @@ MODELS = {
         profile="open-weight 31B tools/reasoning", use_max_completion_tokens=False,
         reasoning_effort=""),
 }
+# Keep historical CLI defaults and frozen plans unchanged. New lanes are opt-in.
+DEFAULT_CATALOGUE_MODELS = tuple(MODELS)
+NEW_MODELS = {
+    "glm-5.3-flash": (150000, 500000, "https://ollama.com/library/glm-5.3-flash",
+                       "long-context tool-using GLM family"),
+    "beam": (125000, 400000, "https://ollama.com/library/beam",
+             "long-context tool-using Reflection family"),
+}
+for model, (input_rate, output_rate, source, profile) in NEW_MODELS.items():
+    MODELS[model] = dict(protocol="ollama_chat", base_url="https://ollama.com/api",
+        context_tokens_bound=1048576, input_usd_micros_per_million=input_rate,
+        output_usd_micros_per_million=output_rate, service_tier="standard",
+        price_source=source, context_source=source, profile=profile,
+        use_max_completion_tokens=False, reasoning_effort="")
+MAX_BUDGET_USD_MICROS = 15_000_000
 CONTEXT = 32768
 OUTPUT = 2048
 POSTS = 12
 MAX_REPETITIONS = 30
 REQUEST_SECONDS = 120
 JOB_SECONDS = 1800
+CORPORA = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES,
+    "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES,
+    "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES,
+    "multilingual-repair": MULTILINGUAL_REPAIR_CASES}
+RANKINGS = ("stable", "lexical", "reactive", "progressive", "cycle", "objective",
+    "objective_adaptive", "relational", "coverage", "handoff", "action_silent",
+    "search_gated", "recovery_only")
+
+
+def selected_cases(settings):
+    profile = settings.get("corpus_profile", "standard")
+    if profile not in CORPORA:
+        raise ValueError("Unknown corpus profile")
+    if "cases" not in settings:
+        return CORPORA[profile]
+    cases = settings["cases"]
+    if (profile != "standard" or not isinstance(cases, list) or not cases
+            or any(not isinstance(case, str) or case not in ALL_CASES for case in cases)
+            or len(cases) != len(set(cases))):
+        raise ValueError("Explicit cases must be unique known fixtures, without another corpus profile")
+    return tuple(cases)
+
+
+def multilingual_controls(settings):
+    return tuple(case for case in selected_cases(settings) if case in MULTILINGUAL_REPAIR_CASES)
+
+
+def selected_arms(settings):
+    """Explicit, common intervention matrix; do not silently cross placements and rankings."""
+    if "arms" not in settings:
+        return None
+    if (settings.get("catalogue_ranking", "stable") != "stable"
+            or "placements" in settings or "model_placements" in settings):
+        raise ValueError("Explicit arms cannot be combined with a ranking/placement panel")
+    specs = settings["arms"]
+    if not isinstance(specs, list) or not 2 <= len(specs) <= len(PLACEMENTS) * len(RANKINGS):
+        raise ValueError("Expected a bounded list of explicit PLACEMENT=RANKING arms")
+    arms = []
+    for spec in specs:
+        if not isinstance(spec, str):
+            raise ValueError("Invalid catalogue arm")
+        placement, sep, ranking = spec.partition("=")
+        if (not sep or placement not in PLACEMENTS or ranking not in RANKINGS
+                or (placement == "omit" and ranking != "stable") or (placement, ranking) in arms):
+            raise ValueError("Invalid, duplicate or noncanonical catalogue arm")
+        arms.append((placement, ranking))
+    if ("omit", "stable") not in arms:
+        raise ValueError("Explicit arms require a unique omit=stable control")
+    return arms
+
+
 def build_plan(revision, settings, toolchain, worker_sha):
     selected = settings["models"]
     architectures = settings.get("architectures", ["react"])
@@ -63,33 +129,40 @@ def build_plan(revision, settings, toolchain, worker_sha):
             or any(not isinstance(value, str) or value == "omit" or value not in selected_placements
                    for value in model_placements.values())):
         raise ValueError("Model placements must assign each selected model one non-omit selected placement")
-    corpus_profile = settings.get("corpus_profile", "standard")
-    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES, "multilingual-repair": MULTILINGUAL_REPAIR_CASES}.get(corpus_profile)
+    cases = selected_cases(settings)
+    custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
     if type(parallelism) is not int or not 1 <= parallelism <= 10:
         raise ValueError("Invalid campaign execution parallelism")
     steps = settings.get("max_steps", 4)
-    questions = len(stages_for(cases[0])) if cases else 0
-    posts = questions * steps if type(steps) is int else 0
+    trajectory_steps = settings.get("trajectory_max_steps", steps)
+    if (type(steps) is not int or steps not in (4,8,16)
+            or type(trajectory_steps) is not int or trajectory_steps not in (4,8,16)
+            or trajectory_steps > steps or ("trajectory_max_steps" in settings and "cases" not in settings)):
+        raise ValueError("Invalid per-question step ceilings for the explicit case panel")
+    case_steps = {case: trajectory_steps if len(stages_for(case)) > 1 else steps for case in cases}
+    case_posts = {case: len(stages_for(case)) * limit for case, limit in case_steps.items()}
+    posts = max(case_posts.values())
     if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
             or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
             or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
             or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","search_gated_paired","recovery_probe_paired","catalogue_panel")
-            or cases is None
             or not isinstance(selected_placements, list) or len(selected_placements) < 2
             or len(selected_placements) != len(set(selected_placements))
             or not set(selected_placements) <= set(PLACEMENTS) or "omit" not in selected_placements
-            or type(steps) is not int or steps not in (4,8,16) or posts > 64
+            or posts > 64
             or context_limit not in (8192, 16384, 32768, 65536, 131072)
             or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
-            or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
+            or cap not in (512, 1024, 2048, 4096) or type(budget) is not int
+            or not 0 < budget <= MAX_BUDGET_USD_MICROS):
         raise ValueError("Invalid catalogue campaign settings")
     lanes, jobs = [], []
     for model_index, model in enumerate(selected):
         lane_id = f"ollama-{model_index+1}"
         lane = dict(MODELS[model], id=lane_id, provider="ollama", model=model,
                     max_completion_tokens=OUTPUT, budget_usd_micros=budget,
-                    price_date="2026-12-19", price_source="https://ollama.com/pricing")
+                    price_date="2026-12-24" if model in NEW_MODELS else "2026-12-19",
+                    price_source=MODELS[model]["price_source"] if model in NEW_MODELS else "https://ollama.com/pricing")
         lanes.append(lane)
     # A paired plan has a single omit control and both rank modes at each
     # non-omit placement. Rotate the entire arm list within each frozen block.
@@ -113,11 +186,26 @@ def build_plan(revision, settings, toolchain, worker_sha):
     arms = [(placement, mode) for placement in selected_placements
             for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
                          else (("stable",) if ranking in paired_modes else (ranking,)))]
+    if custom_arms is not None:
+        arms = custom_arms
+    paired = custom_arms is not None or ranking in paired_modes
     for repetition in range(1, rounds + 1):
-        for case_index, case in enumerate(cases):
+        # Mixed panels rotate both case and lane order before later budget
+        # censoring can concentrate on a single model/case. Keep old plans exact.
+        indices = list(range(len(cases)))
+        if "cases" in settings:
+            offset = ((repetition - 1) * max(1, len(cases)//2)) % len(cases)
+            indices = indices[offset:] + indices[:offset]
+        for case_index in indices:
+            case = cases[case_index]
             initial_digest = corpus_digest(case, repetition)
             updated_digest = corpus_digest(case, repetition, True)
-            for model_index, lane in enumerate(lanes):
+            lane_indices = list(range(len(lanes)))
+            if "cases" in settings:
+                offset = (repetition - 1 + case_index) % len(lanes)
+                lane_indices = lane_indices[offset:] + lane_indices[:offset]
+            for model_index in lane_indices:
+                lane = lanes[model_index]
                 arch_offset = (repetition - 1 + model_index + case_index) % len(architectures)
                 arch_order = architectures[arch_offset:] + architectures[:arch_offset]
                 model_arms = arms if model_placements is None else [
@@ -127,14 +215,14 @@ def build_plan(revision, settings, toolchain, worker_sha):
                     order = model_arms[offset:] + model_arms[:offset]
                     for position, (arm, mode) in enumerate(order):
                         block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
-                        jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if ranking in paired_modes else ""), lane_id=lane["id"],
+                        jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if paired else ""), lane_id=lane["id"],
                             case_id=case, architecture=architecture, round=repetition, repetition=repetition,
                             placement=arm, block_id=block, position=position+1,
                             catalogue_token_cap=cap, context_limit_tokens=context_limit,
                             initial_corpus_sha256=initial_digest,
                             updated_corpus_sha256=updated_digest,
-                            max_posts=posts, max_steps=steps, max_tool_calls=posts))
-                        if mode != "stable" or ranking in paired_modes: jobs[-1]["catalogue_ranking"] = mode
+                            max_posts=case_posts[case], max_steps=case_steps[case], max_tool_calls=case_posts[case]))
+                        if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
                         if case in FAMILY_CASES:
                             jobs[-1]["repetition_family"] = repetition_family(case, repetition)
     for lane in lanes:
@@ -479,7 +567,7 @@ def main(argv=None, *, diagnostics=None):
     mode.add_argument("--live", action="store_true", help="Run/resume a previously prepared exact plan")
     parser.add_argument("--output", required=True, type=Path, help="Private stable absolute path outside source")
     parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
-    parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(MODELS))
+    parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
@@ -487,7 +575,10 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
     parser.add_argument("--model-placements", nargs="+", metavar="MODEL=PLACEMENT",
                         help="Fix non-omit placement per selected model; omit remains paired")
-    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair", "objective-repair", "multilingual-repair"), default="standard")
+    parser.add_argument("--corpus-profile", choices=tuple(CORPORA), default="standard")
+    parser.add_argument("--cases", nargs="+", choices=ALL_CASES, help="Mixed panel of existing, exact fixtures")
+    parser.add_argument("--arms", nargs="+", metavar="PLACEMENT=RANKING", help="Explicit common intervention arms, including omit=stable")
+    parser.add_argument("--trajectory-max-steps", type=int, choices=(4,8,16), help="Separate per-question ceiling for multi-request cases in an explicit panel")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
     parser.add_argument("--parallelism", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
@@ -521,6 +612,12 @@ def main(argv=None, *, diagnostics=None):
         settings["model_placements"] = assignments
     if args.corpus_profile != "standard":
         settings["corpus_profile"] = args.corpus_profile
+    if args.cases is not None:
+        settings["cases"] = args.cases
+    if args.arms is not None:
+        settings["arms"] = args.arms
+    if args.trajectory_max_steps is not None:
+        settings["trajectory_max_steps"] = args.trajectory_max_steps
     if args.max_steps != 4:
         settings["max_steps"] = args.max_steps
     if args.parallelism != 1:
@@ -534,6 +631,8 @@ def main(argv=None, *, diagnostics=None):
     # Refuse duplicate panels before any durable state or compilation.
     if len(args.models) != len(set(args.models)):
         raise ValueError("Duplicate model")
+    build_plan(revision, settings, {}, "0" * 64)
+    controls = multilingual_controls(settings)
     if args.live and not (output / "plan.json").is_file():
         raise offline.CampaignError("Prepare this exact campaign first; zero model calls")
     with offline.campaign_lock(output):
@@ -543,18 +642,26 @@ def main(argv=None, *, diagnostics=None):
         checkout = offline.prepare_checkout(repo, revision, output, env)
         toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
                      for name in ("nim", "nimble")}
-        if settings.get("corpus_profile") == "multilingual-repair":
-            for name in ("python3","node","rustc","cc"):
+        if controls:
+            from catalogue_multilingual_fixtures import variant
+            languages = {variant(case)[0] for case in controls}
+            # Preserve the old full-multilingual plan fingerprint. Mixed panels
+            # require only their actually selected verifier backends.
+            executables = ["python3"] + (["node"] if languages & {"typescript", "javascript"} else []) \
+                + (["rustc"] if "rust" in languages else []) + (["cc"] if "c" in languages else [])
+            for name in executables:
                 diagnostics["code"] = "toolchain_" + name
                 toolchain[name] = offline.capture([name,"--version"],cwd=checkout,env=env).strip()
-            diagnostics["code"] = "toolchain_typescript"
-            toolchain["typescript_backend"] = offline.capture(
-                ["python3", str(checkout / "scripts/qa/catalogue_repair_verify.py"),
-                 "--probe-typescript-backend"], cwd=checkout, env=env).strip()
-            if toolchain["typescript_backend"] == "tsc":
-                toolchain["tsc"] = offline.capture(["tsc", "--version"], cwd=checkout, env=env).strip()
-            diagnostics["code"] = "toolchain_sqlite"
-            toolchain["sqlite"] = offline.capture(["python3","-c","import sqlite3; print(sqlite3.sqlite_version)"],cwd=checkout,env=env).strip()
+            if "typescript" in languages:
+                diagnostics["code"] = "toolchain_typescript"
+                toolchain["typescript_backend"] = offline.capture(
+                    ["python3", str(checkout / "scripts/qa/catalogue_repair_verify.py"),
+                     "--probe-typescript-backend"], cwd=checkout, env=env).strip()
+                if toolchain["typescript_backend"] == "tsc":
+                    toolchain["tsc"] = offline.capture(["tsc", "--version"], cwd=checkout, env=env).strip()
+            if "sql" in languages:
+                diagnostics["code"] = "toolchain_sqlite"
+                toolchain["sqlite"] = offline.capture(["python3","-c","import sqlite3; print(sqlite3.sqlite_version)"],cwd=checkout,env=env).strip()
             diagnostics.pop("code",None)
         binary = offline.private_subdirectory(output / "worker-bin") / "catalogue-worker"
         cache = offline.private_subdirectory(output / "compiler-cache")
@@ -565,8 +672,8 @@ def main(argv=None, *, diagnostics=None):
             cwd=checkout, env=env, timeout=300, artifact=binary)
         live.stage(output, "catalogue-scripted-controls", [str(binary), "--self-test"],
                    cwd=checkout, env=env, timeout=300)
-        if settings.get("corpus_profile") == "multilingual-repair":
-            for case in MULTILINGUAL_REPAIR_CASES:
+        if controls:
+            for case in controls:
                 diagnostics["code"] = "control_" + case.replace("-","_")
                 live.stage(output, "multilingual-"+case, [str(binary),"--self-test-repair-case",case],
                            cwd=checkout,env=env,timeout=180)
