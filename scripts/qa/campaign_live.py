@@ -556,7 +556,12 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
         raise CampaignError("Unexpected receipt outside the frozen job catalogue")
     records = []
     write_summary(plan, output, records, ledger.summary())
-    def execute_one(job, cancel_event=None, batch_width=1):
+    def job_attempts(job_id):
+        if hasattr(ledger, "job_attempts"):
+            return ledger.job_attempts(job_id)
+        return [row for row in ledger.attempts() if row["job_id"] == job_id]
+
+    def execute_one(job, cancel_event=None, admission_width=1, admission_index=None, lane_width=None):
         if cancel_event is not None and cancel_event.is_set():
             return None, True
         interrupted_now = False
@@ -573,7 +578,9 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                       "repetition": job["repetition"], "round": job.get("round", 1),
                       "status": "running", "pid": None}
             if plan.get("settings", {}).get("parallelism", 1) > 1:
-                record["execution_parallelism"] = batch_width
+                record["execution_parallelism"] = admission_width
+                record["execution_admission_index"] = admission_index
+                record["execution_lane_parallelism"] = lane_width
             for key in ("composition_policy", "pair_id", "pair_position", "corpus_target_tokens"):
                 if key in job:
                     record[key] = job[key]
@@ -659,7 +666,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                 if hasattr(ledger, "close_job"):
                     ledger.close_job(job["id"])
             if hasattr(ledger, "attempts"):
-                attempts = [row for row in ledger.attempts() if row["job_id"] == job["id"]]
+                attempts = job_attempts(job["id"])
                 classify_transport(record, attempts, getattr(gateway, "last_failure", None))
             if record["status"] not in {"indeterminate", "interrupted"}:
                 try:
@@ -672,11 +679,12 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
             atomic_json(path, record)
         return record, interrupted_now
 
-    def commit(record, job):
+    def commit(record, job, *, summarize=True):
         records.append(record)
         print(f"[{len(records)}/{len(plan['jobs'])}] {job['lane_id']} {job['case_id']} "
               f"{job.get('composition_policy', job['architecture'])} round {job.get('round', 1)}: {record['status']}", flush=True)
-        write_summary(plan, output, records, ledger.summary())
+        if summarize:
+            write_summary(plan, output, records, ledger.summary())
     width = plan.get("settings", {}).get("parallelism", 1)
     if type(width) is not int or not 1 <= width <= 10:
         raise CampaignError("Invalid frozen execution parallelism")
@@ -687,10 +695,12 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
             if interrupted or record["status"] in {"interrupted", "invalid_harness"}:
                 break
     else:
-        # Fixed bounded waves preserve the frozen order and limit the number
-        # of in-flight missions if a fatal harness error occurs. Only this
-        # coordinator commits shared summaries, never a worker thread.
-        from concurrent.futures import ThreadPoolExecutor, as_completed
+        # Refill each vacated slot, keeping FIFO within each frozen lane.
+        # Prefer an underrepresented lane so a block of slow-model jobs
+        # cannot occupy every slot while faster models are still queued.
+        # Only the coordinator publishes summaries; receipts remain per job.
+        from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+        from collections import deque
         import signal
         import threading
         cancel = threading.Event()
@@ -703,37 +713,63 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                 previous_handlers[sig] = signal.signal(sig, terminated)
         try:
             with ThreadPoolExecutor(max_workers=width) as pool:
-                cursor = 0
-                while cursor < len(plan["jobs"]):
-                    batch = plan["jobs"][cursor:cursor + width]
-                    futures = {pool.submit(execute_one, job, cancel, len(batch)): job for job in batch}
-                    completed = {}
-                    fatal = False
-                    try:
-                        for future in as_completed(futures):
-                            job = futures[future]
+                pending = {}
+                fatal = False
+                indexes = {job["id"]: i for i, job in enumerate(plan["jobs"])}
+                queues = {lane: deque() for lane in lanes}
+                for job in plan["jobs"]:
+                    queues[job["lane_id"]].append(job)
+                active = Counter()
+                remaining = len(plan["jobs"])
+
+                def refill():
+                    nonlocal remaining
+                    while not cancel.is_set() and len(pending) < width and remaining:
+                        # Ties use the original plan order, not measured speed.
+                        lane = min((key for key, queue in queues.items() if queue),
+                                   key=lambda key: (active[key], indexes[queues[key][0]["id"]]))
+                        job = queues[lane].popleft()
+                        admission_width = min(width, len(pending) + remaining)
+                        admission_index = len(plan["jobs"]) - remaining + 1
+                        active[lane] += 1
+                        pending[pool.submit(execute_one, job, cancel, admission_width,
+                                            admission_index, active[lane])] = job
+                        remaining -= 1
+
+                try:
+                    refill()
+                    while pending:
+                        done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                        completed = []
+                        throttled = False
+                        for future in sorted(done, key=lambda item: indexes[pending[item]["id"]]):
+                            job = pending.pop(future)
+                            active[job["lane_id"]] -= 1
                             record, interrupted = future.result()
                             if record is not None:
-                                completed[job["id"]] = record
+                                completed.append((record, job))
+                                if any(row.get("http_status") == 429 for row in job_attempts(job["id"])):
+                                    throttled = True
                             if interrupted or (record is not None and record["status"] in
                                                {"interrupted", "invalid_harness"}):
                                 fatal = True
                                 cancel.set()
-                    except BaseException:
-                        cancel.set()
-                        raise
-                    for job in batch:
-                        if job["id"] in completed:
-                            commit(completed[job["id"]], job)
-                    if fatal:
-                        break
-                    cursor += len(batch)
-                    # A provider throttling response reduces later wave width.
-                    # Never retry a physical request or a finished mission.
-                    batch_ids = {job["id"] for job in batch}
-                    if any(row.get("http_status") == 429 and row.get("job_id") in batch_ids
-                           for row in ledger.attempts()):
-                        width = max(1, width // 2)
+                        # Decrease the cap before admitting additional work.
+                        # In-flight receipts are settled, never replayed.
+                        if throttled:
+                            width = max(1, width // 2)
+                        if not fatal:
+                            refill()
+                        for record, job in completed:
+                            commit(record, job, summarize=False)
+                        if completed:
+                            write_summary(plan, output, records, ledger.summary())
+                except BaseException:
+                    cancel.set()
+                    raise
+                # Completion order is intentionally live; exported evidence
+                # and resumed runs retain the same frozen catalogue order.
+                records.sort(key=lambda record: indexes[record["job_id"]])
         finally:
             for sig, previous in previous_handlers.items():
                 signal.signal(sig, previous)

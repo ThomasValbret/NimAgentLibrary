@@ -1447,7 +1447,7 @@ The frozen limit must fit Omnitest's actual `OMNITEST_PARALLELISM` grant before
 any paid operation. A locally invoked direct CLI can authorize its own width
 but does not share the Omnitest slot pool.
 
-The catalogue coordinator uses bounded waves, one private workspace, one
+At C06d, the catalogue coordinator used bounded waves, one private workspace, one
 gateway and one durable receipt per mission. Ledger reservations remain atomic
 before each physical POST. Only the coordinator writes campaign summaries,
 ordered by the original plan. A physical 429 reduces later wave width, never
@@ -1455,7 +1455,8 @@ retries a POST or repeats an existing mission. A fatal harness error stops
 admission of later waves; already-started work is cancelled/settled without
 refunding unknown reservations. The comparison records the actual wave width
 per observed mission, not a guarantee of simultaneous provider requests.
-All other campaign families default to serial behavior.
+All other campaign families default to serial behavior. For newer campaigns,
+see C06l below, which removes the wave barrier.
 
 Omnitest's same-project FIFO and distinct plan budgets remain in force:
 one active recipe may now use all ten granted slots. Different hosts/state
@@ -1957,3 +1958,33 @@ The selection is synthetic and narrow: the richer real project/dependency
 missions, standalone one-inference exercises and remaining languages require
 later independent panels. No C06k live run is claimed until the operator
 approves the exact plan. Earlier cards are not modified.
+
+### C06l — continuous bounded dispatch (future campaigns)
+
+The C06d wave barrier is replaced in newly prepared plans by continuous
+admission, with at most the reviewed parallelism grant outstanding. A free
+slot admits the next job without waiting for slower siblings. Each model lane
+keeps its own frozen FIFO; the scheduler prefers the lane with the fewest
+outstanding jobs and breaks ties by the frozen plan index. Thus grouped slow
+models cannot fill every slot while faster models are queued. Unused capacity
+is redistributed when a lane drains. Completion is reported as it occurs;
+final/exported receipts are ordered by the original plan, including on resume.
+The worker binary is still built once during preparation, not per job.
+
+`execution_parallelism` records the effective admission cap at dispatch,
+bounded by the remaining/outstanding work, not the instantaneous number of
+provider requests. `execution_lane_parallelism` records the outstanding count
+for that model lane at admission, and `execution_admission_index` the order
+within a dispatch invocation (previous receipts retain their original values
+on resume). A completed mission carrying a durable HTTP 429 reduces
+subsequent admission capacity before refill; in-flight work is not replayed.
+Fatal harness errors stop new admissions as soon as observed and signal
+outstanding workers. Per-POST atomic budget reservations, private workspaces,
+provider availability, and the Omnitest capacity grant are unchanged.
+
+The regression suite uses a real SQLite ledger and scripted slow missions
+that cannot finish until a replacement has started, including a grouped
+two-model plan. This proves removal of the wave barrier and avoidance of lane
+starvation, not cloud throughput or a new model ranking. Timing may
+change under the new dispatch policy; compare latency only with that caveat.
+The already submitted campaign 527 retains its original scheduler and plan.

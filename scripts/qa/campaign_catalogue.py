@@ -267,6 +267,9 @@ def comparison(plan, records, attempts):
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         if plan["settings"].get("parallelism", 1) > 1:
             cell["execution_parallelism"] = record.get("execution_parallelism")
+            for name in ("execution_admission_index", "execution_lane_parallelism"):
+                if name in record:
+                    cell[name] = record[name]
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
         cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
