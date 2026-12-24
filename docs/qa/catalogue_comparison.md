@@ -1988,3 +1988,46 @@ two-model plan. This proves removal of the wave barrier and avoidance of lane
 starvation, not cloud throughput or a new model ranking. Timing may
 change under the new dispatch policy; compare latency only with that caveat.
 The already submitted campaign 527 retains its original scheduler and plan.
+
+### C06m — performance diagnosis and operator exclusions
+
+While a legacy (including 527) or current plan is running, use the standalone
+read-only observer from this revision, not the SDK checkout pinned in the plan:
+
+    python3 scripts/qa/catalogue_performance.py --card 527 --journals
+
+Use `--output /absolute/plan/output` if card resolution is ambiguous; use
+`--state` for a non-default Omnitest home. Add `--detail` for exact
+model/harness/case/ranking/placement groups. No import of the agent, provider
+call, credentials, file mutation, campaign lock or process signal. The live
+snapshot can race progress; missing metrics and unavailable ledger data remain
+unknown, never zero. Older plans have SDK journal timing, observed receipt age,
+wall time and physical HTTP/ledger outcomes, but no direct provider or ledger
+operation latency. Journal timing includes model transport and local overhead;
+it is not provider generation time. Verify commands may compile target code.
+
+Future gateways record separate whole HTTPS-call, atomic reserve, and settle
+durations with monotonic clocks, including failed calls. The aggregate
+`catalogue-performance.json` is staged at proof depth >=2, even when only
+verified partial results are available; it contains no prompts, responses,
+keys, process IDs, or arbitrary error messages. It reports failed missions at
+the physical POST ceiling as candidates for review, not as evidence of futility.
+
+New live catalogue runs enable an owner-only, plan-bound exclusion channel.
+Preview before applying, for example:
+
+    python3 scripts/qa/campaign_control.py --output /absolute/plan/output --model MODEL --architecture review
+    python3 scripts/qa/campaign_control.py --output /absolute/plan/output --model MODEL --architecture review --apply
+
+Exact case, ranking, placement and job ID selectors are also available. The
+operator may monotonically exclude particular jobs: no alteration of the
+frozen plan, no new budget, no replay, no refund, and no numerical PID signal.
+A POST already admitted concurrently with the request may settle; further
+physical requests for the excluded job are refused before reservation. Queued
+matching jobs are censored as blocked `operator_excluded`, not model failures.
+An active worker may still finish locally or hit its existing deadline.
+No automatic statistical pruning is enabled by default; a small pilot can
+inform an explicit operator decision, but removing configurations changes
+coverage, so the resulting report may not be a complete matched qualification.
+Do not use the exclusion command on 527: its pinned coordinator lacks the
+capability marker. The separate observer remains safe on that campaign.

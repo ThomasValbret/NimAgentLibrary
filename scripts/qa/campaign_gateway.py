@@ -16,6 +16,7 @@ import secrets
 import socket
 import ssl
 import threading
+import time
 from urllib.parse import quote, urlsplit
 
 from campaign_budget import (BudgetError, CONFIGURATION_HTTP_STATUSES, canonical,
@@ -290,12 +291,23 @@ class Gateway:
         self.token = "nimagent-local-" + secrets.token_urlsafe(32)
         self.endpoint = None
         self.last_failure = None
+        self.operator_guard = None
+        self.performance = {key: [] for key in ("ledger_reserve_ms", "provider_ms", "ledger_finish_ms")}
         self._ordinal = 0
         self._server = self._thread = None
 
     @property
     def receipts(self):
+        if hasattr(self.ledger, "job_attempts"):
+            return self.ledger.job_attempts(self.job_id)
         return [row for row in self.ledger.attempts() if row["job_id"] == self.job_id]
+
+    def timed(self, name, operation, *args, **kwargs):
+        started = time.monotonic_ns()
+        try:
+            return operation(*args, **kwargs)
+        finally:
+            self.performance[name].append((time.monotonic_ns() - started) / 1_000_000)
 
     def __enter__(self):
         if self.receipts or self._server is not None:
@@ -351,9 +363,14 @@ class Gateway:
                     owner.last_failure = "invalid_request"
                     self._error(400, "request_outside_frozen_policy")
                     return
+                if owner.operator_guard is not None and owner.operator_guard():
+                    owner.last_failure = "operator_excluded"
+                    self._error(409, "operator_excluded")
+                    return
                 try:
                     next_ordinal = owner._ordinal + 1
-                    reservation = owner.ledger.reserve(owner.job_id, next_ordinal, hashlib.sha256(body).hexdigest())
+                    reservation = owner.timed("ledger_reserve_ms", owner.ledger.reserve,
+                        owner.job_id, next_ordinal, hashlib.sha256(body).hexdigest())
                     owner._ordinal = next_ordinal
                 except BudgetError as refusal:
                     if str(refusal) == "lane_configuration_rejected":
@@ -371,14 +388,14 @@ class Gateway:
                 reason = "transport_unknown"
                 try:
                     suffix = "/chat/completions" if owner.lane["protocol"] == "openai_chat" else "/chat"
-                    status, response_bytes = _request("POST", owner.lane["base_url"] + suffix, body,
+                    status, response_bytes = owner.timed("provider_ms", _request, "POST", owner.lane["base_url"] + suffix, body,
                         owner._api_key, owner._timeout_seconds, owner._transport)
                     if not 200 <= status < 300:
                         reason = "http_error"
                         diagnostic = _provider_error(response_bytes, owner._api_key)
                         configuration = status in CONFIGURATION_HTTP_STATUSES
                         owner.last_failure = "auth" if status in (401, 403) else "configuration" if configuration else "transport"
-                        owner.ledger.finish(attempt_id, http_status=status, reason=reason, provider_error=diagnostic)
+                        owner.timed("ledger_finish_ms", owner.ledger.finish, attempt_id, http_status=status, reason=reason, provider_error=diagnostic)
                         self._error(status if configuration or status in (401, 403) else 502,
                                     "provider_configuration_rejected" if configuration else "provider_request_rejected",
                                     provider_error=diagnostic, provider_http_status=status)
@@ -389,7 +406,7 @@ class Gateway:
                         reason = "secret_in_response"
                         raise GatewayError(reason)
                     usage, response_id = _usage(owner.lane, response)
-                    receipt = owner.ledger.finish(attempt_id, http_status=status, usage=usage, response_id=response_id)
+                    receipt = owner.timed("ledger_finish_ms", owner.ledger.finish, attempt_id, http_status=status, usage=usage, response_id=response_id)
                     if receipt["status"] != "settled":
                         owner.last_failure = "usage"
                         self._error(502, "provider_usage_unverified")
@@ -402,7 +419,7 @@ class Gateway:
                     owner.last_failure = "transport" if reason == "transport_unknown" else "invalid_response"
                     try:
                         if next(row for row in owner.receipts if row["attempt_id"] == attempt_id)["status"] == "reserved":
-                            owner.ledger.finish(attempt_id, http_status=status, reason=reason)
+                            owner.timed("ledger_finish_ms", owner.ledger.finish, attempt_id, http_status=status, reason=reason)
                     except Exception:
                         pass  # The original reserved row remains consumed if storage fails.
                     self._error(502, "provider_outcome_unknown")
