@@ -430,6 +430,13 @@ class Ledger:
         with self._transaction() as db:
             return [self._public(row) for row in self._rows(db)]
 
+    def job_attempts(self, job_id):
+        """Return only a known mission's durable physical receipts in ledger order."""
+        self._job(job_id)
+        with self._transaction() as db:
+            return [self._public(dict(row)) for row in db.execute(
+                "SELECT * FROM attempts WHERE job_id = ? ORDER BY rowid", (job_id,))]
+
     def summary(self):
         rows = self.attempts()
         counts = {name: sum(row["status"] == name for row in rows) for name in ("reserved", "settled", "unknown", "auth_failed")}
