@@ -99,6 +99,74 @@ class GatewayTests(unittest.TestCase):
         return Gateway(self.ledger, self.plan["lanes"][lane], job, FAKE_KEY,
                        timeout_seconds=2, _transport=transport or self.upstream.transport)
 
+    def test_inference_lease_refusal_does_not_reserve_or_send(self):
+        from campaign_resources import ResourceUnavailable
+        from campaign_live import classify_transport
+        class FullPool:
+            def acquire(self, cancelled):
+                raise ResourceUnavailable("inference_resource_wait")
+        with self.gateway() as gateway:
+            gateway.inference_pool = FullPool()
+            self.assertEqual(self.request(gateway, self.body())[0], 503)
+            self.assertEqual(gateway.last_failure, "inference_resource_wait")
+            self.assertEqual(len(gateway.performance["inference_queue_ms"]), 1)
+            record = {"status": "failed"}
+            classify_transport(record, [], gateway.last_failure)
+            self.assertEqual(record["status"], "blocked")
+        self.assertEqual(self.ledger.attempts(), [])
+        self.assertEqual(self.upstream.calls, [])
+
+    def test_shared_lease_across_two_active_gateways(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from campaign_resources import ResourceUnavailable
+        import time
+        lock = threading.Semaphore(1)
+        entered = threading.Event()
+        release_first = threading.Event()
+        active = []
+        class Pool:
+            def acquire(self, cancelled):
+                if not lock.acquire(timeout=3):
+                    raise ResourceUnavailable("inference_resource_wait")
+                class Lease:
+                    held = True
+                    def release(self):
+                        if self.held:
+                            self.held = False
+                            lock.release()
+                return Lease()
+        def transport(method, url, headers, body, timeout_seconds):
+            active.append(1)
+            try:
+                self.assertEqual(len(active), 1)
+                if not entered.is_set():
+                    entered.set()
+                    self.assertTrue(release_first.wait(2))
+                return self.upstream.transport(method,url,headers,body,timeout_seconds)
+            finally:
+                active.pop()
+        pool = Pool()
+        with self.gateway(transport=transport) as one, self.gateway(job="oa-two", transport=transport) as two:
+            one.inference_pool = two.inference_pool = pool
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                first = executor.submit(self.request, one, self.body())
+                self.assertTrue(entered.wait(2))
+                second = executor.submit(self.request, two, self.body())
+                time.sleep(.1)
+                try:
+                    self.assertEqual(len(self.ledger.attempts()), 1)
+                    self.assertFalse(second.done())
+                finally:
+                    release_first.set()
+                self.assertEqual(first.result(timeout=3)[0], 200)
+                # Same upstream response ID may cause a usage refusal; both POSTs
+                # must have occurred under an exclusive lease.
+                second.result(timeout=3)
+                self.assertEqual(len(self.upstream.calls), 2)
+                self.assertEqual(len(two.performance["inference_queue_ms"]), 1)
+        self.assertTrue(lock.acquire(blocking=False))
+        lock.release()
+
     def test_post_reservation_is_durable_before_upstream_and_key_stays_host_side(self):
         def verify_reservation():
             reopened = Ledger(self.ledger.path, self.plan, "c"*64)

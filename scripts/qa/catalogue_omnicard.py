@@ -63,6 +63,9 @@ def make_card(output, number, authorization, key_file):
         command.extend(["--max-steps", str(settings["max_steps"])])
     if "parallelism" in settings:
         command.extend(["--parallelism", str(settings["parallelism"])])
+    if "inference_pool" in settings:
+        command.extend(["--inference-pool", settings["inference_pool"],
+                        "--inference-wait-seconds", str(settings["inference_wait_seconds"])])
     if "architectures" in settings:
         command.extend(["--architectures", *settings["architectures"]])
     return {"number": number, "version": plan["sdk_sha"], "test_dir": True,

@@ -2056,3 +2056,34 @@ raise the operator's slot grant from a project card. Separate Omnitest
 plans must not be interpreted as concurrent if the project queue serializes
 them. No credentials or paid requests are necessary for the scripted editor
 controls.
+
+### Independent execution and physical inference capacity
+
+A test worker slot is not a provider request slot. With recent Omnitest,
+the operator can configure the host-wide shared capacity independently:
+`omnitest set resource_limit inference-ollama=10`. Name the same resource in
+each participating campaign with `--inference-pool inference-ollama
+--inference-wait-seconds 30` (card recipe parameters `inference-pool` and
+`inference-wait-seconds`). The existing `--parallelism` is the maximum
+concurrent test workers, bounded by the independent Omnitest model-worker grant (`model_parallelism` /
+`max_model_parallelism` in Omnitest 0.7.1, exposed through the compatible
+`OMNITEST_PARALLELISM` environment variable). Ordinary Omnitest test slots
+remain separate. To run 20 test agents with at most 10 physical calls, grant
+20 model workers and configure the shared named resource to 10. The two
+limits can be changed independently; the host resource bound can be lowered
+without revoking an in-flight call.
+An explicitly pooled plan may request up to 64 workers; historical plans
+without the pool retain their existing maximum of 10.
+
+The gateway acquires one host lease after request validation and before
+the financial reservation and physical POST. It returns the lease after
+the upstream response, not after the test. A missing pool fails closed
+before model calls; queue expiry is a resource blockage, not a model-quality
+failure. The observer records `inference_queue_ms` separately from
+`provider_ms`. Worker and job deadlines include the bounded queue time;
+provider timeout, post ceilings and financial limits do not increase.
+This is cooperative, host-local coordination of participating gateways,
+not a provider-side or distributed quota. Other applications and old
+unpooled plans are not counted. A single gateway still serializes its own
+requests. Do not mix unpooled live campaigns with a pooled campaign if a
+single shared physical concurrency ceiling is required.

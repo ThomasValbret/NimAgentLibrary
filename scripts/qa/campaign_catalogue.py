@@ -22,6 +22,7 @@ import campaign_trace_evidence as proof
 from campaign_budget import Ledger, validate_plan
 from campaign_credentials import CredentialError, load_credentials, sanitized_environment
 from campaign_gateway import Gateway, preflight_availability
+from campaign_resources import ResourcePool, ResourceUnavailable, valid_pool
 from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
@@ -143,7 +144,12 @@ def build_plan(revision, settings, toolchain, worker_sha):
         raise ValueError("Editor panels require unique modes and repair-only cases")
     custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
-    if type(parallelism) is not int or not 1 <= parallelism <= 10:
+    pooled = "inference_pool" in settings or "inference_wait_seconds" in settings
+    wait = settings.get("inference_wait_seconds")
+    if pooled and (not valid_pool(settings.get("inference_pool")) or type(wait) is not int or not 1 <= wait <= 120):
+        raise ValueError("Invalid inference resource policy")
+    queue_allowance = wait + 5 if pooled else 0
+    if type(parallelism) is not int or not 1 <= parallelism <= (64 if pooled else 10):
         raise ValueError("Invalid campaign execution parallelism")
     steps = settings.get("max_steps", 4)
     trajectory_steps = settings.get("trajectory_max_steps", steps)
@@ -251,7 +257,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                 repetitions=rounds, budget_usd_micros=budget,
                 provider_budgets_usd_micros={"ollama": budget},
                 max_posts=sum(job["max_posts"] for job in jobs),
-                request_seconds=REQUEST_SECONDS, job_seconds=max(JOB_SECONDS, posts * REQUEST_SECONDS + 120),
+                request_seconds=REQUEST_SECONDS, job_seconds=max(JOB_SECONDS, posts * (REQUEST_SECONDS + queue_allowance) + 120),
                 publication={"enabled": False}, currency="USD",
                 retry_policy="no retries, no replay of reserved jobs",
                 price_policy="conservative peak text rates; cost is estimated, not account invoice",
@@ -623,7 +629,9 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--arms", nargs="+", metavar="PLACEMENT=RANKING", help="Explicit common intervention arms, including omit=stable")
     parser.add_argument("--trajectory-max-steps", type=int, choices=(4,8,16), help="Separate per-question ceiling for multi-request cases in an explicit panel")
     parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
-    parser.add_argument("--parallelism", type=int, choices=range(1, 11), default=1)
+    parser.add_argument("--parallelism", type=int, choices=range(1, 65), default=1)
+    parser.add_argument("--inference-pool", help="Host-managed named resource shared across test campaigns")
+    parser.add_argument("--inference-wait-seconds", type=int, choices=range(1, 121), default=30)
     parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
     parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
     parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
@@ -665,6 +673,11 @@ def main(argv=None, *, diagnostics=None):
         settings["max_steps"] = args.max_steps
     if args.parallelism != 1:
         settings["parallelism"] = args.parallelism
+    if args.inference_pool is not None:
+        settings["inference_pool"] = args.inference_pool
+        settings["inference_wait_seconds"] = args.inference_wait_seconds
+    elif args.inference_wait_seconds != 30:
+        raise ValueError("Inference wait requires a named resource pool")
     # In Omnitest, the requested, authorized width must fit the supervisor
     # grant. Direct CLI use has its own explicit approved plan.
     if args.live:
@@ -772,6 +785,13 @@ def main(argv=None, *, diagnostics=None):
                        job, plan, output) for job in plan["jobs"]]
             summary = live.write_summary(plan, output, records, ledger.summary())
         else:
+            if "inference_pool" in settings:
+                diagnostics["phase"] = "inference_resource"
+                try:
+                    ResourcePool(settings["inference_pool"], settings["inference_wait_seconds"]).check()
+                except ResourceUnavailable:
+                    diagnostics["code"] = "inference_pool_unavailable"
+                    raise offline.CampaignError("Named inference resource unavailable; no inference") from None
             diagnostics["phase"] = "credentials"
             try:
                 keys = load_credentials(["OLLAMA_API_KEY"], key_file=args.key_file)

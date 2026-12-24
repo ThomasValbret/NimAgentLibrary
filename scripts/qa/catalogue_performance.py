@@ -21,7 +21,7 @@ import zipfile
 
 STATUSES = {"running", "passed", "failed", "blocked", "indeterminate", "invalid_harness",
             "timeout", "interrupted", "launch_error"}
-TIMING_KEYS = ("provider_ms", "ledger_reserve_ms", "ledger_finish_ms")
+TIMING_KEYS = ("provider_ms", "ledger_reserve_ms", "ledger_finish_ms", "inference_queue_ms")
 LABEL = re.compile(r"[A-Za-z0-9._:/-]{1,160}\Z")
 JOB = re.compile(r"[A-Za-z0-9._-]{1,240}\Z")
 MAX_JOURNAL = 32 * 1024 * 1024
