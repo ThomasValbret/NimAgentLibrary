@@ -535,7 +535,7 @@ def classify_transport(record, attempts, last_failure):
         category = "usage" if reasons & {"invalid_usage", "duplicate_response_id"} else "transport"
         record.update(status="indeterminate", failure_class=category)
     elif last_failure:
-        if last_failure in {"auth", "budget"}:
+        if last_failure in {"auth", "budget", "operator_excluded"}:
             record.update(status="blocked", failure_class=last_failure)
         else:
             record.update(status="invalid_harness", failure_class=last_failure)
@@ -556,6 +556,10 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
         raise CampaignError("Unexpected receipt outside the frozen job catalogue")
     records = []
     write_summary(plan, output, records, ledger.summary())
+    control = None
+    if plan.get("version") == "catalogue-c05g":
+        from campaign_control import Control
+        control = Control(output, plan, enable=True)
     def job_attempts(job_id):
         if hasattr(ledger, "job_attempts"):
             return ledger.job_attempts(job_id)
@@ -589,6 +593,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                          else {"allowed": True, "reason": ""})
             if not job.get("eligible", True):
                 admission = {"allowed": False, "reason": "ineligible_configuration"}
+            if control is not None and control.excluded(job["id"]):
+                admission = {"allowed": False, "reason": "operator_excluded"}
             if not admission["allowed"]:
                 record.update(status="blocked", failure_class=admission["reason"], returncode=None,
                               elapsed_seconds=0)
@@ -603,6 +609,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
             try:
                 with gateway_factory(ledger, lane, job["id"], keys[lane["provider"].upper() + "_API_KEY"],
                                      timeout_seconds=plan["request_seconds"]) as gateway:
+                    if control is not None:
+                        gateway.operator_guard = lambda: control.excluded(job["id"])
                     config = dict(job, job_id=job["id"], provider=lane["provider"], model=lane["model"],
                                   base_url=gateway.endpoint, api_key=gateway.token,
                                   max_completion_tokens=lane["max_completion_tokens"],
@@ -652,7 +660,7 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                     failure = getattr(gateway, "last_failure", None)
                     if failure:
                         record["failure_class"] = str(failure)
-                        if "auth" in str(failure) or "budget" in str(failure):
+                        if "auth" in str(failure) or "budget" in str(failure) or failure == "operator_excluded":
                             record["status"] = "blocked"
                         elif "transport" in str(failure) or "usage" in str(failure):
                             record["status"] = "indeterminate"
@@ -665,6 +673,8 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                 # job receipt prevents an automatic replay of its SDK process.
                 if hasattr(ledger, "close_job"):
                     ledger.close_job(job["id"])
+                if isinstance(getattr(gateway, "performance", None), dict):
+                    record["performance"] = gateway.performance
             if hasattr(ledger, "attempts"):
                 attempts = job_attempts(job["id"])
                 classify_transport(record, attempts, getattr(gateway, "last_failure", None))

@@ -106,7 +106,7 @@ private_evidence_unverified auth provider_configuration usage indeterminate
 prerequisite_after_provider_request no_provider_request_observed
 job_already_started provider_credentials_rejected lane_configuration_rejected
 post_limit_exhausted cost_limit_exhausted invalid_budget_state ineligible_configuration
-operator_closed""".split())
+operator_closed operator_excluded""".split())
 
 
 def public_failure_class(value):
@@ -728,6 +728,9 @@ def publish(plan, records, output, report):
         return
     atomic_write(detail / "catalogue-comparison.json", json_bytes(report))
     atomic_write(detail / "catalogue-summary.json", json_bytes(compact_comparison(report)))
+    # The same read-only observer can inspect already-running older campaigns.
+    from catalogue_performance import observe
+    atomic_write(detail / "catalogue-performance.json", json_bytes(observe(output, journals=True, plan=plan, records=records)))
     full = destination(3)
     if full is None:
         return

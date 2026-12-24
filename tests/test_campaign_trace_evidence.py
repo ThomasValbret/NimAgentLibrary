@@ -450,6 +450,7 @@ class ProofTests(unittest.TestCase):
                     proof.publish_diagnostic({"code":"format"})
                 self.assertEqual((staging/"2/catalogue-comparison.json").exists(),depth!="1")
                 self.assertEqual((staging/"2/catalogue-summary.json").exists(),depth!="1")
+                self.assertEqual((staging/"2/catalogue-performance.json").exists(),depth!="1")
                 self.assertEqual((staging/"3/catalogue-trajectories.jsonl.gz").exists(),depth=="3")
                 self.assertEqual((staging/"2/catalogue-navigation-diagnostics.json").exists(),depth=="3")
                 self.assertEqual((staging/"2/catalogue-decision-diagnostics.json").exists(),depth=="3")

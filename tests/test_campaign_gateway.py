@@ -134,6 +134,21 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.upstream.calls, [])
         self.assertEqual(self.ledger.attempts(), [])
 
+    def test_operator_exclusion_after_first_settlement_never_contacts_upstream_again(self):
+        from campaign_control import Control
+        control = Control(Path(self.temporary.name), self.plan, enable=True)
+        with self.gateway() as gateway:
+            gateway.operator_guard = lambda: control.excluded(gateway.job_id)
+            self.assertEqual(self.request(gateway, self.body())[0],200)
+            control.exclude([gateway.job_id])
+            self.assertEqual(self.request(gateway, self.body())[0],409)
+            self.assertEqual(gateway.last_failure,"operator_excluded")
+            self.assertEqual({name:len(samples) for name,samples in gateway.performance.items()},
+                             {"ledger_reserve_ms":1,"provider_ms":1,"ledger_finish_ms":1})
+        self.assertEqual(len(self.upstream.calls),1)
+        self.assertEqual(len(self.ledger.attempts()),1)
+        self.assertEqual(self.ledger.attempts()[0]["status"],"settled")
+
     def test_native_ollama_usage_and_options(self):
         self.upstream.reply = (200, {"model": "fixture:latest", "done": True,
                                     "message": {"role": "assistant", "content": "fixture"},
