@@ -1,0 +1,8 @@
+name: Setup pinned Nim 2.4.0 (Linux)
+description: Install the official Linux x86_64 release and verify its checksum and compiler revision.
+runs:
+  using: composite
+  steps:
+    - name: Download and verify official compiler
+      shell: bash
+      run: bash "${{ github.action_path }}/install.sh"
