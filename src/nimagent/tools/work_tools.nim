@@ -763,6 +763,14 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     except CatchableError: discard
   let pathProp = %*{"type": "string"}
   let integerProp = %*{"type": "integer", "minimum": 1}
+  # Advertise only host-approved identifiers, never argv, environment or paths.
+  var commandIds = newJArray()
+  for command in mandate.approvedCommands:
+    if commandIds.len >= 32: break
+    if command.commandId.len <= 128:
+      commandIds.add(%*{"id": command.commandId, "role": $command.role})
+  let commandProp = %*{"type": "string", "description":
+    "Host-approved command identifiers and roles (bounded list): " & $commandIds}
   proc guarded(action: proc(args: JsonNode): JsonNode {.closure.}, exclusive = false): ToolAction =
     result = proc(args: JsonNode): Future[string] {.async.} =
       try:
@@ -836,7 +844,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: active.edit, guardedPatchAction: active.guardedPatch,
       effectContractId: "work-edit-v1:" & $strategy, effectPrepare: active.prepare, effectProbe: editProbe),
     Tool(owner: "worktools", name: WorkCommandToolName, requiresResolvedActions: true, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
-      schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
+      schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": commandProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
 

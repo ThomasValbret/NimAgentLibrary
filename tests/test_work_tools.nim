@@ -83,6 +83,11 @@ var workSearchSchema: JsonNode
 for tool in tools:
   if tool.name == WorkSearchToolName:
     workSearchSchema = tool.schema
+  if tool.name == WorkCommandToolName:
+    let exposed = tool.schema["properties"]["commandId"]["description"].getStr
+    check "\"ok\"" in exposed and "\"fail\"" in exposed
+    check "emit.py" notin exposed and "python3" notin exposed
+    check not tool.schema["properties"].hasKey("args")
 check workSearchSchema["properties"].hasKey("query")
 check not workSearchSchema["properties"].hasKey("maxResults")
 for tool in tools:

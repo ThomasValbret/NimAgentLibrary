@@ -120,3 +120,27 @@ simulated. Process exit, file persistence, read callbacks and budgets are real
 local effects, not proof of reasoning quality with a model.
 
 The [v1 contract](contracts/delegation.md) records exact guarantees and limits.
+
+## Declare the subagent at host construction
+
+Compile with `-d:withDelegation` to expose the optional extension from the
+single `import nimagent`. This does not install any delegation tool by default.
+Given a trusted, explicitly scoped `evidence` request and configured `provider`:
+
+```nim
+import nimagent
+
+let reader = subagentModule(
+  DelegationChildSpec(id: "consultNotes", context: evidence,
+    maxInferences: 1, maxPosts: 1, maxSteps: 1, maxToolCalls: 0),
+  "Answer a focused question about the project notes.",
+  maxToolCalls = 6)
+let agent = newAgent(provider = provider, config = AgentConfig(
+  maxProviderSends: 8, maxProviderPosts: 8,
+  control: some(ControlPolicy(modes: {cmEmbedded}, modules: @[reader]))))
+```
+
+The same module declaration can be reused for another host; each attachment
+constructs a controller bound to that host's session. Finite shared inference,
+POST and tool ceilings are mandatory. The child remains a bounded, single-level
+delegation, not an unrestricted workspace editor.

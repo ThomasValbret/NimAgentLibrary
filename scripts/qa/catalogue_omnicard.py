@@ -44,6 +44,8 @@ def make_card(output, number, authorization, key_file):
                "--models", *settings["models"], "--repetitions", str(settings["repetitions"]),
                "--catalogue-tokens", str(settings["catalogue_token_cap"]),
                "--key-file", str(key_file), "--authorize-plan", authorization]
+    if "max_completion_tokens" in settings:
+        command.extend(["--output-tokens", str(settings["max_completion_tokens"])])
     if "context_limit_tokens" in settings:
         command.extend(["--context-limit", str(settings["context_limit_tokens"])])
     if "catalogue_ranking" in settings:

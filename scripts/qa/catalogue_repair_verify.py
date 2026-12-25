@@ -217,6 +217,7 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
     reach a compiler/interpreter. SQLite receives only generated statements.
     """
     lang,mode = multi.variant(case)
+    full_report = case in multi.REPORT_CASES and not hidden
     samples = (2,4,7,11,23,49,91,107) if hidden else (0,1,3,5,9,17,80,100)
     expected = [(i,q,multi.value(mode,q,repair_coefficients(i,repetition))) for i in parsed for q in samples]
     if lang == "sql":
@@ -236,7 +237,11 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
     checks = []
     for i,q,wanted in expected:
         # Distinguish genuine assertion failure from toolchain/runtime failure.
-        if lang == "python": checks.append(f'if route{i}({q}) != {wanted}: print("FAIL {SUBJECTS[i]}"); sys.exit(1)')
+        if full_report and lang == "python":
+            checks.append(f'if route{i}({q}) != {wanted}: failures.add("{SUBJECTS[i]}")')
+        elif full_report and lang == "javascript":
+            checks.append(f'if (route{i}({q}) !== {wanted}) failures.add("{SUBJECTS[i]}");')
+        elif lang == "python": checks.append(f'if route{i}({q}) != {wanted}: print("FAIL {SUBJECTS[i]}"); sys.exit(1)')
         elif lang in {"javascript","typescript"}: checks.append(f'if (route{i}({q}) !== {wanted}) {{ console.log("FAIL {SUBJECTS[i]}"); process.exit(1); }}')
         elif lang == "rust": checks.append(f'if route{i}({q}) != {wanted} {{ println!("FAIL {SUBJECTS[i]}"); std::process::exit(1); }}')
         else: checks.append(f'if (route{i}({q}) != {wanted}) {{ puts("FAIL {SUBJECTS[i]}"); return 1; }}')
@@ -252,9 +257,13 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
             source=tmp/("probe"+ext)
             if lang=="python":
                 text="import sys\n"+"".join(lines)+"\n".join(checks)+'\nprint("PASS")\n'
+                if full_report:
+                    text = "import sys\nfailures = set()\n" + "".join(lines) + "\n".join(checks) + '\nif failures: print("FAIL " + " ".join(sorted(failures))); sys.exit(1)\nprint("PASS")\n'
                 command=[sys.executable,"-I","-S",str(source)]
             elif lang in {"javascript","typescript"}:
                 text="".join(lines)+"\n".join(checks)+'\nconsole.log("PASS");\n'
+                if full_report:
+                    text = "const failures = new Set();\n" + "".join(lines) + "\n".join(checks) + '\nif (failures.size) { console.log("FAIL " + [...failures].sort().join(" ")); process.exit(1); }\nconsole.log("PASS");\n'
                 if lang == "typescript" and backend == "tsc":
                     # No @types/node package: the host-owned driver declares
                     # precisely the process.exit contract it uses.
@@ -285,7 +294,13 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
                 if compiled.returncode: return 2,"ERROR compiler"
             execution=subprocess.run(command,cwd=tmp,env=env,capture_output=True,text=True,timeout=5)
             if execution.returncode==0 and execution.stdout=="PASS\n": return 0,"PASS "+digest
-            if execution.returncode==1 and execution.stdout.strip() in {"FAIL "+SUBJECTS[i] for i in parsed}:
+            if full_report and execution.returncode == 1:
+                tokens = execution.stdout.strip().split()
+                failed = tokens[1:]
+                if (tokens[:1] == ["FAIL"] and failed and failed == sorted(set(failed))
+                        and set(failed) <= {SUBJECTS[i] for i in parsed}):
+                    return 1, "FAIL " + " ".join(failed)
+            if not full_report and execution.returncode==1 and execution.stdout.strip() in {"FAIL "+SUBJECTS[i] for i in parsed}:
                 return 1,execution.stdout.strip()
             if lang == "typescript":
                 return 2, f"ERROR typescript execution (backend={backend}, exit={execution.returncode})"

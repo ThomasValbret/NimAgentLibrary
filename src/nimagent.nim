@@ -112,6 +112,10 @@ when not defined(nimagentMinimal) and NimAgentProfile in ["standard", "cli"]:
     import nimagent/context/documentary_module
     export recipes, documentary_module
 
+when defined(withDelegation):
+  import nimagent/delegation
+  export delegation
+
 when defined(withDiagnostics):
   import nimagent/diagnostics
   export diagnostics

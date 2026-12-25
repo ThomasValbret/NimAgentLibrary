@@ -8,9 +8,13 @@ const MultiRepairCases* = [
   "catalogue-code-repair-typescript-affine", "catalogue-code-repair-javascript-affine",
   "catalogue-code-repair-rust-affine", "catalogue-code-repair-c-affine",
   "catalogue-code-repair-sql-affine", "catalogue-code-repair-python-clamp-mission",
-  "catalogue-code-repair-javascript-affine-mission"]
+  "catalogue-code-repair-javascript-affine-mission",
+  "catalogue-code-repair-python-clamp-mission-report",
+  "catalogue-code-repair-javascript-affine-mission-report"]
 const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
-  "catalogue-code-repair-javascript-affine-mission"]
+  "catalogue-code-repair-javascript-affine-mission",
+  "catalogue-code-repair-python-clamp-mission-report",
+  "catalogue-code-repair-javascript-affine-mission-report"]
 const MultiSubjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
   "garnet", "harbor", "iris", "juniper", "kite", "linden"]
 
