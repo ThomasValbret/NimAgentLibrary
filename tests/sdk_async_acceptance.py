@@ -13,6 +13,8 @@ import sys
 import threading
 
 sys.dont_write_bytecode = True
+from local_nimble import local_nimble
+
 from sdk_acceptance import ROOT, run, terminal_run
 
 OBSERVED = []
@@ -73,7 +75,7 @@ def main():
             if key.endswith("API_KEY") or key.startswith("NIMAGENT_COSTS_"):
                 env.pop(key)
         packages = temp / "packages"
-        run([nimble, f"--nimbleDir:{packages}", "-y", "install"], ROOT, env)
+        run([*local_nimble(packages, nimble), "-y", "install"], ROOT, env)
         installed = list((packages / "pkgs2").glob("nimagent-*/nimagent.nim"))
         assert len(installed) == 1 and not installed[0].is_symlink()
         consumer = temp / "consumer"
