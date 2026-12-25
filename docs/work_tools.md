@@ -104,6 +104,11 @@ function-body boundaries. Catalogue anchors are omitted for non-LF
 editions, under budget pressure, or absent authorization. They never grant
 write permission; read the passage when its content is not sufficiently known.
 
+Hashline `replace` consumes inclusive line boundaries. For a nonempty replacement
+without a final LF the consumed LF (or CRLF) is preserved. Set
+`literalLineEndings: true` on an edit for byte-for-byte replacement, including
+intentional newline removal. Empty text still deletes; insertions remain literal.
+
 ## Bounds and artifacts
 
 `defaultWorkToolLimits()` sets:

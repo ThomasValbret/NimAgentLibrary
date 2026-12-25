@@ -4,6 +4,7 @@ import std/[json, options, os, strutils, tables, tempfiles]
 import ./self_service_common
 import ./self_service_process
 import ./catalogue_observation
+import ./editor_harnesses/registry
 import ../../examples/harnesses/code_work
 import nimagent/workspace/fingerprint
 import nimagent/utils/digest
@@ -169,9 +170,15 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
     raise newException(ValueError,"Repair negative oracle control failed")
   let ranking = CatalogueRanking(mode:parseEnum[CatalogueRankingMode](job.catalogueRanking))
   let strategy = if job.editorMode.len == 0: esExact else: parseEnum[EditStrategy]("es" & job.editorMode.capitalizeAscii)
-  let agent = makeAgent(job,"catalogue",modules = codeWorkModules(root,editable,
-    @[approvedCommand("verify",python,args,timeoutMs=60_000)],ranking,strategy,
-    catalogueEditAnchors = job.editorMode.len > 0),provider=provider)
+  let commands = @[approvedCommand("verify",python,args,timeoutMs=60_000)]
+  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking)
+  if job.raw.hasKey("harness_source"):
+    if builder == nil or job.raw["harness_source"].getStr !=
+        job.architecture & "_" & job.editorMode & "_" & $job.cataloguePlacement & "_" & job.catalogueRanking:
+      raise newException(ValueError,"Frozen distinct harness is missing or mismatched")
+  let agent = makeAgent(job,"catalogue",modules = (if builder != nil: @[] else:
+    codeWorkModules(root,editable,commands, ranking,strategy, catalogueEditAnchors = job.editorMode.len > 0)),
+    provider=provider,harnessRoot=root,editable=editable,commands=commands)
   let editProperties = agent.tools.getTool("workEdit").schema["properties"]
   let actualMode = if editProperties.hasKey("strategy"): "declared"
     elif editProperties.hasKey("edits"): "hashline"
@@ -242,7 +249,22 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
-  if job.editorMode.len > 0: result.checks["editor_mode"] = %actualMode
+  if job.editorMode.len > 0:
+    result.checks["editor_mode"] = %actualMode
+    if builder != nil:
+      result.checks["harness_source"] = %(job.architecture & "_" & actualMode & "_" & $job.cataloguePlacement & "_" & job.catalogueRanking)
+    var exactTargets, missingFinalLf, otherTargets = 0
+    for i in targetIndices:
+      let path = root / fixed[i].name
+      if not fileExists(path) or symlinkExists(path) or getFileSize(path) > 4096:
+        inc otherTargets
+      else:
+        let body = readFile(path)
+        if body == fixed[i].body: inc exactTargets
+        elif fixed[i].body.endsWith("\n") and body == fixed[i].body[0..^2]: inc missingFinalLf
+        else: inc otherTargets
+    result.checks["steps"][0]["repair"]["target_diagnostics"] = %*{
+      "exact":exactTargets,"missing_final_lf_only":missingFinalLf,"other":otherTargets}
   var verifierPrerequisiteFailed = false
   for receipt in receipts:
     if receipt{"kind"}.getStr == "verify" and receipt{"exit_code"}.getInt(-1) == 2:
@@ -299,7 +321,7 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
         if view == nil or not view.hasKey("anchors") or view["anchors"].len == 0:
           raise newException(ValueError,"Scripted hashline control did not receive workRead anchors")
         let anchors = view["anchors"]
-        args["edits"] = %*[{"op":"replace","first":anchors[0],"last":anchors[anchors.len-1],"text":fixed[i].body}]
+        args["edits"] = %*[{"op":"replace","first":anchors[0],"last":anchors[anchors.len-1],"text":fixed[i].body[0..^2]}]
       of "patch":
         proc lines(body:string): seq[string] =
           doAssert body.endsWith("\n")

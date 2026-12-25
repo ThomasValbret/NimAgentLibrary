@@ -81,6 +81,11 @@ def planned_blocks(rows, comparison):
         seen_cells.add(cell["id"])
         cohort = tuple(cell[k] for k in ("lane_id", "model", "case_id", "architecture",
                                           "context_limit_tokens", "catalogue_token_cap"))
+        editor = cell.get("editor_mode")
+        if "editor_mode" in cell:
+            if editor not in ("exact", "hashline", "patch", "declared"):
+                raise ValueError("Invalid planned editor mode")
+            cohort += (editor,)
         repetition = cell["repetition"]
         block = blocks.setdefault(cell["block_id"], dict(cohort=cohort, repetition=repetition,
             fold=block_fold(cell["case_id"], repetition), cells={}, rows={}, profiles=set(), verified_arms=set()))
@@ -115,6 +120,8 @@ def planned_blocks(rows, comparison):
                                   ("catalogue_token_cap", cell["catalogue_token_cap"])):
                 if descriptor.get(key) != expected:
                     raise ValueError("Harness descriptor differs from planned cell: " + key)
+            if descriptor.get("editor_mode") != editor:
+                raise ValueError("Harness descriptor differs from planned editor mode")
             if not digest(row.get("harness_sha"), 40) or not isinstance(row.get("provider"), str) or not row["provider"]:
                 raise ValueError("Invalid harness/provider identity")
             model_digest = row.get("model_digest")

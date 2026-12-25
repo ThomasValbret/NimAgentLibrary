@@ -15,8 +15,8 @@ proc editDescription*(strategy: EditStrategy): string =
   result.add(case strategy
   of esExact: "Replace exactly one occurrence in a tracked modifiable file using the revision from workRead."
   of esPatch: "Apply one Git unified diff to path at expectedRevision. Include diff --git, --- a/path, +++ b/path and contextual @@ hunks."
-  of esHashline: "Use anchors returned by workRead or current edition-bound catalogue rows at expectedRevision. Supply ordered nonoverlapping edits. Replace is inclusive. Before/after insert at one anchor (first=last). text includes literal line endings; empty text deletes."
-  of esDeclared: "Choose strategy in this call: exact (oldText,newText, one unique occurrence), patch (one Git unified diff in patch), or hashline (ordered nonoverlapping edits using numbered anchors from workRead or current edition-bound catalogue rows; inclusive replace; before/after use one anchor; literal line endings). Supply only the fields of the chosen strategy. No separate selector is needed.")
+  of esHashline: "Use anchors returned by workRead or current edition-bound catalogue rows at expectedRevision. Supply ordered nonoverlapping edits. Replace is inclusive. Before/after insert at one anchor (first=last). Replace text may omit its final line ending: the consumed LF or CRLF is preserved unless literalLineEndings=true. Empty text deletes. For insertions include the needed line endings."
+  of esDeclared: "Choose strategy in this call: exact (oldText,newText, one unique occurrence), patch (one Git unified diff in patch), or hashline (ordered nonoverlapping edits using numbered anchors from workRead or current edition-bound catalogue rows; inclusive replace; before/after use one anchor; replace preserves a consumed terminator unless literalLineEndings=true). Supply only the fields of the chosen strategy. No separate selector is needed.")
 
 proc editSchema*(strategy: EditStrategy): JsonNode =
   let str = %*{"type":"string"}
@@ -36,7 +36,10 @@ proc editSchema*(strategy: EditStrategy): JsonNode =
     result.field("edits", %*{"type":"array","minItems":1,"maxItems":128,
       "items":{"type":"object","additionalProperties":false,
       "properties":{"op":{"type":"string","enum":["replace","before","after"]},
-        "first":str,"last":str,"text":str},"required":["op","first","last","text"]}})
+        "first":{"type":"string","description":"Exact numbered anchor of first line"},
+        "last":{"type":"string","description":"Exact numbered anchor of last line (inclusive)"},
+        "text":{"type":"string","description":"Replacement line/block, preserve indentation; nonempty replace preserves a consumed line ending if omitted"},
+        "literalLineEndings":{"type":"boolean","description":"Use text byte-for-byte, including removal of a consumed line ending; default false"}},"required":["op","first","last","text"]}})
 
   of esDeclared:
     result.field("strategy", %*{"type":"string","enum":["exact","patch","hashline"]})
@@ -98,7 +101,14 @@ proc hashlineText*(text: string, edits: JsonNode, limit: int): string =
       if edit["op"].getStr == "before": hi = lo
       else: lo = hi
     else: raise newException(InvalidEdit, "Unknown hashline operation")
-    let replacement = edit["text"].getStr
+    var replacement = edit["text"].getStr
+    # Inclusive replacement consumes the selected line terminator. Preserve it
+    # for ordinary line edits; explicit literal mode retains the former API.
+    if edit["op"].getStr == "replace" and replacement.len > 0 and
+        not edit{"literalLineEndings"}.getBool and hi > lo and text[hi-1] == '\n' and
+        not replacement.endsWith("\n"):
+      if hi-lo >= 2 and text[hi-2] == '\r': replacement.add("\r\n")
+      else: replacement.add("\n")
     if replacement.len > limit - result.len or lo-cursor > limit-result.len-replacement.len:
       raise newException(ValueError, "Edit exceeds maxFileBytes")
     result.add(text[cursor..<lo])

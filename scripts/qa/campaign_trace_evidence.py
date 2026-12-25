@@ -62,7 +62,14 @@ def question_diagnostics(q):
         "hidden_pass":q.get("repair_hidden_pass"),
         "agent_verified_final":q.get("repair_agent_verified_final"),
         "verified_edit_count":q.get("repair_verified_edit_count")}
-    return {**{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
+    target_diag = repair.get("target_diagnostics", q.get("repair_target_diagnostics"))
+    # Only bounded counts, never model-written source. Older receipts stay absent.
+    keys = ("exact", "missing_final_lf_only", "other")
+    target_diag = (dict(target_diag) if isinstance(target_diag, dict) and set(target_diag) == set(keys)
+                   and all(type(target_diag[k]) is int and 0 <= target_diag[k] <= 2 for k in keys)
+                   and sum(target_diag.values()) == 2 else None)
+    return {**({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),
+            **{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
             "repair_hidden_pass": repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool else None,
             "repair_agent_verified_final": repair.get("agent_verified_final") if type(repair.get("agent_verified_final")) is bool else None,
             "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=2 else None,
@@ -680,6 +687,11 @@ def count_repair_trajectory(row, groups):
         stats["hidden_pass"] += int(labels["repair_hidden_pass"])
         stats["strict_pass"] += int(labels.get("strict_exact") is True)
         stats["verified_final"] += int(labels.get("repair_agent_verified_final") is True)
+        diag = labels.get("repair_target_diagnostics")
+        if isinstance(diag, dict):
+            stats["target_diagnostic_trials"] += 1
+            for name in ("exact", "missing_final_lf_only", "other"):
+                stats["targets_"+name] += diag[name]
         events = stage.get("events")
         if not isinstance(events,list) or not events:
             continue

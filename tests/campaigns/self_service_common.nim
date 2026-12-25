@@ -7,6 +7,7 @@ import nimagent/providers/[ollama, openai_compatible]
 import nimagent/utils/provider_send_registry
 import nimagent/utils/digest
 import nimagent/controls/declarations
+import ./editor_harnesses/registry
 import ./self_service_oracles
 import ./catalogue_multilingual_fixture
 
@@ -274,7 +275,8 @@ proc jobConfig*(job: CampaignJob, modules: seq[ControlModule] = @[]): AgentConfi
 
 proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
     modules: seq[ControlModule] = @[], recover = false,
-    provider: LLMProvider = nil): Agent =
+    provider: LLMProvider = nil, harnessRoot = "", editable: seq[string] = @[],
+    commands: seq[ApprovedCommandSpec] = @[]): Agent =
   let storage = newFileStorageBackend(job.workspace / "state" / label, label, syncPolicy = sspFsync)
   if not recover: storage.toolCallBudget = newProviderSendRegistry(job.maxToolCalls)
   let session = if recover: recoverSession(storage, label)
@@ -285,9 +287,14 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
     # No shell/network/file capability can be selected by a model string.
     return a.tools.hasTool(toolName)
   try:
-    result = newAgent(provider = (if provider == nil: makeProvider(job) else: provider),
-      tools = tools, storage = storage, session = session, config = jobConfig(job, modules),
-      confirmationHandler = approve)
+    let adapter = if provider == nil: makeProvider(job) else: provider
+    let builder = if harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
+      $job.cataloguePlacement, job.catalogueRanking) else: nil
+    if builder != nil:
+      result = builder(jobConfig(job), adapter, storage, session, approve, harnessRoot, editable, commands)
+    else:
+      result = newAgent(provider = adapter, tools = tools, storage = storage, session = session,
+        config = jobConfig(job, modules), confirmationHandler = approve)
     result.allowedRuntimeConfigs = {}
     result.ensureProviderSendRegistry()
   except:

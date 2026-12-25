@@ -1,0 +1,130 @@
+## External benchmark dispatch, not part of any agent.
+import nimagent
+import ./react_exact_omit_stable
+import ./react_exact_before_history_progressive
+import ./react_exact_before_history_handoff
+import ./react_exact_before_history_recovery_only
+import ./react_exact_before_decision_progressive
+import ./react_hashline_omit_stable
+import ./react_hashline_before_history_progressive
+import ./react_hashline_before_history_handoff
+import ./react_hashline_before_history_recovery_only
+import ./react_hashline_before_decision_progressive
+import ./react_patch_omit_stable
+import ./react_patch_before_history_progressive
+import ./react_patch_before_history_handoff
+import ./react_patch_before_history_recovery_only
+import ./react_patch_before_decision_progressive
+import ./react_declared_omit_stable
+import ./react_declared_before_history_progressive
+import ./react_declared_before_history_handoff
+import ./react_declared_before_history_recovery_only
+import ./react_declared_before_decision_progressive
+import ./review_exact_omit_stable
+import ./review_exact_before_history_progressive
+import ./review_exact_before_history_handoff
+import ./review_exact_before_history_recovery_only
+import ./review_exact_before_decision_progressive
+import ./review_hashline_omit_stable
+import ./review_hashline_before_history_progressive
+import ./review_hashline_before_history_handoff
+import ./review_hashline_before_history_recovery_only
+import ./review_hashline_before_decision_progressive
+import ./review_patch_omit_stable
+import ./review_patch_before_history_progressive
+import ./review_patch_before_history_handoff
+import ./review_patch_before_history_recovery_only
+import ./review_patch_before_decision_progressive
+import ./review_declared_omit_stable
+import ./review_declared_before_history_progressive
+import ./review_declared_before_history_handoff
+import ./review_declared_before_history_recovery_only
+import ./review_declared_before_decision_progressive
+import ./metacognition_exact_omit_stable
+import ./metacognition_exact_before_history_progressive
+import ./metacognition_exact_before_history_handoff
+import ./metacognition_exact_before_history_recovery_only
+import ./metacognition_exact_before_decision_progressive
+import ./metacognition_hashline_omit_stable
+import ./metacognition_hashline_before_history_progressive
+import ./metacognition_hashline_before_history_handoff
+import ./metacognition_hashline_before_history_recovery_only
+import ./metacognition_hashline_before_decision_progressive
+import ./metacognition_patch_omit_stable
+import ./metacognition_patch_before_history_progressive
+import ./metacognition_patch_before_history_handoff
+import ./metacognition_patch_before_history_recovery_only
+import ./metacognition_patch_before_decision_progressive
+import ./metacognition_declared_omit_stable
+import ./metacognition_declared_before_history_progressive
+import ./metacognition_declared_before_history_handoff
+import ./metacognition_declared_before_history_recovery_only
+import ./metacognition_declared_before_decision_progressive
+
+type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage: StorageBackend,
+    session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
+    commands: seq[ApprovedCommandSpec]): Agent {.nimcall.}
+
+proc editorHarness*(architecture, editor, placement, ranking: string): HarnessBuilder =
+  case architecture & "_" & editor & "_" & placement & "_" & ranking
+  of "react_exact_omit_stable": react_exact_omit_stable.construct
+  of "react_exact_before_history_progressive": react_exact_before_history_progressive.construct
+  of "react_exact_before_history_handoff": react_exact_before_history_handoff.construct
+  of "react_exact_before_history_recovery_only": react_exact_before_history_recovery_only.construct
+  of "react_exact_before_decision_progressive": react_exact_before_decision_progressive.construct
+  of "react_hashline_omit_stable": react_hashline_omit_stable.construct
+  of "react_hashline_before_history_progressive": react_hashline_before_history_progressive.construct
+  of "react_hashline_before_history_handoff": react_hashline_before_history_handoff.construct
+  of "react_hashline_before_history_recovery_only": react_hashline_before_history_recovery_only.construct
+  of "react_hashline_before_decision_progressive": react_hashline_before_decision_progressive.construct
+  of "react_patch_omit_stable": react_patch_omit_stable.construct
+  of "react_patch_before_history_progressive": react_patch_before_history_progressive.construct
+  of "react_patch_before_history_handoff": react_patch_before_history_handoff.construct
+  of "react_patch_before_history_recovery_only": react_patch_before_history_recovery_only.construct
+  of "react_patch_before_decision_progressive": react_patch_before_decision_progressive.construct
+  of "react_declared_omit_stable": react_declared_omit_stable.construct
+  of "react_declared_before_history_progressive": react_declared_before_history_progressive.construct
+  of "react_declared_before_history_handoff": react_declared_before_history_handoff.construct
+  of "react_declared_before_history_recovery_only": react_declared_before_history_recovery_only.construct
+  of "react_declared_before_decision_progressive": react_declared_before_decision_progressive.construct
+  of "review_exact_omit_stable": review_exact_omit_stable.construct
+  of "review_exact_before_history_progressive": review_exact_before_history_progressive.construct
+  of "review_exact_before_history_handoff": review_exact_before_history_handoff.construct
+  of "review_exact_before_history_recovery_only": review_exact_before_history_recovery_only.construct
+  of "review_exact_before_decision_progressive": review_exact_before_decision_progressive.construct
+  of "review_hashline_omit_stable": review_hashline_omit_stable.construct
+  of "review_hashline_before_history_progressive": review_hashline_before_history_progressive.construct
+  of "review_hashline_before_history_handoff": review_hashline_before_history_handoff.construct
+  of "review_hashline_before_history_recovery_only": review_hashline_before_history_recovery_only.construct
+  of "review_hashline_before_decision_progressive": review_hashline_before_decision_progressive.construct
+  of "review_patch_omit_stable": review_patch_omit_stable.construct
+  of "review_patch_before_history_progressive": review_patch_before_history_progressive.construct
+  of "review_patch_before_history_handoff": review_patch_before_history_handoff.construct
+  of "review_patch_before_history_recovery_only": review_patch_before_history_recovery_only.construct
+  of "review_patch_before_decision_progressive": review_patch_before_decision_progressive.construct
+  of "review_declared_omit_stable": review_declared_omit_stable.construct
+  of "review_declared_before_history_progressive": review_declared_before_history_progressive.construct
+  of "review_declared_before_history_handoff": review_declared_before_history_handoff.construct
+  of "review_declared_before_history_recovery_only": review_declared_before_history_recovery_only.construct
+  of "review_declared_before_decision_progressive": review_declared_before_decision_progressive.construct
+  of "metacognition_exact_omit_stable": metacognition_exact_omit_stable.construct
+  of "metacognition_exact_before_history_progressive": metacognition_exact_before_history_progressive.construct
+  of "metacognition_exact_before_history_handoff": metacognition_exact_before_history_handoff.construct
+  of "metacognition_exact_before_history_recovery_only": metacognition_exact_before_history_recovery_only.construct
+  of "metacognition_exact_before_decision_progressive": metacognition_exact_before_decision_progressive.construct
+  of "metacognition_hashline_omit_stable": metacognition_hashline_omit_stable.construct
+  of "metacognition_hashline_before_history_progressive": metacognition_hashline_before_history_progressive.construct
+  of "metacognition_hashline_before_history_handoff": metacognition_hashline_before_history_handoff.construct
+  of "metacognition_hashline_before_history_recovery_only": metacognition_hashline_before_history_recovery_only.construct
+  of "metacognition_hashline_before_decision_progressive": metacognition_hashline_before_decision_progressive.construct
+  of "metacognition_patch_omit_stable": metacognition_patch_omit_stable.construct
+  of "metacognition_patch_before_history_progressive": metacognition_patch_before_history_progressive.construct
+  of "metacognition_patch_before_history_handoff": metacognition_patch_before_history_handoff.construct
+  of "metacognition_patch_before_history_recovery_only": metacognition_patch_before_history_recovery_only.construct
+  of "metacognition_patch_before_decision_progressive": metacognition_patch_before_decision_progressive.construct
+  of "metacognition_declared_omit_stable": metacognition_declared_omit_stable.construct
+  of "metacognition_declared_before_history_progressive": metacognition_declared_before_history_progressive.construct
+  of "metacognition_declared_before_history_handoff": metacognition_declared_before_history_handoff.construct
+  of "metacognition_declared_before_history_recovery_only": metacognition_declared_before_history_recovery_only.construct
+  of "metacognition_declared_before_decision_progressive": metacognition_declared_before_decision_progressive.construct
+  else: nil

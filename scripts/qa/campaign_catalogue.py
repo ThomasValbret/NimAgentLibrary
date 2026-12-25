@@ -142,6 +142,13 @@ def build_plan(revision, settings, toolchain, worker_sha):
             or any(case not in BASE_REPAIR_CASES + OBJECTIVE_REPAIR_CASES + MULTILINGUAL_REPAIR_CASES
                    for case in cases))):
         raise ValueError("Editor panels require unique modes and repair-only cases")
+    editor_rounds = settings.get("editor_repetitions", {})
+    if ("editor_repetitions" in settings and (
+            "editor_modes" not in settings or not isinstance(editor_rounds, dict) or not editor_rounds
+            or any(mode not in editor_modes or type(count) is not int or
+                   not rounds <= count <= MAX_REPETITIONS for mode,count in editor_rounds.items()))):
+        raise ValueError("Invalid editor-specific repetition overrides")
+    total_rounds = max([rounds, *editor_rounds.values()])
     custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
     pooled = "inference_pool" in settings or "inference_wait_seconds" in settings
@@ -206,7 +213,12 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if custom_arms is not None:
         arms = custom_arms
     paired = custom_arms is not None or ranking in paired_modes
-    for repetition in range(1, rounds + 1):
+    if editor_rounds:
+        from generate_editor_harnesses import ARCHITECTURES as HARNESS_ARCHS, EDITORS as HARNESS_EDITORS, ARMS as HARNESS_ARMS
+        if not (set(architectures) <= HARNESS_ARCHS.keys() and set(editor_modes) <= HARNESS_EDITORS.keys()
+                and set(arms) <= HARNESS_ARMS.keys()):
+            raise ValueError("Distinct editor harness missing for planned configuration")
+    for repetition in range(1, total_rounds + 1):
         # Mixed panels rotate both case and lane order before later budget
         # censoring can concentrate on a single model/case. Keep old plans exact.
         indices = list(range(len(cases)))
@@ -231,6 +243,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                     editor_offset = (repetition - 1 + case_index + model_index + arch_index) % len(editor_modes)
                     editor_order = editor_modes[editor_offset:] + editor_modes[:editor_offset]
                     for editor_index, editor in enumerate(editor_order):
+                        if repetition > editor_rounds.get(editor, rounds):
+                            continue
                         offset = (repetition - 1 + model_index + case_index + arch_index + editor_index) % len(model_arms)
                         order = model_arms[offset:] + model_arms[:offset]
                         for position, (arm, mode) in enumerate(order):
@@ -244,6 +258,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                 updated_corpus_sha256=updated_digest,
                                 max_posts=case_posts[case], max_steps=case_steps[case], max_tool_calls=case_posts[case]))
                             if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
+                            if editor_rounds:
+                                jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}"
                             if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
                             if case in FAMILY_CASES:
                                 jobs[-1]["repetition_family"] = repetition_family(case, repetition)
@@ -254,7 +270,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                 sdk_sha=revision, operator_sha=revision, harness_sha=revision,
                 oracle_version=ORACLE, settings=settings, toolchain=toolchain,
                 binaries={"worker_sha256": worker_sha}, lanes=lanes, jobs=jobs,
-                repetitions=rounds, budget_usd_micros=budget,
+                repetitions=total_rounds, budget_usd_micros=budget,
                 provider_budgets_usd_micros={"ollama": budget},
                 max_posts=sum(job["max_posts"] for job in jobs),
                 request_seconds=REQUEST_SECONDS, job_seconds=max(JOB_SECONDS, posts * (REQUEST_SECONDS + queue_allowance) + 120),
@@ -288,6 +304,7 @@ def comparison(plan, records, attempts):
         layouts = [x for x in layouts if isinstance(x, dict)]
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         if "editor_mode" in job: cell["editor_mode"] = job["editor_mode"]
+        if "harness_source" in job: cell["harness_source"] = job["harness_source"]
         if plan["settings"].get("parallelism", 1) > 1:
             cell["execution_parallelism"] = record.get("execution_parallelism")
             for name in ("execution_admission_index", "execution_lane_parallelism"):
@@ -618,6 +635,8 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--editor-modes", nargs="+", choices=EDITOR_MODES, help="Explicit repair editor panel")
+    parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",
+                        help="Override repeat count for selected editors; require independent SDK harness sources")
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","search_gated_paired","recovery_probe_paired","catalogue_panel"), default="stable")
@@ -684,6 +703,14 @@ def main(argv=None, *, diagnostics=None):
         verify_execution_grant(args.parallelism)
     if args.editor_modes is not None:
         settings["editor_modes"] = args.editor_modes
+    if args.editor_repetitions is not None:
+        overrides = {}
+        for entry in args.editor_repetitions:
+            mode, sep, count = entry.partition("=")
+            if not sep or mode in overrides or not count.isdecimal():
+                raise ValueError("Expected unique MODE=COUNT entries")
+            overrides[mode] = int(count)
+        settings["editor_repetitions"] = overrides
     if args.architectures != ["react"]:
         settings["architectures"] = args.architectures
     # Refuse duplicate panels before any durable state or compilation.

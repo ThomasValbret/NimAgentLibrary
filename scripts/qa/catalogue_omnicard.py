@@ -57,6 +57,8 @@ def make_card(output, number, authorization, key_file):
     for key in ("cases", "arms", "editor_modes"):
         if key in settings:
             command.extend(["--" + key.replace("_","-"), *settings[key]])
+    if "editor_repetitions" in settings:
+        command.extend(["--editor-repetitions", *(f"{mode}={n}" for mode,n in sorted(settings["editor_repetitions"].items()))])
     if "trajectory_max_steps" in settings:
         command.extend(["--trajectory-max-steps", str(settings["trajectory_max_steps"])])
     if "max_steps" in settings:
