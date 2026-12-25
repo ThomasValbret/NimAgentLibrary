@@ -128,7 +128,7 @@ proc runControls*(channels = operatorChannels): seq[ControlDeclaration] =
       raise newException(ValueError,"Unknown tool action: " & id)))
 
 proc sessionModule*(channels = operatorChannels, durable = false): ControlModule =
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkSession, proc(): ModuleInstance =
     result.commands = sessionControls(channels) & runControls(channels) & @[compactControl(channels)]
     if durable:
       result.commands.add(declareCommand("save", "Record a durable session bookmark and show its ID", channels,

@@ -15,7 +15,7 @@ proc cognitionModule*(policy = defaultCognitivePolicy(),
   ## The classifier, if supplied, is trusted host code. Its closure may be shared
   ## across agents; use a pure classifier or give each agent its own closure.
   validateCognitivePolicy(policy)
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkCognition, proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
       if agent.hasCognition():
         raise newException(ValueError, "Duplicate cognition module")

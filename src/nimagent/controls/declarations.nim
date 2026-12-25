@@ -2,7 +2,7 @@
 import std/[json, strutils]
 import ../core/[config, runtime]
 import ../utils/async_compat
-export ControlDeclaration, ControlMode, ControlModule
+export ControlDeclaration, ControlMode, ControlModule, ControlModuleKind
 
 type
   SecureInputStatus* = enum
@@ -46,11 +46,14 @@ method install(binding: ModuleInstaller, agent: Agent): seq[ControlDeclaration] 
   if instance.attach != nil: instance.attach(agent)
   instance.commands
 
-proc operatorModule*(create: ModuleFactory): ControlModule =
+proc operatorModule*(kind: ControlModuleKind, create: ModuleFactory): ControlModule =
   ## Construction only describes the module. Put session, disk and tool setup in attach.
   ## Each agent, including a reopened session, receives a fresh instance.
   if create == nil: raise newException(ValueError, "Missing module factory")
-  ControlModule(commands: create().commands, binding: ModuleInstaller(create: create))
+  ControlModule(kind: kind, commands: create().commands, binding: ModuleInstaller(create: create))
+
+proc operatorModule*(create: ModuleFactory): ControlModule =
+  operatorModule(cmkCustom, create)
 
 type
   CommandBinding = ref object of ControlBinding

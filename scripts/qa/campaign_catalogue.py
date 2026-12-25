@@ -149,13 +149,13 @@ def build_plan(revision, settings, toolchain, worker_sha):
                    not rounds <= count <= MAX_REPETITIONS for mode,count in editor_rounds.items()))):
         raise ValueError("Invalid editor-specific repetition overrides")
     total_rounds = max([rounds, *editor_rounds.values()])
-    from catalogue_effort import MODES as ALL_EFFORT_MODES, LEGACY_MODES
+    from catalogue_effort import MODES as ALL_EFFORT_MODES, LEGACY_MODES, FOCUSED_MODES
     effort_modes = settings.get("effort_modes", [""])
     if "effort_modes" in settings and (
             "editor_modes" not in settings or not isinstance(effort_modes,list)
             or any(not isinstance(m,str) for m in effort_modes) or len(effort_modes)!=len(set(effort_modes))
-            or set(effort_modes) not in (set(LEGACY_MODES),set(ALL_EFFORT_MODES))):
-        raise ValueError("Effort panel requires the legacy pair or complete ablation modes and explicit editors")
+            or set(effort_modes) not in (set(LEGACY_MODES),set(ALL_EFFORT_MODES),set(FOCUSED_MODES))):
+        raise ValueError("Effort panel requires a supported matched panel and explicit editors")
     custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
     pooled = "inference_pool" in settings or "inference_wait_seconds" in settings
@@ -794,6 +794,13 @@ def main(argv=None, *, diagnostics=None):
                 diagnostics["code"] = "control_effort_" + effort + "_" + editor
                 live.stage(output, "effort-"+effort+"-"+editor,
                            [str(binary),"--self-test-effort",editor,effort],
+                           cwd=checkout,env=env,timeout=180)
+        # Exercise the new cross-architecture configuration before authorization.
+        if ("review" in settings.get("architectures", []) and "budget_hints" in settings.get("effort_modes", [])
+                and "before_history=action_silent" in settings.get("arms", [])):
+            for editor in settings["editor_modes"]:
+                diagnostics["code"] = "control_focused_" + editor
+                live.stage(output, "focused-"+editor, [str(binary),"--self-test-focused",editor],
                            cwd=checkout,env=env,timeout=180)
         diagnostics.pop("code",None)
         if controls:

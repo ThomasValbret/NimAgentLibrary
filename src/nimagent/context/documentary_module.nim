@@ -60,7 +60,7 @@ proc attachDocumentary(agent: Agent, view: LiveDocumentaryStore, catalogue: bool
 proc documentaryModule*(view: LiveDocumentaryStore, catalogue = true,
     catalogueRanking = CatalogueRanking(), automaticRetrieval = true): ControlModule =
   ## Advanced host-owned view. The host manages its lifecycle.
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkDocumentary, proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
       agent.attachDocumentary(view, catalogue, catalogueRanking, automaticRetrieval))
 
@@ -73,7 +73,7 @@ proc documentaryModule*(root, stateDir: string, catalogue = true,
   if root.strip().len == 0 or stateDir.strip().len == 0 or
       maxFiles <= 0 or maxSourceBytes <= 0:
     raise newException(ValueError, "Explicit corpus/state directories and positive bounds required")
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkDocumentary, proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
       let corpus = expandFilename(root)
       if not dirExists(corpus) or corpus.parentDir == corpus:

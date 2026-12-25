@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 IDENTITY = ("model", "case_id", "architecture", "editor_mode", "placement", "catalogue_ranking")
 LEGACY_MODES = ("standard", "budget_aware")
 MODES = ("standard", "budget_hints", "read_guidance", "reserve_report", "guarded_report", "budget_aware")
+FOCUSED_MODES = ("standard", "budget_hints")
 COMPONENTS = {
     "standard": (),
     "budget_hints": ("ecBudgetHints",),
@@ -18,7 +19,7 @@ RESOLVED = {"passed", "failed"}
 def compare_effort(cells, modes=None):
     """Only matched scheduled cells; unknown outcomes and usage stay unknown."""
     modes = tuple(modes) if modes is not None else tuple(m for m in MODES if any(c.get("effort_mode")==m for c in cells))
-    if len(modes) != len(set(modes)) or set(modes) not in (set(LEGACY_MODES),set(MODES)):
+    if len(modes) != len(set(modes)) or set(modes) not in (set(LEGACY_MODES),set(MODES),set(FOCUSED_MODES)):
         raise ValueError("Invalid effort panel")
     legacy = set(modes) == set(LEGACY_MODES)
     pairs = defaultdict(dict)
@@ -73,8 +74,9 @@ def compare_effort(cells, modes=None):
                 **contrast(*LEGACY_MODES)}
     # Adjacent comparisons isolate each cumulative component; retain baseline
     # comparisons for the complete effect, without treating modes as repeats.
-    contrasts = [(MODES[0], candidate) for candidate in MODES[1:]]
-    contrasts.extend(zip(MODES[1:-1],MODES[2:]))
+    ordered = [mode for mode in MODES if mode in modes]
+    contrasts = [(ordered[0], candidate) for candidate in ordered[1:]]
+    contrasts.extend(zip(ordered[1:-1],ordered[2:]))
     return {"schema":"nimagent.catalogue-effort-comparison/2","deployment":"shadow_only",
-            "modes":list(MODES),"components":COMPONENTS,"planned_blocks":len(pairs),
+            "modes":ordered,"components":{mode: COMPONENTS[mode] for mode in ordered},"planned_blocks":len(pairs),
             "contrasts":[{"reference_mode":a,"candidate_mode":b,**contrast(a,b)} for a,b in contrasts]}

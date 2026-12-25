@@ -132,12 +132,16 @@ def _identifiers(values):
     return result
 
 
+from harness_graph_evidence import configuration_graph
+
 def _configuration(value):
     booleans = {"cognition", "review", "metacognition", "compute", "computeRegistered",
                 "finalization", "postures", "executable_procedures", "polymorphism", "compute_registered"}
     result = _simple(value, booleans | {"model"}, booleans=booleans, identifiers={"model"})
     if "methods" in value:
         result["methods"] = _identifiers(value["methods"])
+    graph = configuration_graph(value)
+    if graph is not None: result["harness_graph"] = graph
     return result
 
 

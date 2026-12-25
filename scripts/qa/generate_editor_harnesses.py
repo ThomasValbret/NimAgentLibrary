@@ -10,13 +10,14 @@ ARMS = {
     ("omit", "stable"): ("catOmit", "crmStable"),
     ("before_history", "progressive"): ("catBeforeHistory", "crmProgressive"),
     ("before_history", "handoff"): ("catBeforeHistory", "crmHandoff"),
+    ("before_history", "action_silent"): ("catBeforeHistory", "crmActionSilent"),
     ("before_history", "recovery_only"): ("catBeforeHistory", "crmRecoveryOnly"),
     ("before_decision", "progressive"): ("catBeforeDecision", "crmProgressive"),
 }
 
 EFFORT_ARCHITECTURES = ("react", "review")
 EFFORT_EDITORS = ("hashline", "declared")
-EFFORT_ARMS = (("omit", "stable"), ("before_history", "handoff"), ("before_history", "recovery_only"))
+EFFORT_ARMS = (("omit", "stable"), ("before_history", "handoff"), ("before_history", "recovery_only"), ("before_history", "action_silent"))
 
 
 def harness_source(arch,editor,placement,ranking,effort=""):
@@ -29,7 +30,8 @@ def sources():
     effort = [(a,e,p,r,"budget_aware") for a,e,(p,r) in product(EFFORT_ARCHITECTURES, EFFORT_EDITORS, EFFORT_ARMS)]
     # Ablation panel focuses on ReAct; the legacy full/standard Review sources remain.
     ablation = [(a,e,p,r,m) for a,e,(p,r),m in product(("react",), EFFORT_EDITORS, EFFORT_ARMS, EFFORT_MODES[1:-1])]
-    for arch, editor, placement, ranking, mode in base + effort + ablation:
+    focused = [("review",e,p,r,"budget_hints") for e,(p,r) in product(EFFORT_EDITORS, EFFORT_ARMS)]
+    for arch, editor, placement, ranking, mode in base + effort + ablation + focused:
         name = harness_source(arch, editor, placement, ranking, mode)
         effort_setting = ("  cfg.budgetAwareEffort = true\n" if mode == "budget_aware" else
             "  cfg.effortComponents = {" + ", ".join(COMPONENTS[mode]) + "}\n" if mode != "standard" else "")

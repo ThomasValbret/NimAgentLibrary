@@ -54,7 +54,15 @@ type
     channels*: set[ControlMode]
     binding*: ControlBinding
 
+  ControlModuleKind* = enum
+    ## SDK-defined installation categories; external factories remain opaque.
+    cmkCustom, cmkWorkspace, cmkWork, cmkCognition, cmkDocumentary, cmkRole,
+    cmkShell, cmkSession, cmkGit, cmkSecret, cmkSearch, cmkResearch,
+    cmkProceduralLearning, cmkProceduralEvents, cmkPractice, cmkDeliberation,
+    cmkStateMachine
+
   ControlModule* = object
+    kind*: ControlModuleKind
     commands*: seq[ControlDeclaration]
     binding*: ControlBinding
 

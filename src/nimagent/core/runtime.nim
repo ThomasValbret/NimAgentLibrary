@@ -27,7 +27,7 @@ import ./config
 import ./security
 import ./run_result
 import ../runtime/errors
-import std/[strutils, options]
+import std/[strutils, options, tables]
 
 # Adapter selection is compile-time; runtime locks never imply exclusion.
 when NimAgentWithOpenAI: import ../providers/openai_compatible
@@ -158,7 +158,13 @@ type
     id*: string
     notify*: proc(agent:Agent,event:GoalSettlementEvent) {.closure.}
 
+  ModuleInstallFact* = object
+    ## Observed net changes during successful installation, not claimed ownership.
+    kind*: ControlModuleKind
+    controls*, toolDelta*, contributorDelta*: int
+
   Agent* = ref object
+    installedModuleFacts: seq[ModuleInstallFact]
     goalSettlementObservers: seq[GoalSettlementObserver]
     localPreferences:JsonNode
     contributors: seq[ContextContributor]
@@ -658,8 +664,32 @@ proc installControlModules*(agent: Agent) =
   if agent.control.isSome:
     var installed: seq[ControlDeclaration]
     for module in agent.control.get.modules:
-      installed.add(module.moduleDeclarations(module.binding.install(agent)))
+      let toolsBefore = if agent.tools == nil: 0 else: agent.tools.tools.len
+      let sourcesBefore = agent.contributors.len
+      let live = module.moduleDeclarations(module.binding.install(agent))
+      installed.add(live)
+      agent.installedModuleFacts.add(ModuleInstallFact(kind: module.kind,
+        controls: live.len,
+        toolDelta: (if agent.tools == nil: 0 else: agent.tools.tools.len) - toolsBefore,
+        contributorDelta: agent.contributors.len - sourcesBefore))
     agent.moduleControls = installed
+
+proc harnessAttachmentFacts*(agent: Agent): tuple[
+    installations: seq[ModuleInstallFact], contributors, roleSources, refreshers,
+    goalObservers, controls: int, roleControl, classifier, controlBound: bool] =
+  ## Read-only facts for optional diagnostics. No user identifiers, callbacks,
+  ## schemas or configuration secrets are returned; no contributor is invoked.
+  for item in agent.installedModuleFacts: result.installations.add(item)
+  result.contributors = agent.contributors.len
+  for source in agent.contributors:
+    if source.collectRole != nil: inc result.roleSources
+    if source.refreshEvidence != nil: inc result.refreshers
+  result.goalObservers = agent.goalSettlementObservers.len
+  result.roleControl = agent.roleHandler != nil
+  result.classifier = agent.cognitiveClassifier != nil
+  result.controlBound = agent.controlInitialized and agent.control.isSome
+  result.controls = agent.moduleControls.len
+  if agent.control.isSome: result.controls += agent.control.get.commands.len
 
 proc initAgentControl*(agent: Agent) =
   ## Constructor hook. Capture authority separately from ordinary mutable settings.

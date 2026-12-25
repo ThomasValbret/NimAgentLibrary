@@ -17,6 +17,40 @@ from campaign_plan import sha256
 from campaign import file_hash
 
 class ProofTests(unittest.TestCase):
+    def test_harness_graph_validates_hashes_snapshots_and_privacy(self):
+        from harness_graph_evidence import validate_graph, observations, verified_primary
+        from copy import deepcopy
+        graph = {"schema":"nimagent.harness-graph/1","scope":"observed_bindings_opaque_internals",
+                 "nodes":[{"id":"agent","kind":"agent","count":1},{"id":"context","kind":"context","count":1}],
+                 "edges":[{"from":"agent","to":"context","relation":"uses","count":1}],
+                 "settings":{"execution":"emReAct","runtime":"rtOneShot","editor_contract":"none",
+                     "normalization":True,"normalization_level":"nlEnvelope","parallel_tools":False,
+                     "security":True,"verified_effects":False,"effort_components":[],"cognitive_methods":[],
+                     "read_only_tools":0,"verified_tools":0,"opaque_tools":0}}
+        changed=deepcopy(graph)
+        changed["settings"]["parallel_tools"]=True
+        config={"model":"react","harness_graph":graph}
+        result={"effective_configuration":config,"configured_before":[config],
+                "configured_after":[{"model":"react","harness_graph":changed}]}
+        p=c.build_plan("a"*40,dict(models=["gemma4:31b"],repetitions=1,
+            catalogue_token_cap=2048,budget_usd_micros=1000000),{},"b"*64)
+        desc,fingerprint=proof.effective_config(result,p["jobs"][0],p)
+        self.assertEqual(desc["structure_sha256"],sha256(graph))
+        self.assertEqual(fingerprint,sha256(desc))
+        evidence=observations(result,sha256)
+        self.assertEqual(evidence["configured_before"],[sha256(graph)])
+        self.assertEqual(evidence["configured_after"],[sha256(changed)])
+        self.assertEqual(set(evidence["graphs"]),{sha256(graph),sha256(changed)})
+        row={"harness_descriptor":desc,"harness_fingerprint":fingerprint,"harness_structure":evidence}
+        self.assertEqual(verified_primary(row,sha256),graph)
+        corrupted=deepcopy(row)
+        corrupted["harness_structure"]["graphs"][sha256(graph)]["settings"]["security"]=False
+        with self.assertRaises(ValueError):verified_primary(corrupted,sha256)
+        self.assertIsNone(observations({"effective_configuration":{"model":"react"}},sha256))
+        for bad in (dict(graph,secret="PRIVATE"),dict(graph,nodes=[{"id":"PRIVATE","kind":"agent","count":1}]),
+                    dict(graph,settings=dict(graph["settings"],editor_contract="PRIVATE"))):
+            with self.assertRaises(ValueError):validate_graph(bad)
+
     def test_typed_diagnostics(self):
         event = {"kind":"jekPolicyDecision","attributes":{"policy":"nimagent/metacognition/1",
             "reason":"authority_denied","code":"cognitive_authority_denied","consecutive":1,
@@ -500,6 +534,7 @@ class ProofTests(unittest.TestCase):
                     proof.publish_diagnostic({"code":"format"})
                 self.assertEqual((staging/"2/catalogue-comparison.json").exists(),depth!="1")
                 self.assertEqual((staging/"2/catalogue-summary.json").exists(),depth!="1")
+                self.assertEqual((staging/"2/harness-structures.json").exists(),depth!="1")
                 self.assertEqual((staging/"2/catalogue-performance.json").exists(),depth!="1")
                 self.assertEqual((staging/"3/catalogue-trajectories.jsonl.gz").exists(),depth=="3")
                 self.assertEqual((staging/"2/catalogue-navigation-diagnostics.json").exists(),depth=="3")

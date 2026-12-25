@@ -774,7 +774,7 @@ proc researchModuleImpl(search:WebSearchBackend, acquisition:WebAcquireBackend,
       raise newException(ValueError,"Deep research requires acquisition and its own cognitive policy")
     discard researchCognition(cognition.provider,cognition.maxDecisions,cognition.contextTokens,
       cognition.outputTokens,cognition.tokenBudget,cognition.passageReads)
-  operatorModule(proc():ModuleInstance =
+  operatorModule(cmkResearch, proc():ModuleInstance =
     let m=ResearchModuleState(scope:scope,limits:limits,refiner:refiner,cognition:cognition)
     result.attach=proc(a:Agent) =
       let actualSearch=if standardDeep and search==nil: defaultSearchBackend() else: search

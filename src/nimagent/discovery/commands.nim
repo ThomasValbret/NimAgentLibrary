@@ -67,7 +67,7 @@ proc searchModule*(policy: ScopePolicy, root: string, channels = operatorChannel
                    searchShortcuts = false, limits = PreparationLimits(),
                    contentLimits = ContentSearchLimits()): ControlModule =
   ## The agent always gets grep and find. Operator shortcuts are independent.
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkSearch, proc(): ModuleInstance =
     let scopes = newWorkspaceScopes(policy)
     result.commands = scopes.scopeControls(channels)
     if searchShortcuts: result.commands.add(searchControls(channels))

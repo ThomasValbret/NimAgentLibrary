@@ -25,7 +25,7 @@ proc shellControls*(channels: set[ControlMode], allowContext = false): seq[Contr
 
 proc shellModule*(root: string, policy: ShellPolicy, channels = operatorChannels,
                   allowContext = false): ControlModule =
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkShell, proc(): ModuleInstance =
     if smScript in policy.modes: result.commands = shellControls(channels, allowContext)
     result.attach = proc(a: Agent) =
       a.attachShell(root, policy)

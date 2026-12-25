@@ -114,7 +114,7 @@ proc proceduralEventLearningModule*(memory:ProceduralMemory,
   if memory==nil or describe==nil:
     raise newException(ValueError,"Explicit learning memory and task policy required")
   validateEventPolicy(policy)
-  operatorModule(proc():ModuleInstance =
+  operatorModule(cmkProceduralEvents, proc():ModuleInstance =
     var attempts=0
     var active=false
     result.attach=proc(a:Agent) =

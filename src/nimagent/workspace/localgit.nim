@@ -383,6 +383,6 @@ proc gitControls*(policy: GitPolicy, channels: set[ControlMode], sessionForks = 
     result.add(control)
 
 proc gitModule*(root: string, policy: GitPolicy, channels = operatorChannels, sessionForks = false): ControlModule =
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkGit, proc(): ModuleInstance =
     result.commands = gitControls(policy, channels, sessionForks)
     result.attach = proc(a: Agent) = a.tools.registerAll(newLocalGitTools(root, policy)))
