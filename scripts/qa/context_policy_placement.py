@@ -88,7 +88,8 @@ def planned_blocks(rows, comparison):
             cohort += (editor,)
         effort = cell.get("effort_mode")
         if "effort_mode" in cell:
-            if editor is None or effort not in ("standard","budget_aware"):
+            from catalogue_effort import MODES as EFFORT_MODES
+            if editor is None or effort not in EFFORT_MODES:
                 raise ValueError("Invalid planned effort mode")
             cohort += (effort,)
         repetition = cell["repetition"]

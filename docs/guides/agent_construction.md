@@ -97,6 +97,22 @@ cfg.budgetAwareEffort = true
 let worker = newAgent(newOpenAIProvider(), config = cfg)
 ```
 
+To use only advisory components, instead of the full shorthand:
+
+```nim
+import nimagent
+var cfg = defaultConfig()
+cfg.effortComponents = {ecBudgetHints, ecReadHints}
+let worker = newAgent(config = cfg)
+```
+
+Other components are `ecReserveReport`, `ecAuthorityStop`, and
+`ecStagnationReport`. An explicit set does not automatically force an
+answer-only report or stop on a settled refusal unless the corresponding
+component is selected. Hard budgets and authority checks remain in force.
+The legacy boolean enables all five, overriding the explicit set; leave
+it false for granular experiments.
+
 The existing session and provider registries remain authoritative. The
 controller uses their remaining counts and the step limit to reserve an
 answer-only report, limits optional compaction/embedding and retries near a

@@ -72,6 +72,30 @@ import ./review_hashline_before_history_recovery_only_budget_aware
 import ./review_declared_omit_stable_budget_aware
 import ./review_declared_before_history_handoff_budget_aware
 import ./review_declared_before_history_recovery_only_budget_aware
+import ./react_hashline_omit_stable_budget_hints
+import ./react_hashline_omit_stable_read_guidance
+import ./react_hashline_omit_stable_reserve_report
+import ./react_hashline_omit_stable_guarded_report
+import ./react_hashline_before_history_handoff_budget_hints
+import ./react_hashline_before_history_handoff_read_guidance
+import ./react_hashline_before_history_handoff_reserve_report
+import ./react_hashline_before_history_handoff_guarded_report
+import ./react_hashline_before_history_recovery_only_budget_hints
+import ./react_hashline_before_history_recovery_only_read_guidance
+import ./react_hashline_before_history_recovery_only_reserve_report
+import ./react_hashline_before_history_recovery_only_guarded_report
+import ./react_declared_omit_stable_budget_hints
+import ./react_declared_omit_stable_read_guidance
+import ./react_declared_omit_stable_reserve_report
+import ./react_declared_omit_stable_guarded_report
+import ./react_declared_before_history_handoff_budget_hints
+import ./react_declared_before_history_handoff_read_guidance
+import ./react_declared_before_history_handoff_reserve_report
+import ./react_declared_before_history_handoff_guarded_report
+import ./react_declared_before_history_recovery_only_budget_hints
+import ./react_declared_before_history_recovery_only_read_guidance
+import ./react_declared_before_history_recovery_only_reserve_report
+import ./react_declared_before_history_recovery_only_guarded_report
 
 type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage: StorageBackend,
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
@@ -79,10 +103,20 @@ type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage:
 
 proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = ""): string =
   architecture & "_" & editor & "_" & placement & "_" & ranking &
-    (if effortMode == "budget_aware": "_budget_aware" else: "")
+    (if effortMode in ["", "standard"]: "" else: "_" & effortMode)
+
+proc actualEffortMode*(config: AgentConfig): string =
+  if config.budgetAwareEffort:
+    return if config.effortComponents == {}: "budget_aware" else: ""
+  if config.effortComponents == {}: return "standard"
+  if config.effortComponents == {ecBudgetHints}: return "budget_hints"
+  if config.effortComponents == {ecBudgetHints, ecReadHints}: return "read_guidance"
+  if config.effortComponents == {ecBudgetHints, ecReadHints, ecReserveReport}: return "reserve_report"
+  if config.effortComponents == {ecBudgetHints, ecReadHints, ecReserveReport, ecAuthorityStop}: return "guarded_report"
+  return ""
 
 proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = ""): HarnessBuilder =
-  if effortMode notin ["", "standard", "budget_aware"]: return nil
+  if effortMode notin ["", "standard", "budget_hints", "read_guidance", "reserve_report", "guarded_report", "budget_aware"]: return nil
   case editorHarnessSource(architecture, editor, placement, ranking, effortMode)
   of "react_exact_omit_stable": react_exact_omit_stable.construct
   of "react_exact_before_history_progressive": react_exact_before_history_progressive.construct
@@ -156,4 +190,28 @@ proc editorHarness*(architecture, editor, placement, ranking: string, effortMode
   of "review_declared_omit_stable_budget_aware": review_declared_omit_stable_budget_aware.construct
   of "review_declared_before_history_handoff_budget_aware": review_declared_before_history_handoff_budget_aware.construct
   of "review_declared_before_history_recovery_only_budget_aware": review_declared_before_history_recovery_only_budget_aware.construct
+  of "react_hashline_omit_stable_budget_hints": react_hashline_omit_stable_budget_hints.construct
+  of "react_hashline_omit_stable_read_guidance": react_hashline_omit_stable_read_guidance.construct
+  of "react_hashline_omit_stable_reserve_report": react_hashline_omit_stable_reserve_report.construct
+  of "react_hashline_omit_stable_guarded_report": react_hashline_omit_stable_guarded_report.construct
+  of "react_hashline_before_history_handoff_budget_hints": react_hashline_before_history_handoff_budget_hints.construct
+  of "react_hashline_before_history_handoff_read_guidance": react_hashline_before_history_handoff_read_guidance.construct
+  of "react_hashline_before_history_handoff_reserve_report": react_hashline_before_history_handoff_reserve_report.construct
+  of "react_hashline_before_history_handoff_guarded_report": react_hashline_before_history_handoff_guarded_report.construct
+  of "react_hashline_before_history_recovery_only_budget_hints": react_hashline_before_history_recovery_only_budget_hints.construct
+  of "react_hashline_before_history_recovery_only_read_guidance": react_hashline_before_history_recovery_only_read_guidance.construct
+  of "react_hashline_before_history_recovery_only_reserve_report": react_hashline_before_history_recovery_only_reserve_report.construct
+  of "react_hashline_before_history_recovery_only_guarded_report": react_hashline_before_history_recovery_only_guarded_report.construct
+  of "react_declared_omit_stable_budget_hints": react_declared_omit_stable_budget_hints.construct
+  of "react_declared_omit_stable_read_guidance": react_declared_omit_stable_read_guidance.construct
+  of "react_declared_omit_stable_reserve_report": react_declared_omit_stable_reserve_report.construct
+  of "react_declared_omit_stable_guarded_report": react_declared_omit_stable_guarded_report.construct
+  of "react_declared_before_history_handoff_budget_hints": react_declared_before_history_handoff_budget_hints.construct
+  of "react_declared_before_history_handoff_read_guidance": react_declared_before_history_handoff_read_guidance.construct
+  of "react_declared_before_history_handoff_reserve_report": react_declared_before_history_handoff_reserve_report.construct
+  of "react_declared_before_history_handoff_guarded_report": react_declared_before_history_handoff_guarded_report.construct
+  of "react_declared_before_history_recovery_only_budget_hints": react_declared_before_history_recovery_only_budget_hints.construct
+  of "react_declared_before_history_recovery_only_read_guidance": react_declared_before_history_recovery_only_read_guidance.construct
+  of "react_declared_before_history_recovery_only_reserve_report": react_declared_before_history_recovery_only_reserve_report.construct
+  of "react_declared_before_history_recovery_only_guarded_report": react_declared_before_history_recovery_only_guarded_report.construct
   else: nil

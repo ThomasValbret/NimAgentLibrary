@@ -149,11 +149,13 @@ def build_plan(revision, settings, toolchain, worker_sha):
                    not rounds <= count <= MAX_REPETITIONS for mode,count in editor_rounds.items()))):
         raise ValueError("Invalid editor-specific repetition overrides")
     total_rounds = max([rounds, *editor_rounds.values()])
+    from catalogue_effort import MODES as ALL_EFFORT_MODES, LEGACY_MODES
     effort_modes = settings.get("effort_modes", [""])
     if "effort_modes" in settings and (
             "editor_modes" not in settings or not isinstance(effort_modes,list)
-            or len(effort_modes) != 2 or any(not isinstance(m,str) for m in effort_modes) or set(effort_modes) != {"standard","budget_aware"}):
-        raise ValueError("Effort panel requires both distinct modes and explicit editors")
+            or any(not isinstance(m,str) for m in effort_modes) or len(effort_modes)!=len(set(effort_modes))
+            or set(effort_modes) not in (set(LEGACY_MODES),set(ALL_EFFORT_MODES))):
+        raise ValueError("Effort panel requires the legacy pair or complete ablation modes and explicit editors")
     custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
     pooled = "inference_pool" in settings or "inference_wait_seconds" in settings
@@ -228,6 +230,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
         if not (set(architectures) <= set(EFFORT_ARCHITECTURES) and set(editor_modes) <= set(EFFORT_EDITORS)
                 and set(arms) <= set(EFFORT_ARMS)):
             raise ValueError("Distinct budget-aware harness missing for planned configuration")
+        if set(effort_modes) == set(ALL_EFFORT_MODES) and architectures != ["react"]:
+            raise ValueError("Effort ablation has distinct ReAct harnesses only")
     for repetition in range(1, total_rounds + 1):
         # Mixed panels rotate both case and lane order before later budget
         # censoring can concentrate on a single model/case. Keep old plans exact.
@@ -273,7 +277,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                 if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
                                 if effort: jobs[-1]["effort_mode"] = effort
                                 if editor_rounds or effort:
-                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + ("_budget_aware" if effort == "budget_aware" else "")
+                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "")
                                 if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
                                 if case in FAMILY_CASES:
                                     jobs[-1]["repetition_family"] = repetition_family(case, repetition)
@@ -594,7 +598,7 @@ def comparison(plan, records, attempts):
         aggregate.update(normalized_aggregate(pairs))
         progressive_comparisons.append(aggregate)
     from catalogue_effort import compare_effort
-    effort_comparison = compare_effort(cells) if "effort_modes" in plan["settings"] else None
+    effort_comparison = compare_effort(cells, plan["settings"]["effort_modes"]) if "effort_modes" in plan["settings"] else None
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
@@ -655,7 +659,8 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--editor-modes", nargs="+", choices=EDITOR_MODES, help="Explicit repair editor panel")
-    parser.add_argument("--effort-modes", nargs="+", choices=("standard","budget_aware"))
+    from catalogue_effort import MODES as ALL_EFFORT_MODES
+    parser.add_argument("--effort-modes", nargs="+", choices=ALL_EFFORT_MODES)
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",
                         help="Override repeat count for selected editors; require independent SDK harness sources")
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)

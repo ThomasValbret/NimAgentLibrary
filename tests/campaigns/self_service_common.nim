@@ -153,7 +153,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
         raise newException(ValueError,"invalid editor panel")
     if node.hasKey("effort_mode"):
       result.effortMode = node{"effort_mode"}.getStr
-      if result.editorMode.len == 0 or result.effortMode notin ["standard","budget_aware"]:
+      if result.editorMode.len == 0 or result.effortMode notin ["standard","budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"]:
         raise newException(ValueError,"invalid effort panel")
     if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())

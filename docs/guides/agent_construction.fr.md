@@ -90,6 +90,21 @@ cfg.budgetAwareEffort = true
 let worker = newAgent(newOpenAIProvider(), config = cfg)
 ```
 
+Pour n'activer que les indications de budget et de progression, laisser
+le booléen désactivé et écrire :
+
+```nim
+import nimagent
+var cfg = defaultConfig()
+cfg.effortComponents = {ecBudgetHints, ecReadHints}
+let worker = newAgent(config = cfg)
+```
+
+Les autres composants sont `ecReserveReport`, `ecAuthorityStop` et
+`ecStagnationReport`. Les plafonds et refus d'autorité restent appliqués
+par le SDK ; seule la stratégie cognitive change. Le booléen historique
+activé est prioritaire et sélectionne les cinq composants.
+
 Les registres de session et de fournisseur restent les autorités de quota.
 Le contrôleur utilise leurs reliquats et le nombre d'étapes restantes pour
 préserver une synthèse sans outils, limite les compactions, embeddings et

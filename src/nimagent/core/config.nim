@@ -97,6 +97,13 @@ type
     level*: NormalizationLevel
     maxBytes*: int
 
+  EffortComponent* = enum
+    ecBudgetHints       ## Describe remaining step, tool, inference and POST allowances.
+    ecReadHints         ## Track settled read progress and suggest a changed strategy.
+    ecReserveReport     ## Preserve a last answer-only budget report; withhold oversized direct batches.
+    ecAuthorityStop     ## Suspend on an observed authority refusal, without bypassing the dispatcher.
+    ecStagnationReport  ## Force a suspended report on sustained read stagnation.
+
   AgentConfig* = object
     workspaceTools*: bool ## Assemble default workspace tools when no explicit tool registry is supplied.
     control*: Option[ControlPolicy]
@@ -108,7 +115,8 @@ type
     responseSchema*: JsonNode ## Optional ordinary-run result contract. Otherwise use request/provider schema.
     maxSteps*: int = 10
     maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
-    budgetAwareEffort*: bool ## Opt-in ReAct effort control: protect a last report and detect non-progressing reads.
+    budgetAwareEffort*: bool ## Compatibility shorthand for all five effort components.
+    effortComponents*: set[EffortComponent] ## Explicit opt-in granular ReAct policy; empty by default.
     maxContextTokens*: int          ## 0 = auto-query provider
     useDeclaredContextWindow*: bool ## Host-attested joint window for a locked endpoint/model.
     modelCapacityEvidence*: string  ## Public source/reference supporting the declared window.
@@ -147,6 +155,12 @@ proc normalizationSettings*(cfg: AgentConfig): NormalizationSettings =
     raise newException(ValueError, "Invalid normalization byte limit")
   NormalizationSettings(enabled: cfg.normalize, level: (if cfg.normalize: cfg.normalizationLevel else: nlValidate),
     maxBytes: cfg.normalizationMaxBytes)
+
+proc effectiveEffortComponents*(config: AgentConfig): set[EffortComponent] =
+  ## The shorthand enables the complete original policy. Granular selection
+  ## uses budgetAwareEffort=false; no default policy or new authority.
+  if config.budgetAwareEffort: {low(EffortComponent)..high(EffortComponent)}
+  else: config.effortComponents
 
 proc defaultConfig*(): AgentConfig =
   AgentConfig(
