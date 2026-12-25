@@ -149,6 +149,11 @@ def build_plan(revision, settings, toolchain, worker_sha):
                    not rounds <= count <= MAX_REPETITIONS for mode,count in editor_rounds.items()))):
         raise ValueError("Invalid editor-specific repetition overrides")
     total_rounds = max([rounds, *editor_rounds.values()])
+    effort_modes = settings.get("effort_modes", [""])
+    if "effort_modes" in settings and (
+            "editor_modes" not in settings or not isinstance(effort_modes,list)
+            or len(effort_modes) != 2 or any(not isinstance(m,str) for m in effort_modes) or set(effort_modes) != {"standard","budget_aware"}):
+        raise ValueError("Effort panel requires both distinct modes and explicit editors")
     custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
     pooled = "inference_pool" in settings or "inference_wait_seconds" in settings
@@ -213,11 +218,16 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if custom_arms is not None:
         arms = custom_arms
     paired = custom_arms is not None or ranking in paired_modes
-    if editor_rounds:
+    if editor_rounds or "effort_modes" in settings:
         from generate_editor_harnesses import ARCHITECTURES as HARNESS_ARCHS, EDITORS as HARNESS_EDITORS, ARMS as HARNESS_ARMS
         if not (set(architectures) <= HARNESS_ARCHS.keys() and set(editor_modes) <= HARNESS_EDITORS.keys()
                 and set(arms) <= HARNESS_ARMS.keys()):
             raise ValueError("Distinct editor harness missing for planned configuration")
+    if "effort_modes" in settings:
+        from generate_editor_harnesses import EFFORT_ARCHITECTURES, EFFORT_EDITORS, EFFORT_ARMS
+        if not (set(architectures) <= set(EFFORT_ARCHITECTURES) and set(editor_modes) <= set(EFFORT_EDITORS)
+                and set(arms) <= set(EFFORT_ARMS)):
+            raise ValueError("Distinct budget-aware harness missing for planned configuration")
     for repetition in range(1, total_rounds + 1):
         # Mixed panels rotate both case and lane order before later budget
         # censoring can concentrate on a single model/case. Keep old plans exact.
@@ -248,21 +258,25 @@ def build_plan(revision, settings, toolchain, worker_sha):
                         offset = (repetition - 1 + model_index + case_index + arch_index + editor_index) % len(model_arms)
                         order = model_arms[offset:] + model_arms[:offset]
                         for position, (arm, mode) in enumerate(order):
-                            block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
-                            if "editor_modes" in settings: block += f"-editor-{editor}"
-                            jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if paired else ""), lane_id=lane["id"],
-                                case_id=case, architecture=architecture, round=repetition, repetition=repetition,
-                                placement=arm, block_id=block, position=position+1,
-                                catalogue_token_cap=cap, context_limit_tokens=context_limit,
-                                initial_corpus_sha256=initial_digest,
-                                updated_corpus_sha256=updated_digest,
-                                max_posts=case_posts[case], max_steps=case_steps[case], max_tool_calls=case_posts[case]))
-                            if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
-                            if editor_rounds:
-                                jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}"
-                            if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
-                            if case in FAMILY_CASES:
-                                jobs[-1]["repetition_family"] = repetition_family(case, repetition)
+                            effort_offset = (repetition + model_index + case_index + arch_index + editor_index + position) % len(effort_modes)
+                            for effort in effort_modes[effort_offset:] + effort_modes[:effort_offset]:
+                                block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
+                                if "editor_modes" in settings: block += f"-editor-{editor}"
+                                if effort: block += f"-effort-{effort}"
+                                jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if paired else ""), lane_id=lane["id"],
+                                    case_id=case, architecture=architecture, round=repetition, repetition=repetition,
+                                    placement=arm, block_id=block, position=position+1,
+                                    catalogue_token_cap=cap, context_limit_tokens=context_limit,
+                                    initial_corpus_sha256=initial_digest,
+                                    updated_corpus_sha256=updated_digest,
+                                    max_posts=case_posts[case], max_steps=case_steps[case], max_tool_calls=case_posts[case]))
+                                if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
+                                if effort: jobs[-1]["effort_mode"] = effort
+                                if editor_rounds or effort:
+                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + ("_budget_aware" if effort == "budget_aware" else "")
+                                if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
+                                if case in FAMILY_CASES:
+                                    jobs[-1]["repetition_family"] = repetition_family(case, repetition)
     for lane in lanes:
         lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
     plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
@@ -305,6 +319,7 @@ def comparison(plan, records, attempts):
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         if "editor_mode" in job: cell["editor_mode"] = job["editor_mode"]
         if "harness_source" in job: cell["harness_source"] = job["harness_source"]
+        if "effort_mode" in job: cell["effort_mode"] = job["effort_mode"]
         if plan["settings"].get("parallelism", 1) > 1:
             cell["execution_parallelism"] = record.get("execution_parallelism")
             for name in ("execution_admission_index", "execution_lane_parallelism"):
@@ -403,20 +418,20 @@ def comparison(plan, records, attempts):
             "usage_matched": comparable, "all_catalogues_effectively_placed": (
                 cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
                 cell["effective_placements"] == {cell["placement"]: cell["layout_count"]}),
-            "delta_vs_omit": deltas} | ({"editor_mode":cell["editor_mode"]} if "editor_mode" in cell else {}) | normalized_pair(cell,baseline))
+            "delta_vs_omit": deltas} | {k:cell[k] for k in ("editor_mode","effort_mode") if k in cell} | normalized_pair(cell,baseline))
     # A compact, balanced configuration-level view for large Omnitest logs.
     # Unknown usage is never counted as zero; paired differences retain their
     # actual denominators, including for unavailable cache counters.
     configurations = []
     grouped_cells, grouped_pairs = {}, {}
     for row in cells:
-        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"], row.get("editor_mode"))
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"], row.get("editor_mode"), row.get("effort_mode"))
         grouped_cells.setdefault(key, []).append(row)
     for row in matched:
-        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"], row.get("editor_mode"))
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"], row.get("editor_mode"), row.get("effort_mode"))
         grouped_pairs.setdefault(key, []).append(row)
-    for (model, case, architecture, arm, mode, editor), rows in grouped_cells.items():
-        pairs = grouped_pairs.get((model, case, architecture, arm, mode, editor), [])
+    for (model, case, architecture, arm, mode, editor, effort), rows in grouped_cells.items():
+        pairs = grouped_pairs.get((model, case, architecture, arm, mode, editor, effort), [])
         aggregate = {
             "model": model, "case_id": case, "architecture": architecture, "placement": arm, "catalogue_ranking": mode,
             "context_limit_tokens": rows[0]["context_limit_tokens"], "catalogue_token_cap": rows[0]["catalogue_token_cap"],
@@ -450,6 +465,7 @@ def comparison(plan, records, attempts):
                           if x["delta_vs_omit"][metric] is not None]
                 aggregate["paired_deltas"][metric] = {
                     "n": len(values), "sum": sum(values) if values else None}
+        if effort is not None: aggregate["effort_mode"] = effort
         if editor is not None:
             aggregate["editor_mode"] = editor
             obs = [r["editor_observation"] for r in rows]
@@ -478,7 +494,7 @@ def comparison(plan, records, attempts):
                 target_pairs.append({"stage": stage, "stable_rank": baseline["rank"],
                                      "lexical_rank": rank["rank"]})
         rank_pairs.append({key: lexical[key] for key in
-            ("block_id", "model", "case_id", "architecture", "placement", "repetition")} | ({"editor_mode":lexical["editor_mode"]} if "editor_mode" in lexical else {}) | {
+            ("block_id", "model", "case_id", "architecture", "placement", "repetition")} | {k:lexical[k] for k in ("editor_mode","effort_mode") if k in lexical} | {
             "observed": observed, "stable_pass": stable["quality_pass"] if observed else None,
             "lexical_pass": lexical["quality_pass"] if observed else None,
             "quality_matched": matched_quality, "usage_matched": comparable,
@@ -488,7 +504,7 @@ def comparison(plan, records, attempts):
             | normalized_pair(lexical,stable))
     ranking_groups = {}
     for pair in rank_pairs:
-        key = tuple(pair[k] for k in ("model","case_id","architecture","placement")) + ((pair["editor_mode"],) if "editor_mode" in pair else ())
+        key = tuple(pair[k] for k in ("model","case_id","architecture","placement")) + tuple(pair[k] for k in ("editor_mode","effort_mode") if k in pair)
         ranking_groups.setdefault(key, []).append(pair)
     ranking_comparisons = []
     for key, pairs in ranking_groups.items():
@@ -496,7 +512,7 @@ def comparison(plan, records, attempts):
                           "stable_only" if p["stable_pass"] else
                           "lexical_only" if p["lexical_pass"] else "neither_pass")
                          if p["observed"] else "unobserved" for p in pairs)
-        comparison = dict(zip(("model","case_id","architecture","placement","editor_mode"), key))
+        comparison = dict(zip(("model","case_id","architecture","placement","editor_mode","effort_mode"), key))
         target_pairs = [stage for pair in pairs for stage in pair["target_admission_pairs"]]
         comparison.update(planned_pairs=len(pairs), outcomes=dict(counts), paired_deltas={},
             first_inference_target_admission={
@@ -523,7 +539,7 @@ def comparison(plan, records, attempts):
         comparable = observed and all(x is True for x in normalized) and all(
             x["usage_complete"] for x in (candidate, baseline))
         reactive_pairs.append({key: candidate[key] for key in
-            ("block_id","model","case_id","architecture","placement","repetition")} | ({"editor_mode":candidate["editor_mode"]} if "editor_mode" in candidate else {}) | {
+            ("block_id","model","case_id","architecture","placement","repetition")} | {k:candidate[k] for k in ("editor_mode","effort_mode") if k in candidate} | {
             "observed": observed, "lexical_strict": strict[0], "reactive_strict": strict[1],
             "lexical_normalized": normalized[0], "reactive_normalized": normalized[1],
             "normalized_usage_matched": comparable,
@@ -531,11 +547,11 @@ def comparison(plan, records, attempts):
                 and type(candidate[key]) is int and type(baseline[key]) is int else None for key in measures}})
     reactive_groups = {}
     for pair in reactive_pairs:
-        key = tuple(pair[k] for k in ("model","case_id","architecture","placement")) + ((pair["editor_mode"],) if "editor_mode" in pair else ())
+        key = tuple(pair[k] for k in ("model","case_id","architecture","placement")) + tuple(pair[k] for k in ("editor_mode","effort_mode") if k in pair)
         reactive_groups.setdefault(key, []).append(pair)
     reactive_comparisons = []
     for key, pairs in reactive_groups.items():
-        aggregate = dict(zip(("model","case_id","architecture","placement","editor_mode"), key),
+        aggregate = dict(zip(("model","case_id","architecture","placement","editor_mode","effort_mode"), key),
                          planned_pairs=len(pairs), observed_pairs=sum(p["observed"] for p in pairs))
         for label in ("strict","normalized"):
             aggregate[label+"_outcomes"] = dict(Counter(
@@ -560,15 +576,16 @@ def comparison(plan, records, attempts):
             continue
         observed = all(x["status"] in ("passed","failed") for x in (candidate,baseline))
         pair = {key:candidate[key] for key in ("block_id","model","case_id","architecture","placement","repetition")}
-        if "editor_mode" in candidate: pair["editor_mode"] = candidate["editor_mode"]
+        for key in ("editor_mode","effort_mode"):
+            if key in candidate: pair[key] = candidate[key]
         pair.update(observed=observed, progressive_strict=candidate["quality_pass"] if observed else None,
                     reactive_strict=baseline["quality_pass"] if observed else None)
         pair.update(normalized_pair(candidate,baseline))
         progressive_pairs.append(pair)
-        progressive_groups.setdefault(tuple(pair[k] for k in ("model","case_id","architecture","placement")) + ((pair["editor_mode"],) if "editor_mode" in pair else ()),[]).append(pair)
+        progressive_groups.setdefault(tuple(pair[k] for k in ("model","case_id","architecture","placement")) + tuple(pair[k] for k in ("editor_mode","effort_mode") if k in pair),[]).append(pair)
     progressive_comparisons = []
     for key,pairs in progressive_groups.items():
-        aggregate = dict(zip(("model","case_id","architecture","placement","editor_mode"),key),
+        aggregate = dict(zip(("model","case_id","architecture","placement","editor_mode","effort_mode"),key),
                          planned_pairs=len(pairs),observed_pairs=sum(p["observed"] for p in pairs))
         aggregate["strict_outcomes"] = dict(Counter(
             "unobserved" if not p["observed"] else "both_pass" if p["progressive_strict"] and p["reactive_strict"] else
@@ -576,9 +593,12 @@ def comparison(plan, records, attempts):
             for p in pairs))
         aggregate.update(normalized_aggregate(pairs))
         progressive_comparisons.append(aggregate)
+    from catalogue_effort import compare_effort
+    effort_comparison = compare_effort(cells) if "effort_modes" in plan["settings"] else None
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
+            **({"effort_comparison": effort_comparison} if effort_comparison is not None else {}),
             "configurations": configurations,
             "ranking_pairs": rank_pairs, "ranking_comparisons": ranking_comparisons,
             "reactive_pairs": reactive_pairs, "reactive_comparisons": reactive_comparisons,
@@ -635,6 +655,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
     parser.add_argument("--editor-modes", nargs="+", choices=EDITOR_MODES, help="Explicit repair editor panel")
+    parser.add_argument("--effort-modes", nargs="+", choices=("standard","budget_aware"))
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",
                         help="Override repeat count for selected editors; require independent SDK harness sources")
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
@@ -703,6 +724,8 @@ def main(argv=None, *, diagnostics=None):
         verify_execution_grant(args.parallelism)
     if args.editor_modes is not None:
         settings["editor_modes"] = args.editor_modes
+    if args.effort_modes is not None:
+        settings["effort_modes"] = args.effort_modes
     if args.editor_repetitions is not None:
         overrides = {}
         for entry in args.editor_repetitions:
@@ -761,6 +784,12 @@ def main(argv=None, *, diagnostics=None):
             diagnostics["code"] = "control_editor_" + editor
             live.stage(output, "editor-"+editor, [str(binary),"--self-test-editor",editor],
                        cwd=checkout,env=env,timeout=180)
+        for effort in settings.get("effort_modes", []):
+            for editor in settings["editor_modes"]:
+                diagnostics["code"] = "control_effort_" + effort + "_" + editor
+                live.stage(output, "effort-"+effort+"-"+editor,
+                           [str(binary),"--self-test-effort",editor,effort],
+                           cwd=checkout,env=env,timeout=180)
         diagnostics.pop("code",None)
         if controls:
             for case in controls:

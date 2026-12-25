@@ -99,7 +99,7 @@ def evaluate(blocks, label):
             profiles[(cohort,block["profile"])].append(block)
     return {"planned_blocks":len(blocks),
         "complete_blocks":sum(len(group) for group in profiles.values()),
-        "cohorts":[dict(zip(("lane_id","model","case","architecture","context_limit_tokens","catalogue_token_cap","editor_mode"),cohort)) |
+        "cohorts":[dict(zip(("lane_id","model","case","architecture","context_limit_tokens","catalogue_token_cap","editor_mode","effort_mode"),cohort)) |
                    {"regime":regime(cohort[2]),"planned_blocks":n,"excluded":dict(excluded[cohort])}
                    for cohort,n in sorted(planned.items())],
         "profiles":[describe_profile(group,label) for _,group in sorted(profiles.items())]}

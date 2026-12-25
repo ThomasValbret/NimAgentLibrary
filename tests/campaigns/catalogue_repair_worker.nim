@@ -171,10 +171,10 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let ranking = CatalogueRanking(mode:parseEnum[CatalogueRankingMode](job.catalogueRanking))
   let strategy = if job.editorMode.len == 0: esExact else: parseEnum[EditStrategy]("es" & job.editorMode.capitalizeAscii)
   let commands = @[approvedCommand("verify",python,args,timeoutMs=60_000)]
-  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking)
+  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode)
   if job.raw.hasKey("harness_source"):
     if builder == nil or job.raw["harness_source"].getStr !=
-        job.architecture & "_" & job.editorMode & "_" & $job.cataloguePlacement & "_" & job.catalogueRanking:
+        editorHarnessSource(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode):
       raise newException(ValueError,"Frozen distinct harness is missing or mismatched")
   let agent = makeAgent(job,"catalogue",modules = (if builder != nil: @[] else:
     codeWorkModules(root,editable,commands, ranking,strategy, catalogueEditAnchors = job.editorMode.len > 0)),
@@ -187,6 +187,8 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   if job.editorMode.len > 0 and actualMode != job.editorMode:
     raise newException(ValueError,"Editor panel effective strategy mismatch")
   defer: agent.storage.close()
+  if job.effortMode.len > 0 and (builder == nil or agent.config.budgetAwareEffort != (job.effortMode == "budget_aware")):
+    raise newException(ValueError,"Effective effort mode differs from frozen harness")
   let mark = evidence.markAgent(agent,job)
   let manifestAt = evidence.contextManifests.len
   let run = agent.runSync("Restore the dispatch implementation for " & subjects.join(" and ") &
@@ -252,7 +254,9 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   if job.editorMode.len > 0:
     result.checks["editor_mode"] = %actualMode
     if builder != nil:
-      result.checks["harness_source"] = %(job.architecture & "_" & actualMode & "_" & $job.cataloguePlacement & "_" & job.catalogueRanking)
+      result.checks["harness_source"] = %editorHarnessSource(job.architecture, actualMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode)
+    if job.effortMode.len > 0:
+      result.checks["effort_mode"] = %(if agent.config.budgetAwareEffort: "budget_aware" else: "standard")
     var exactTargets, missingFinalLf, otherTargets = 0
     for i in targetIndices:
       let path = root / fixed[i].name
@@ -418,19 +422,27 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
             doAssert relatedTest, "Real SDK must project a test naming association"
 
 
-proc editorPanelSelfTest*(tmp, mode: string) =
+proc editorPanelSelfTest*(tmp, mode: string, effort = "") =
   let caseId = "catalogue-code-repair-python-affine"
-  let job = parseJob(%*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":"react",
+  var raw = %*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":"react",
     "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
     "api_key":"nimagent-local-scripted-test","workspace":tmp / mode,"editor_mode":mode,
     "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
     "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
-    "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120})
+    "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120}
+  if effort.len > 0:
+    raw["effort_mode"] = %effort
+    raw["catalogue_ranking"] = %"handoff"
+    raw["harness_source"] = %editorHarnessSource("react",mode,"before_history","handoff",effort)
+  let job = parseJob(raw)
   job.bindWorkspace()
   let provider = RepairScriptProvider(caseId:caseId,repetition:4,editorMode:mode,
     options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
   let outcome = runRepair(job,newEvidence(),provider)
   doAssert outcome.checks["editor_mode"].getStr == mode
+  if effort.len > 0:
+    doAssert outcome.checks["effort_mode"].getStr == effort
+    doAssert outcome.checks["harness_source"] == raw["harness_source"]
   if not outcome.checks["quality_success"].getBool: raise newException(ValueError,$outcome.checks)
   doAssert outcome.checks["steps"][0]["repair"]["verified_edit_count"].getInt == 2
-  echo "PASS declared editor panel ",mode
+  echo "PASS declared editor panel ",mode," ",effort

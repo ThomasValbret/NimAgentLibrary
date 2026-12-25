@@ -13,10 +13,19 @@ ARMS = {
     ("before_decision", "progressive"): ("catBeforeDecision", "crmProgressive"),
 }
 
+EFFORT_MODES = ("standard", "budget_aware")
+EFFORT_ARCHITECTURES = ("react", "review")
+EFFORT_EDITORS = ("hashline", "declared")
+EFFORT_ARMS = (("omit", "stable"), ("before_history", "handoff"), ("before_history", "recovery_only"))
+
+
 def sources():
     imports, branches = [], []
-    for arch, editor, (placement, ranking) in product(ARCHITECTURES, EDITORS, ARMS):
-        name = f"{arch}_{editor}_{placement}_{ranking}"
+    base = [(a,e,p,r,False) for a,e,(p,r) in product(ARCHITECTURES, EDITORS, ARMS)]
+    effort = [(a,e,p,r,True) for a,e,(p,r) in product(EFFORT_ARCHITECTURES, EFFORT_EDITORS, EFFORT_ARMS)]
+    for arch, editor, placement, ranking, aware in base + effort:
+        name = f"{arch}_{editor}_{placement}_{ranking}" + ("_budget_aware" if aware else "")
+        effort_setting = "  cfg.budgetAwareEffort = true\n" if aware else ""
         cp, crm = ARMS[placement, ranking]
         cognitive = ARCHITECTURES[arch]
         modules = (f"cognitionModule({cognitive}),\n    " if cognitive else "")
@@ -27,7 +36,7 @@ proc construct*(config: AgentConfig, provider: LLMProvider, storage: StorageBack
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
     commands: seq[ApprovedCommandSpec]): Agent =
   var cfg = config
-  cfg.contextBudget.cataloguePlacement = {cp}
+{effort_setting}  cfg.contextBudget.cataloguePlacement = {cp}
   cfg.control = some(ControlPolicy(modes: {{cmEmbedded}}, allowGoals: true, modules: @[
     {modules}workspaceModule(root, catalogueRanking = CatalogueRanking(mode: {crm}), catalogueEditAnchors = true),
     workModule(root, editable, strategy = {EDITORS[editor]}, commands = commands)]))
@@ -44,8 +53,13 @@ type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage:
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
     commands: seq[ApprovedCommandSpec]): Agent {.nimcall.}
 
-proc editorHarness*(architecture, editor, placement, ranking: string): HarnessBuilder =
-  case architecture & "_" & editor & "_" & placement & "_" & ranking
+proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = ""): string =
+  architecture & "_" & editor & "_" & placement & "_" & ranking &
+    (if effortMode == "budget_aware": "_budget_aware" else: "")
+
+proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = ""): HarnessBuilder =
+  if effortMode notin ["", "standard", "budget_aware"]: return nil
+  case editorHarnessSource(architecture, editor, placement, ranking, effortMode)
 """ + "\n".join(branches) + "\n  else: nil\n"
 
 def main():

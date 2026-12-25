@@ -38,7 +38,7 @@ type
     contextLimitTokens*, corpusTargetTokens*, scenarioSeed*, composerDocumentLimit*: int
     cataloguePlacement*: CataloguePlacement
     catalogueTokenCap*: int
-    catalogueRanking*, editorMode*: string
+    catalogueRanking*, editorMode*, effortMode*: string
     repetition*, maxCompletionTokens*, maxPosts*, maxSteps*, maxToolCalls*, requestSeconds*: int
     useMaxCompletionTokens*, standardServiceTier*: bool
   CaseOutcome* = object
@@ -151,6 +151,10 @@ proc parseJob*(node: JsonNode): CampaignJob =
       result.editorMode = node{"editor_mode"}.getStr
       if not result.caseId.startsWith("catalogue-code-repair") or result.editorMode notin ["exact","hashline","patch","declared"]:
         raise newException(ValueError,"invalid editor panel")
+    if node.hasKey("effort_mode"):
+      result.effortMode = node{"effort_mode"}.getStr
+      if result.editorMode.len == 0 or result.effortMode notin ["standard","budget_aware"]:
+        raise newException(ValueError,"invalid effort panel")
     if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
@@ -289,7 +293,7 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
   try:
     let adapter = if provider == nil: makeProvider(job) else: provider
     let builder = if harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
-      $job.cataloguePlacement, job.catalogueRanking) else: nil
+      $job.cataloguePlacement, job.catalogueRanking, job.effortMode) else: nil
     if builder != nil:
       result = builder(jobConfig(job), adapter, storage, session, approve, harnessRoot, editable, commands)
     else:

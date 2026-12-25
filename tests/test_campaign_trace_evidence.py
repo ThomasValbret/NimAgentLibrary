@@ -240,6 +240,26 @@ class ProofTests(unittest.TestCase):
         proof.count_repair_trajectory(row,groups)
         self.assertNotIn("trace_observed",next(iter(groups.values())))
 
+    def test_final_verification_then_tools_is_joined_not_inferred(self):
+        stage=dict(labels=dict(repair_hidden_pass=True,strict_exact=False,repair_agent_verified_final=True),
+            events=[dict(kind="jekToolRequested",action=1,tool="workCommand"),
+                    dict(kind="jekToolCompleted",action=1),
+                    dict(kind="jekToolRequested",action=2,tool="workRead")],
+            repair_actions=[dict(kind="verify",action=1,passed=True,final_snapshot_match=True)])
+        row=dict(model="fixture",case="repair",architecture="react",placement="omit",
+                 harness_descriptor=dict(catalogue_ranking="stable",editor_mode="hashline",effort_mode="standard"),
+                 stages=[stage],context_manifests=[])
+        groups={}
+        proof.count_repair_trajectory(row,groups)
+        stats=next(iter(groups.values()))
+        self.assertEqual(stats["verified_without_strict"],1)
+        self.assertEqual(stats["requests_after_final_verify"],1)
+        self.assertEqual(stats["after_verify_workRead"],1)
+        stage["events"][1]["action"]=3
+        groups={}
+        proof.count_repair_trajectory(row,groups)
+        self.assertNotIn("final_verify_trace_joined",next(iter(groups.values())))
+
     def test_logical_result_receipt_is_closed_and_does_not_change_event_kind(self):
         raw = dict(kind="jekToolCompleted",attributes=dict(toolName="workCommand",
             toolResultObservation="failed",rawResult="PRIVATE_SENTINEL"))

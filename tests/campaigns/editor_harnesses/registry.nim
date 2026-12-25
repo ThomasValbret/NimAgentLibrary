@@ -60,13 +60,30 @@ import ./metacognition_declared_before_history_progressive
 import ./metacognition_declared_before_history_handoff
 import ./metacognition_declared_before_history_recovery_only
 import ./metacognition_declared_before_decision_progressive
+import ./react_hashline_omit_stable_budget_aware
+import ./react_hashline_before_history_handoff_budget_aware
+import ./react_hashline_before_history_recovery_only_budget_aware
+import ./react_declared_omit_stable_budget_aware
+import ./react_declared_before_history_handoff_budget_aware
+import ./react_declared_before_history_recovery_only_budget_aware
+import ./review_hashline_omit_stable_budget_aware
+import ./review_hashline_before_history_handoff_budget_aware
+import ./review_hashline_before_history_recovery_only_budget_aware
+import ./review_declared_omit_stable_budget_aware
+import ./review_declared_before_history_handoff_budget_aware
+import ./review_declared_before_history_recovery_only_budget_aware
 
 type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage: StorageBackend,
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
     commands: seq[ApprovedCommandSpec]): Agent {.nimcall.}
 
-proc editorHarness*(architecture, editor, placement, ranking: string): HarnessBuilder =
-  case architecture & "_" & editor & "_" & placement & "_" & ranking
+proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = ""): string =
+  architecture & "_" & editor & "_" & placement & "_" & ranking &
+    (if effortMode == "budget_aware": "_budget_aware" else: "")
+
+proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = ""): HarnessBuilder =
+  if effortMode notin ["", "standard", "budget_aware"]: return nil
+  case editorHarnessSource(architecture, editor, placement, ranking, effortMode)
   of "react_exact_omit_stable": react_exact_omit_stable.construct
   of "react_exact_before_history_progressive": react_exact_before_history_progressive.construct
   of "react_exact_before_history_handoff": react_exact_before_history_handoff.construct
@@ -127,4 +144,16 @@ proc editorHarness*(architecture, editor, placement, ranking: string): HarnessBu
   of "metacognition_declared_before_history_handoff": metacognition_declared_before_history_handoff.construct
   of "metacognition_declared_before_history_recovery_only": metacognition_declared_before_history_recovery_only.construct
   of "metacognition_declared_before_decision_progressive": metacognition_declared_before_decision_progressive.construct
+  of "react_hashline_omit_stable_budget_aware": react_hashline_omit_stable_budget_aware.construct
+  of "react_hashline_before_history_handoff_budget_aware": react_hashline_before_history_handoff_budget_aware.construct
+  of "react_hashline_before_history_recovery_only_budget_aware": react_hashline_before_history_recovery_only_budget_aware.construct
+  of "react_declared_omit_stable_budget_aware": react_declared_omit_stable_budget_aware.construct
+  of "react_declared_before_history_handoff_budget_aware": react_declared_before_history_handoff_budget_aware.construct
+  of "react_declared_before_history_recovery_only_budget_aware": react_declared_before_history_recovery_only_budget_aware.construct
+  of "review_hashline_omit_stable_budget_aware": review_hashline_omit_stable_budget_aware.construct
+  of "review_hashline_before_history_handoff_budget_aware": review_hashline_before_history_handoff_budget_aware.construct
+  of "review_hashline_before_history_recovery_only_budget_aware": review_hashline_before_history_recovery_only_budget_aware.construct
+  of "review_declared_omit_stable_budget_aware": review_declared_omit_stable_budget_aware.construct
+  of "review_declared_before_history_handoff_budget_aware": review_declared_before_history_handoff_budget_aware.construct
+  of "review_declared_before_history_recovery_only_budget_aware": review_declared_before_history_recovery_only_budget_aware.construct
   else: nil

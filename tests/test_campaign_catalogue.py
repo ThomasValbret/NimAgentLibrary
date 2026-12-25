@@ -137,7 +137,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         sources_by_name = dict(sources())
         selected = {job["harness_source"]+".nim" for job in p["jobs"]}
         self.assertEqual(len(selected),60)
-        self.assertEqual(selected,set(sources_by_name)-{"registry.nim"})
+        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and not name.endswith("_budget_aware.nim")})
         for name in selected:
             self.assertEqual(sources_by_name[name].count("import nimagent"),1)
             self.assertIn("newAgent(",sources_by_name[name])
@@ -148,6 +148,65 @@ class CatalogueCampaignTests(unittest.TestCase):
         for bad in ({"hashline":0},{"bogus":2},{"hashline":True}):
             with self.assertRaises(ValueError):
                 c.build_plan("a"*40,dict(settings,editor_repetitions=bad),{},"b"*64)
+
+    def test_effort_panel_exact_sources_and_matched_outcomes(self):
+        from collections import Counter
+        from generate_editor_harnesses import sources
+        settings = dict(plan()["settings"], models=["deepseek-v4.1-flash:1017","gpt-oss:120b","gemma4:31b","mimo-v2.6-pro"],
+            cases=["catalogue-code-repair-python-clamp","catalogue-code-repair-python-threshold","catalogue-code-repair-typescript-affine"],
+            arms=["omit=stable","before_history=handoff","before_history=recovery_only"],
+            architectures=["react","review"], editor_modes=["hashline","declared"],
+            effort_modes=["standard","budget_aware"], repetitions=3, max_steps=16,
+            context_limit_tokens=131072,budget_usd_micros=20_000_000,parallelism=10,
+            inference_pool="inference-ollama",inference_wait_seconds=60)
+        p = c.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),864)
+        self.assertEqual(p["max_posts"],13824)
+        self.assertEqual(Counter(j["effort_mode"] for j in p["jobs"]),{"standard":432,"budget_aware":432})
+        names = {j["harness_source"]+".nim" for j in p["jobs"]}
+        self.assertEqual(len(names),24)
+        generated = dict(sources())
+        for name in names:
+            self.assertIn(name,generated)
+            self.assertEqual((Path(__file__).parent/"campaigns/editor_harnesses"/name).read_text(),generated[name])
+            self.assertEqual("cfg.budgetAwareEffort = true" in generated[name],name.endswith("_budget_aware.nim"))
+        for a,b in zip(p["jobs"][::2],p["jobs"][1::2]):
+            self.assertEqual({a["effort_mode"],b["effort_mode"]},{"standard","budget_aware"})
+            self.assertEqual(a["initial_corpus_sha256"],b["initial_corpus_sha256"])
+            self.assertEqual(a["max_posts"],b["max_posts"])
+        report=c.comparison(p,[],[])
+        self.assertEqual(report["effort_comparison"]["total"]["planned_pairs"],432)
+        self.assertEqual(report["effort_comparison"]["total"]["resolved_pairs"],0)
+        self.assertEqual(len(report["configurations"]),288)
+        for bad in ({"effort_modes":["budget_aware"]},{"editor_modes":["patch"]},{"architectures":["metacognition"]}):
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,**bad),{},"b"*64)
+
+    def test_effort_comparison_keeps_unknown_outcomes_and_usage_separate(self):
+        from catalogue_effort import compare_effort
+        base = dict(model="fixture", case_id="fixture", architecture="react",
+                    editor_mode="hashline", placement="omit", catalogue_ranking="stable")
+        def cell(rep, mode, status, strict, hidden, verified, posts, usage):
+            return dict(base, repetition=rep, effort_mode=mode, status=status,
+                        quality_pass=strict, question_diagnostics={"initial":{
+                            "repair_hidden_pass":hidden,"repair_agent_verified_final":verified}},
+                        usage_complete=usage, physical_posts=posts,
+                        accounted_usd_micros=100*posts,elapsed_ms=1000*posts)
+        cells = [cell(1,"standard","failed",False,True,True,8,True),
+                 cell(1,"budget_aware","passed",True,True,True,5,True),
+                 cell(2,"standard","indeterminate",False,None,None,2,False),
+                 cell(2,"budget_aware","passed",True,True,True,4,True),
+                 cell(3,"standard","passed",True,True,True,6,True),
+                 cell(3,"budget_aware","failed",False,False,False,7,False)]
+        result=compare_effort(cells)["total"]
+        self.assertEqual(result["planned_pairs"],3)
+        self.assertEqual(result["resolved_pairs"],2)
+        self.assertEqual(result["usage_pairs"],1)
+        self.assertEqual(result["outcomes"]["strict"],{"effort_only":1,"unobserved":1,"standard_only":1})
+        self.assertEqual(result["outcomes"]["hidden"],{"both_pass":1,"unobserved":1,"standard_only":1})
+        self.assertEqual(result["effort_minus_standard"]["physical_posts"],{"n":1,"sum":-3})
+        with self.assertRaises(ValueError):
+            compare_effort(cells[:-1])
 
     def test_editor_panel_frozen_matched_design_and_card(self):
         cases = ["catalogue-code-repair-python-affine", "catalogue-code-repair-typescript-affine"]
