@@ -7,12 +7,15 @@ import nimagent/adaptation/presets
 import nimagent/providers/[anthropic, ollama, openai_compatible]
 import nimagent/adaptation/editing
 import nimagent/workspace/fingerprint
+import nimagent/utils/provider_send_registry
 
 type Script = ref object of LLMProvider
   turns: seq[Message]
   seen: seq[seq[Message]]
   schemas: seq[JsonNode]
   requestedSchemas: seq[JsonNode]
+  retryCaps: seq[int]
+  countPhysicalPosts: bool
 
 method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode = nil,
     forceJson = false): Future[Message] {.async.} =
@@ -24,6 +27,9 @@ method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode = nil,
 method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode,
     forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
   p.requestedSchemas.add(requestOptions.responseSchema)
+  p.retryCaps.add(requestOptions.maxRetries)
+  if p.countPhysicalPosts:
+    requestOptions.sendRegistry.raiseIfNotReservable(newProviderSendId("structured-fixture"))
   return await p.generate(messages, toolsSchema, forceJson)
 
 static:
@@ -147,6 +153,119 @@ suite "Bounded structural normalization":
     a.config.responseSchema = shape
     a.config.normalizationMaxBytes = 4
     check a.runSync("External task").finalObject.code == "normalization_size_limit"
+
+  test "explicit structured retry requests an answer only, with full rejected evidence":
+    let invalid = """{"x":1}"""
+    let valid = """{"x":"ok"}"""
+    for mode in [emReAct, emPlanAndExecute]:
+      let responses = if mode == emPlanAndExecute:
+        @[assistantMsg("plan"), assistantMsg(invalid), assistantMsg(valid)]
+        else: @[assistantMsg(invalid), assistantMsg(valid)]
+      let p = Script(turns:responses)
+      let a = newAgent(p, executionMode=mode)
+      a.config.responseSchema = shape
+      a.config.structuredResponseRetries = 1
+      a.tools.register(Tool(name:"lookup",description:"Read a value",schema:shape,permissions:{tpReadOnly,tpNoNetwork},
+        action:proc(args:JsonNode):Future[string] {.async.} = return "unused"))
+      let r = a.runSync("External task")
+      check r.status == rsCompleted and not r.finalObjectRefused
+      check r.presentedText == valid
+      check p.seen.len == responses.len
+      check p.schemas[^1] == nil
+      check p.requestedSchemas[^1] == shape
+      check p.retryCaps[^1] == 0
+      check p.seen[^1][^1].role == Role.User
+      check "SDK validation feedback" in p.seen[^1][^1].content
+      var retries, terminals = 0
+      for ev in a.journal.events:
+        if ev.kind == jekPolicyDecision and ev.attributes{"policy"}.getStr == "nimagent/structured_retry/1":
+          inc retries
+          let full = eventToDiagnosticJson(ev,demFull)
+          let meta = eventToDiagnosticJson(ev,demMetadata)
+          check full["attributes"]["finalObjectBefore"].getStr == invalid
+          check full["attributes"]["finalObjectAfter"].kind == JNull
+          check not meta["attributes"].hasKey("finalObjectBefore")
+          check meta["attributes"]["diagnosticCode"].getStr == "invalid_arguments"
+        if ev.kind == jekRunCompleted: inc terminals
+      check retries == 1 and terminals == 1
+
+  test "structured retry honors explicit limits, opt-out and refusal boundaries":
+    let invalid = """{"x":1}"""
+    for configCase in ["default","disabled","steps","sends","posts","direct","size","schema","partial"]:
+      var cfg = defaultConfig()
+      cfg.responseSchema = shape
+      if configCase != "default": cfg.structuredResponseRetries = 1
+      var reply = assistantMsg(invalid)
+      case configCase
+      of "disabled": cfg.normalize = false
+      of "steps": cfg.maxSteps = 1
+      of "sends": cfg.maxProviderSends = 1
+      of "posts": cfg.maxProviderPosts = 1
+      of "size": cfg.normalizationMaxBytes = 4
+      of "schema": cfg.responseSchema = %*{"type":"object","properties":{"x":{"type":"string","pattern":"^a"}}}
+      of "partial": reply.finishReason = "length"
+      else: discard
+      let p = Script(turns: @[reply],countPhysicalPosts: configCase == "posts")
+      let a = newAgent(p,config=cfg,executionMode=(if configCase == "direct": emDirect else: emReAct))
+      let r = a.runSync("External task")
+      check p.seen.len == 1
+      if configCase == "partial": check r.status == rsPartial
+      else: check r.finalObjectRefused
+    let p = Script(turns: @[assistantMsg(invalid),assistantMsg(invalid)])
+    let a = newAgent(p,config=buildConfig(structuredResponseRetries=1))
+    a.config.responseSchema = shape
+    let r = a.runSync("External task")
+    check r.finalObjectRefused and p.seen.len == 2
+    var bad = defaultConfig()
+    bad.structuredResponseRetries = 3
+    expect ValueError: discard newAgent(offline=true,config=bad)
+
+  test "typed structured retry and deterministically repairable replies":
+    type Answer = object
+      x: string
+    let invalid = "not json"
+    let valid = """{"x":"ok"}"""
+    let p = Script(turns: @[assistantMsg(invalid),assistantMsg(valid),
+      assistantMsg("```json\n" & valid & "\n```")])
+    let a = newAgent(p)
+    a.config.structuredResponseRetries = 1
+    check (waitFor a.runStructured(Answer,"External task")).x == "ok"
+    check p.seen.len == 2
+    check (waitFor a.runStructured(Answer,"External task")).x == "ok"
+    check p.seen.len == 3
+
+  test "structured retry never promotes a budget report":
+    let p = Script(turns: @[
+      Message(role:Role.Assistant,toolCalls: @[request("""{"x":"ok"}""")]),
+      assistantMsg("invalid report")])
+    var cfg = defaultConfig()
+    cfg.responseSchema = shape
+    cfg.structuredResponseRetries = 2
+    cfg.budgetAwareEffort = true
+    cfg.maxSteps = 2
+    let a = newAgent(p,config=cfg)
+    a.tools.register(Tool(name:"lookup",description:"Read a value",schema:shape,
+      permissions:{tpReadOnly,tpNoNetwork},action:proc(args:JsonNode):Future[string] {.async.} =
+        return "observed"))
+    let r = a.runSync("External task")
+    check r.status == rsSuspended and r.code == RunCodeMaxSteps
+    check p.seen.len == 2 and r.finalObject.status == fosNotRequested
+
+  test "structured retry cannot execute a tool returned during answer-only recovery":
+    let p = Script(turns: @[assistantMsg("""{"x":1}"""),
+      Message(role:Role.Assistant,toolCalls: @[request("""{"x":"ok"}""")])])
+    let a = newAgent(p)
+    a.config.responseSchema = shape
+    a.config.structuredResponseRetries = 1
+    var effects = 0
+    a.tools.register(Tool(name:"lookup",description:"Read a value",schema:shape,permissions:{tpReadOnly,tpNoNetwork},
+      action:proc(args:JsonNode):Future[string] {.async.} =
+        inc effects
+        return "effect"))
+    let r = a.runSync("External task")
+    check p.seen.len == 2 and effects == 0
+    check p.schemas[^1] == nil
+    check r.status == rsSuspended and r.code == RunCodeFinalizationToolCall
 
   test "final contracts do not promote partial runs or change work organization":
     let raw = """{"x":"ok"}"""
