@@ -11,11 +11,11 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts/qa"))
 import catalogue_credit_dataset as credit
-from catalogue_fixtures import MISSION_CASES, REPAIR_CASES, repetition_family
+from catalogue_fixtures import MISSION_CASES, REPAIR_CASES, MISSION_REPAIR_CASES, repetition_family
 
 
-def trajectory(repair=False):
-    case = (REPAIR_CASES if repair else MISSION_CASES)[0]
+def trajectory(repair=False, extended=False):
+    case = (MISSION_REPAIR_CASES if extended else REPAIR_CASES if repair else MISSION_CASES)[0]
     family = repetition_family(case,1)
     events, manifests, reads, actions = [], [], [], []
     def add(kind, **kw):
@@ -34,7 +34,7 @@ def trajectory(repair=False):
                     search_rank=0,recently_read=False,fully_read=False))
         manifests.append(dict(manifest=inference,stage="initial",layout_status="admitted",step=inference,
                               estimated_prompt_tokens=1000,context_limit_tokens=10000,catalogue_tokens=100,
-                              catalogue_rows=[item(1,1),item(2,2)]))
+                              catalogue_rows=[item(i,i) for i in range(1,5 if extended else 3)]))
         if tool is None:
             return
         add("jekToolRequested",action=a,parent=parent,tool=tool)
@@ -48,10 +48,9 @@ def trajectory(repair=False):
             reads.append(dict(tool=tool,action=a,ref=path,revision=rev,path=path,handle=path,
                               oracle_supports=path==1,start_line=1,end_line=2))
     if repair:
-        turn("workRead",1,1,"read")
-        turn("workEdit",1,3,"edit")
-        turn("workRead",2,2,"read")
-        turn("workEdit",2,4,"edit")
+        for path in range(1,5 if extended else 3):
+            turn("workRead",path,path,"read")
+            turn("workEdit",path,path+4,"edit")
         turn("workCommand",kind="verify")
     else:
         turn("read_context_fragment",1,1)
@@ -60,7 +59,8 @@ def trajectory(repair=False):
     add("jekRunCompleted")
     labels = dict(run_status="rsCompleted",completed=True)
     if repair:
-        labels.update(repair_hidden_pass=True,repair_agent_verified_final=True,repair_verified_edit_count=2)
+        labels.update(repair_hidden_pass=True,repair_agent_verified_final=True,repair_verified_edit_count=4 if extended else 2)
+        if extended: labels["repair_target_count"]=4
     return dict(schema="nimagent.trace-observation/2",case=case,trial_id="test",repetition=1,
         repetition_family=family,repetition_fold=family%5,provider="ollama",model="model",
         architecture="review",harness_sha="a"*40,harness_fingerprint="b"*64,sdk_sha="d"*40,
@@ -126,6 +126,15 @@ class CreditDatasetTests(unittest.TestCase):
         self.assertEqual([x["direct_credit"] for x in samples(row)],[False,True])
         a[2]["ordinal"] += 1
         self.assertEqual(samples(row),[])
+
+    def test_extended_repair_requires_four_joined_edit_chains(self):
+        row = trajectory(True, extended=True)
+        self.assertEqual([x["direct_credit"] for x in samples(row)],[True]*4)
+        row["stages"][0]["labels"]["repair_verified_edit_count"] = 2
+        self.assertEqual([x["direct_credit"] for x in samples(row)],[False]*4)
+        row["stages"][0]["labels"]["repair_verified_edit_count"] = 4
+        row["stages"][0]["labels"]["repair_target_count"] = 2
+        self.assertEqual([x["direct_credit"] for x in samples(row)],[False]*4)
 
     def test_profile_requires_exact_sdk_and_family(self):
         row = trajectory()

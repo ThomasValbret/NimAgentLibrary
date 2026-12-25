@@ -63,16 +63,21 @@ def question_diagnostics(q):
         "agent_verified_final":q.get("repair_agent_verified_final"),
         "verified_edit_count":q.get("repair_verified_edit_count")}
     target_diag = repair.get("target_diagnostics", q.get("repair_target_diagnostics"))
+    # Extended missions carry an independently checked target count. Older
+    # receipts retain the original two-target contract.
+    raw_count = repair.get("target_count", q.get("repair_target_count"))
+    target_count = raw_count if type(raw_count) is int and raw_count in (2,4) else 2
     # Only bounded counts, never model-written source. Older receipts stay absent.
     keys = ("exact", "missing_final_lf_only", "other")
     target_diag = (dict(target_diag) if isinstance(target_diag, dict) and set(target_diag) == set(keys)
-                   and all(type(target_diag[k]) is int and 0 <= target_diag[k] <= 2 for k in keys)
-                   and sum(target_diag.values()) == 2 else None)
-    return {**({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),
+                   and all(type(target_diag[k]) is int and 0 <= target_diag[k] <= target_count for k in keys)
+                   and sum(target_diag.values()) == target_count else None)
+    return {**({"repair_target_count": target_count} if raw_count == target_count else {}),
+            **({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),
             **{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
             "repair_hidden_pass": repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool else None,
             "repair_agent_verified_final": repair.get("agent_verified_final") if type(repair.get("agent_verified_final")) is bool else None,
-            "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=2 else None,
+            "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=target_count else None,
             "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
             "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
             "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None),

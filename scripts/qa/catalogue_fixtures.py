@@ -18,7 +18,9 @@ SINGLE_MISSION_CASES = MISSION_CASES + NAVIGATION_CASES
 BASE_REPAIR_CASES = ("catalogue-code-repair", "catalogue-code-repair-clamp")
 OBJECTIVE_REPAIR_CASES = ("catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp")
 MULTILINGUAL_REPAIR_CASES = multi.CASES
-REPAIR_CASES = BASE_REPAIR_CASES + OBJECTIVE_REPAIR_CASES + MULTILINGUAL_REPAIR_CASES
+MISSION_REPAIR_CASES = multi.MISSION_CASES
+ALL_MULTILINGUAL_REPAIR_CASES = MULTILINGUAL_REPAIR_CASES + MISSION_REPAIR_CASES
+REPAIR_CASES = BASE_REPAIR_CASES + OBJECTIVE_REPAIR_CASES + ALL_MULTILINGUAL_REPAIR_CASES
 STRUCTURED_CASES = LONG_CASES + SINGLE_MISSION_CASES
 FAMILY_CASES = VARIED_CASES + STRUCTURED_CASES + REPAIR_CASES
 ALL_CASES = CASES + PRESSURE_CASES + FAMILY_CASES
@@ -44,12 +46,12 @@ def repetition_family(case, repetition):
 
 def target_indices(case, repetition):
     shift = 5 * repetition_family(case, repetition) if case in FAMILY_CASES else 0
-    sequence = (7, 2) if case in REPAIR_CASES else (7, 2, 5, 9) if case in SINGLE_MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
+    sequence = (7, 2, 5, 9) if case in MISSION_REPAIR_CASES else (7, 2) if case in REPAIR_CASES else (7, 2, 5, 9) if case in SINGLE_MISSION_CASES else (7, 2, 5, 9, 7, 2, 5, 7) if case in LONG_CASES else (7, 2, 7)
     return tuple((i + shift) % len(SUBJECTS) for i in sequence)
 
 
 def source_name(case, index, repetition, *, noise=False):
-    extension = multi.EXTENSIONS[multi.variant(case)[0]] if case in MULTILINGUAL_REPAIR_CASES else ".nim" if case.startswith("catalogue-code") else ".txt"
+    extension = multi.EXTENSIONS[multi.variant(case)[0]] if case in ALL_MULTILINGUAL_REPAIR_CASES else ".nim" if case.startswith("catalogue-code") else ".txt"
     if case in FAMILY_CASES:
         # A bijection of all 60 slots; vary placement independently of subject.
         # Multipliers 7 and 13 are coprime to 60.
@@ -109,7 +111,7 @@ def repair_body(case, index, repetition, updated=False):
 
 
 def repair_files(case, repetition, updated=False):
-    if case in MULTILINGUAL_REPAIR_CASES:
+    if case in ALL_MULTILINGUAL_REPAIR_CASES:
         return multi.files(case,repetition,updated,source_name,target_indices,repair_coefficients)
     rows = {source_name(case, i, repetition): repair_body(case, i, repetition, updated)
             for i in range(len(SUBJECTS))}

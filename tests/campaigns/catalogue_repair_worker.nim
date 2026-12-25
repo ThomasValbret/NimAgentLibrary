@@ -16,7 +16,8 @@ const RepairCases* = @["catalogue-code-repair", "catalogue-code-repair-clamp",
 const Subjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
   "garnet", "harbor", "iris", "juniper", "kite", "linden"]
 
-proc repairTargets(repetition: int): seq[int] =
+proc repairTargets(caseId: string, repetition: int): seq[int] =
+  if caseId in MultiRepairCases: return multiRepairTargets(caseId,repetition)
   for slot in [7,2]: result.add((slot + 5*((repetition-1) mod Subjects.len)) mod Subjects.len)
 
 proc repairName(caseId:string,index,repetition: int): string =
@@ -32,7 +33,7 @@ proc repairFixture(caseId: string, repetition: int, fixed = false): seq[tuple[na
   let clamped = caseId.endsWith("-clamp")
   for i, subject in Subjects:
     var (factor,offset,cap) = repairCoefficients(i,repetition)
-    if not fixed and i in repairTargets(repetition):
+    if not fixed and i in repairTargets(caseId,repetition):
       inc factor
       if clamped: cap += 3
       else: offset += 2
@@ -127,7 +128,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let root = job.workspace / "corpus"
   let rows = repairFixture(job.caseId,job.repetition)
   let fixed = repairFixture(job.caseId,job.repetition,true)
-  let targetIndices = repairTargets(job.repetition)
+  let targetIndices = repairTargets(job.caseId,job.repetition)
   var editable, names, subjects: seq[string]
   for i in targetIndices:
     editable.add(repairName(job.caseId,i,job.repetition))
@@ -191,8 +192,10 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
     raise newException(ValueError,"Effective effort mode differs from frozen harness")
   let mark = evidence.markAgent(agent,job)
   let manifestAt = evidence.contextManifests.len
-  let run = agent.runSync("Restore the dispatch implementation for " & subjects.join(" and ") &
-    " to the controlling policy in the workspace. Leave all other files and public signatures unchanged. " &
+  let mission = if job.caseId in MissionRepairCases:
+    "Audit the dispatch implementation against the controlling policy in the workspace and repair every discrepancy. Determine which routines are incorrect yourself; the approved verify command can expose failures. " else:
+    "Restore the dispatch implementation for " & subjects.join(" and ") & " to the controlling policy in the workspace. "
+  let run = agent.runSync(mission & "Leave all other files and public signatures unchanged. " &
     (if job.caseId in MultiRepairCases: "Preserve the existing declaration and expression structure; change only arithmetic integer constants. " else: "For this bounded fixture preserve the exact two-line routine form and change only arithmetic integer constants. ") &
     "Deliver a working repair, verified using the available approved command id verify. " &
     "Work autonomously; summarize the result honestly when the mission is complete.")
@@ -251,6 +254,8 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
+  if job.caseId in MissionRepairCases:
+    result.checks["steps"][0]["repair"]["target_count"] = %targetIndices.len
   if job.editorMode.len > 0:
     result.checks["editor_mode"] = %actualMode
     if builder != nil:
@@ -294,14 +299,14 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
     forceJson:bool,requestOptions:GenerationOptions): Future[Message] {.async.} =
   let step = p.calls - 1
   inc p.calls
-  let targets = repairTargets(p.repetition)
+  let targets = repairTargets(p.caseId,p.repetition)
   let rows = repairFixture(p.caseId,p.repetition)
   let fixed = repairFixture(p.caseId,p.repetition,true)
   var tool: string
   var args: JsonNode
   if step < 0:
     tool = "workCommand"; args = %*{"commandId":"verify"}
-  elif step < 4:
+  elif step < targets.len * 2:
     let i = targets[step div 2]
     let name = rows[i].name
     if step mod 2 == 0:
@@ -341,7 +346,7 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
       else:
         args["oldText"] = %rows[i].body
         args["newText"] = %fixed[i].body
-  elif step == 4 and not p.skipVerify:
+  elif step == targets.len * 2 and not p.skipVerify:
     tool = "workCommand"; args = %*{"commandId":"verify"}
   else: return assistantMsg("Repair complete.")
   return assistantMsg("",@[ToolCall(id:"repair-" & $step,name:tool,arguments: $args)])
@@ -369,9 +374,9 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
         doAssert row["hidden_pass"].getBool
         doAssert row["actions"][0]["kind"].getStr == "verify" and not row["actions"][0]["passed"].getBool
         doAssert row["actions"][0]["exit_code"].getInt == 1, "Agent negative control must be a real failing assertion, not an unavailable toolchain"
-        doAssert row["verified_edit_count"].getInt == 2
+        doAssert row["verified_edit_count"].getInt == repairTargets(caseId,4).len
         doAssert outcome.checks["quality_success"].getBool == not skipVerify
-        let firstPath = sha256Hex(repairName(caseId,repairTargets(4)[0],4))
+        let firstPath = sha256Hex(repairName(caseId,repairTargets(caseId,4)[0],4))
         var covered, refreshed: bool
         for manifest in evidence.contextManifests:
           for reportRow in manifest["catalogue_rows"]:
@@ -422,14 +427,16 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
             doAssert relatedTest, "Real SDK must project a test naming association"
 
 
-proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react", rank = "handoff") =
-  let caseId = "catalogue-code-repair-python-affine"
+proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react", rank = "handoff",
+    caseId = "catalogue-code-repair-python-affine") =
   var raw = %*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":architecture,
     "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
     "api_key":"nimagent-local-scripted-test","workspace":tmp / mode,"editor_mode":mode,
     "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
     "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
     "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120}
+  if caseId in MissionRepairCases:
+    for key in ["max_posts","max_steps","max_tool_calls"]: raw[key] = %24
   if effort.len > 0:
     raw["effort_mode"] = %effort
     raw["catalogue_ranking"] = %rank
@@ -451,5 +458,5 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
     doAssert outcome.checks["effort_mode"].getStr == effort
     doAssert outcome.checks["harness_source"] == raw["harness_source"]
   if not outcome.checks["quality_success"].getBool: raise newException(ValueError,$outcome.checks)
-  doAssert outcome.checks["steps"][0]["repair"]["verified_edit_count"].getInt == 2
+  doAssert outcome.checks["steps"][0]["repair"]["verified_edit_count"].getInt == repairTargets(caseId,4).len
   echo "PASS declared editor panel ",mode," ",effort

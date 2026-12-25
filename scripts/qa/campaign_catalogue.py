@@ -27,7 +27,7 @@ from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
 
 VERSION = "catalogue-c05g"
 from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
-                                ALL_CASES, LONG_CASES, MISSION_CASES, NAVIGATION_CASES, BASE_REPAIR_CASES, OBJECTIVE_REPAIR_CASES, MULTILINGUAL_REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
+                                ALL_CASES, LONG_CASES, MISSION_CASES, NAVIGATION_CASES, BASE_REPAIR_CASES, OBJECTIVE_REPAIR_CASES, MULTILINGUAL_REPAIR_CASES, ALL_MULTILINGUAL_REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
 ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
 PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
 # Direct Cloud API identifiers, not CLI download/pull names. Full model windows
@@ -91,7 +91,7 @@ def selected_cases(settings):
 
 
 def multilingual_controls(settings):
-    return tuple(case for case in selected_cases(settings) if case in MULTILINGUAL_REPAIR_CASES)
+    return tuple(case for case in selected_cases(settings) if case in ALL_MULTILINGUAL_REPAIR_CASES)
 
 
 def selected_arms(settings):
@@ -139,7 +139,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
             not isinstance(editor_modes, list) or not editor_modes
             or any(not isinstance(mode,str) or mode not in EDITOR_MODES for mode in editor_modes)
             or len(editor_modes) != len(set(editor_modes))
-            or any(case not in BASE_REPAIR_CASES + OBJECTIVE_REPAIR_CASES + MULTILINGUAL_REPAIR_CASES
+            or any(case not in BASE_REPAIR_CASES + OBJECTIVE_REPAIR_CASES + ALL_MULTILINGUAL_REPAIR_CASES
                    for case in cases))):
         raise ValueError("Editor panels require unique modes and repair-only cases")
     editor_rounds = settings.get("editor_repetitions", {})
@@ -167,8 +167,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
         raise ValueError("Invalid campaign execution parallelism")
     steps = settings.get("max_steps", 4)
     trajectory_steps = settings.get("trajectory_max_steps", steps)
-    if (type(steps) is not int or steps not in (4,8,16)
-            or type(trajectory_steps) is not int or trajectory_steps not in (4,8,16)
+    if (type(steps) is not int or steps not in (4,8,16,24,32)
+            or type(trajectory_steps) is not int or trajectory_steps not in (4,8,16,24,32)
             or trajectory_steps > steps or ("trajectory_max_steps" in settings and "cases" not in settings)):
         raise ValueError("Invalid per-question step ceilings for the explicit case panel")
     case_steps = {case: trajectory_steps if len(stages_for(case)) > 1 else steps for case in cases}
@@ -672,8 +672,8 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--corpus-profile", choices=tuple(CORPORA), default="standard")
     parser.add_argument("--cases", nargs="+", choices=ALL_CASES, help="Mixed panel of existing, exact fixtures")
     parser.add_argument("--arms", nargs="+", metavar="PLACEMENT=RANKING", help="Explicit common intervention arms, including omit=stable")
-    parser.add_argument("--trajectory-max-steps", type=int, choices=(4,8,16), help="Separate per-question ceiling for multi-request cases in an explicit panel")
-    parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
+    parser.add_argument("--trajectory-max-steps", type=int, choices=(4,8,16,24,32), help="Separate per-question ceiling for multi-request cases in an explicit panel")
+    parser.add_argument("--max-steps", type=int, choices=(4,8,16,24,32), default=4)
     parser.add_argument("--parallelism", type=int, choices=range(1, 65), default=1)
     parser.add_argument("--inference-pool", help="Host-managed named resource shared across test campaigns")
     parser.add_argument("--inference-wait-seconds", type=int, choices=range(1, 121), default=30)

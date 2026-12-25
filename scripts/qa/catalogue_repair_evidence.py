@@ -29,6 +29,10 @@ def verify_receipt(job, step, result):
     fixed = repair_files(case, rep, True)
     targets = {hashlib.sha256(name.encode()).hexdigest(): hashlib.sha256(fixed[name].encode()).hexdigest()
                for i in target_indices(case, rep) for name in (source_name(case, i, rep),)}
+    if "target_count" in row and (type(row["target_count"]) is not int or row["target_count"] != len(targets)):
+        raise ValueError("Repair target count differs from frozen fixture")
+    if len(targets) != 2 and "target_count" not in row:
+        raise ValueError("Extended repair target count missing")
     actions = row.get("actions")
     if not isinstance(actions, list) or len(actions) > job["max_tool_calls"]:
         raise ValueError("Invalid repair action list")

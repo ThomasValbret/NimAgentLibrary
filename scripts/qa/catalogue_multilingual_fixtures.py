@@ -4,13 +4,15 @@ SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
 PREFIX = "catalogue-code-repair-"
 CASES = tuple(PREFIX + "python-" + x for x in ("affine","clamp","floor","divide","modulo","threshold")) + tuple(
     PREFIX + x + "-affine" for x in ("typescript","javascript","rust","c","sql"))
+MISSION_CASES = (PREFIX + "python-clamp-mission", PREFIX + "javascript-affine-mission")
+ALL_CASES = CASES + MISSION_CASES
 EXTENSIONS = {"python":".py","typescript":".ts","javascript":".js","rust":".rs","c":".c","sql":".sql"}
 
 
 def variant(case):
-    if case not in CASES:
+    if case not in ALL_CASES:
         raise ValueError("Unknown multilingual repair case")
-    return tuple(case[len(PREFIX):].split("-",1))
+    return tuple(case[len(PREFIX):].removesuffix("-mission").split("-",1))
 
 
 def body(lang, name, expr):
