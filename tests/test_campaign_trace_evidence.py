@@ -17,6 +17,23 @@ from campaign_plan import sha256
 from campaign import file_hash
 
 class ProofTests(unittest.TestCase):
+    def test_child_projection_separate_and_private(self):
+        child = {"stage":"initial-child-1","parent_stage":"initial","status":"rsCompleted",
+                 "control":"dcStoppedConfirmed","authority":True,"reserved_posts":2,
+                 "inferences":1,"trace_available":True,"prompt":"PRIVATE"}
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"child.zip"
+            with zipfile.ZipFile(path,"w") as archive:
+                archive.writestr("private/initial-child-1-journal.json",json.dumps([
+                    {"kind":"jekInferenceStarted","timestampMs":1,"actionId":"PRIVATE",
+                     "attributes":{"prompt":"PRIVATE"}}]))
+            with zipfile.ZipFile(path) as archive:
+                rows=proof.delegated_projection({"delegated_children":[child]},archive,{})
+            self.assertTrue(rows[0]["trace_available"])
+            self.assertEqual(rows[0]["events"][0]["kind"],"jekInferenceStarted")
+            self.assertNotIn("PRIVATE",json.dumps(rows))
+        self.assertFalse(proof.delegated_projection({"delegated_children":[child]},None,{})[0]["trace_available"])
+
     def test_harness_graph_validates_hashes_snapshots_and_privacy(self):
         from harness_graph_evidence import validate_graph, observations, verified_primary
         from copy import deepcopy

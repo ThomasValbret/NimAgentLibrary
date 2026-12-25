@@ -114,7 +114,7 @@ when not defined(nimagentMinimal) and NimAgentProfile in ["standard", "cli"]:
     import nimagent/tools/shell
     export recipes, documentary_module, shell_controls, shell
 
-when defined(withDelegation):
+when defined(withDelegation) or (not defined(nimagentMinimal) and NimAgentProfile in ["standard", "cli"]):
   import nimagent/delegation
   export delegation
 

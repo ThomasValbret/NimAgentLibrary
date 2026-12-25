@@ -15,7 +15,7 @@ TOOL_FAMILIES = {
     "scopeDiscover": "search", "searchDiscovery": "search",
     "searchRelevantPassages": "search", "workSearch": "search",
     "scopeReadFile": "read", "read_context_fragment": "read", "workRead": "read",
-    "workEdit": "edit", "workCommand": "command", "workShell": "command",
+    "workEdit": "edit", "workCommand": "command", "workShell": "command", "consultWorkspace": "delegate",
     "cognitiveCompute": "compute", "artifactRead": "artifact",
 }
 TOOLS = set(TOOL_FAMILIES)

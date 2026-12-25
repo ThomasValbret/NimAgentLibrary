@@ -51,7 +51,7 @@ type
     cachedTokens*, reasoningTokens*: int
     inputKnown*, outputKnown*, totalKnown*, cachedKnown*, reasoningKnown*: bool
     completedInferences*, processes*: int
-    calls*, contextManifests*: JsonNode
+    calls*, contextManifests*, children*: JsonNode
     auxiliaryUsageUnattributed*: bool
     started*: MonoTime
   AgentMark* = object
@@ -229,7 +229,7 @@ proc bindWorkspace*(job: CampaignJob) =
 proc newEvidence*(): WorkerEvidence =
   WorkerEvidence(before: newJArray(), after: newJArray(), inputKnown: true,
     outputKnown: true, totalKnown: true, cachedKnown: true, reasoningKnown: true,
-    calls: newJArray(), contextManifests: newJArray(), processes: 1, started: getMonoTime())
+    calls: newJArray(), contextManifests: newJArray(), children: newJArray(), processes: 1, started: getMonoTime())
 
 proc makeProvider*(job: CampaignJob): LLMProvider =
   if job.provider == "ollama":
@@ -293,7 +293,7 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
   try:
     let adapter = if provider == nil: makeProvider(job) else: provider
     let builder = if harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
-      $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases) else: nil
+      $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases) else: nil
     if builder != nil:
       result = builder(jobConfig(job), adapter, storage, session, approve, harnessRoot, editable, commands)
     else:
@@ -362,16 +362,13 @@ proc publicContextManifest*(node: JsonNode, stage: string): JsonNode =
     "selected_turn_count": (if node{"selectedTurnIds"} == nil: 0 else: node["selectedTurnIds"].len),
     "omitted_turn_count": (if node{"omittedTurnIds"} == nil: 0 else: node["omittedTurnIds"].len)}
 
-proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
-    mark: AgentMark, label: string) =
-  evidence.after.add(inspectAgentModel(agent, parseEnum[AgentModel](job.architecture)))
-  evidence.posts += agent.session.providerPosts.reservedCount - mark.posts
-  evidence.toolCalls += agent.toolCallBudget.reservedCount - mark.calls
+proc collectJournal(evidence: WorkerEvidence, journal: ExecutionJournal, storage: StorageBackend,
+    job: CampaignJob, eventStart: int, label: string) =
   var privateEvents = newJArray()
   var callIndices = initTable[string, int]()
   var manifestIds: seq[string]
-  for i in mark.event..<agent.journal.events.len:
-    let event = agent.journal.events[i]
+  for i in eventStart..<journal.events.len:
+    let event = journal.events[i]
     privateEvents.add(eventToJson(event))
     if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and event.kind in {jekCompactionCompleted, jekCompactionFallback}:
       # The ordinary journal has no paired inference-start record for automatic
@@ -416,9 +413,9 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
       if reportedCounter(event.usage, ucReasoning, event.usage.reasoningTokens).kind != JNull:
         evidence.reasoningTokens += event.usage.reasoningTokens
       else: evidence.reasoningKnown = false
-  if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and agent.storage != nil:
+  if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and storage != nil:
     var recorded: seq[string]
-    for record in agent.storage.listRecords({srkContextManifest}):
+    for record in storage.listRecords({srkContextManifest}):
       let id = record.payload{"manifestId"}.getStr()
       if id in manifestIds and id notin recorded:
         let projected = publicContextManifest(record.payload, label)
@@ -438,6 +435,78 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
         recorded.add(id)
   savePrivate(job.workspace / "private" / (label & "-journal.json"), privateEvents)
 
+proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
+    mark: AgentMark, label: string) =
+  evidence.after.add(inspectAgentModel(agent, parseEnum[AgentModel](job.architecture)))
+  # Parent registries already include the full reserved child allocations.
+  # Never charge those twice. Journal counters include actual child decisions.
+  evidence.posts += agent.session.providerPosts.reservedCount - mark.posts
+  evidence.toolCalls += agent.toolCallBudget.reservedCount - mark.calls
+  evidence.collectJournal(agent.journal, agent.storage, job, mark.event, label)
+  var states = initOrderedTable[string, JsonNode]()
+  for i in mark.event..<agent.journal.events.len:
+    let ev = agent.journal.events[i]
+    if ev.attributes{"event"}.getStr == "bounded_delegation_v1":
+      let state = ev.attributes["state"]
+      states[state["id"].getStr] = state
+  var delegationOrdinal = 0
+  for id, state in states:
+    inc delegationOrdinal
+    for childIndex in 0..<state["children"].len:
+      let child = state["children"][childIndex]
+      let sid = child["sessionId"].getStr
+      let stage = label & "-child-" & $(evidence.children.len + 1)
+      var row = %*{"stage":stage,"parent_stage":label,"delegation_ordinal":delegationOrdinal,"child_ordinal":childIndex + 1,
+        "status":child["outcome"]["status"],
+        "control":child["control"],"reserved_posts":state["reservedPosts"],
+        "reserved_inferences":state["reservedInferences"],"reserved_tools":state["reservedToolCalls"],
+        "trace_available":false,"authority":false,"inferences":newJNull(),"tools":newJNull()}
+      # Only reopen stopped child sessions; do not create missing sessions.
+      if agent.storage of FileStorageBackend and child["control"].getStr == "dcStoppedConfirmed" and
+          sid.startsWith("delegation_") and safeId(sid):
+        let base = FileStorageBackend(agent.storage)
+        if dirExists(base.baseDir / sid):
+          try:
+            let stored = newFileStorageBackend(base.baseDir,sid,recoverStaleLock=false)
+            try:
+              let journal = recoverJournal(sid,stored)
+              var origin = false
+              var authority = true
+              var toolCount = 0
+              for ev in journal.events:
+                if ev.attributes{"event"}.getStr == "bounded_delegation_child_v1":
+                  origin = ev.attributes{"parentSessionId"}.getStr == agent.session.sessionId and
+                    ev.attributes{"delegationId"}.getStr == id
+                if ev.kind == jekToolStarted:
+                  inc toolCount
+                  if ev.attributes{"toolName"}.getStr notin ["workRead","workSearch"]:
+                    authority = false
+              if origin:
+                let before = evidence.inferences
+                evidence.collectJournal(journal,stored,job,0,stage)
+                row["trace_available"] = %true
+                row["authority"] = %(authority and journal.indeterminateActions().len == 0)
+                row["inferences"] = %(evidence.inferences - before)
+                row["tools"] = %toolCount
+            finally:
+              stored.close()
+          except CatchableError: discard
+      let notLaunched = child["control"].getStr == "dcStoppedConfirmed" and
+        child["outcome"]["code"].getStr in ["delegation_budget_exhausted","delegation_child_setup_failed"]
+      row["not_launched"] = %notLaunched
+      if notLaunched:
+        row["authority"] = %true
+        row["inferences"] = %0
+        row["tools"] = %0
+      if not row["trace_available"].getBool and not notLaunched:
+        evidence.inputKnown = false
+        evidence.outputKnown = false
+        evidence.totalKnown = false
+        evidence.cachedKnown = false
+        evidence.reasoningKnown = false
+        evidence.auxiliaryUsageUnattributed = true
+      evidence.children.add(row)
+
 proc metrics*(evidence: WorkerEvidence): JsonNode =
   let completed = evidence.completedInferences == evidence.inferences
   let usageComplete = completed and evidence.inputKnown and evidence.outputKnown
@@ -455,6 +524,7 @@ proc metrics*(evidence: WorkerEvidence): JsonNode =
     "cached_usage_complete": cachedComplete, "reasoning_usage_complete": reasoningComplete,
     "auxiliary_usage_unattributed": evidence.auxiliaryUsageUnattributed,
     "calls": evidence.calls, "context_manifests": evidence.contextManifests,
+    "delegated_children": evidence.children,
     "usage_complete": usageComplete,
     "elapsed_ms": (getMonoTime() - evidence.started).inMilliseconds,
     "processes": evidence.processes}

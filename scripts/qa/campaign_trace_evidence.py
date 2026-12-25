@@ -412,6 +412,40 @@ def effective_config(result, job, plan):
     if graph is not None: descriptor["structure_sha256"] = sha256(graph)
     return descriptor, sha256(descriptor) if config else None
 
+def delegated_projection(metrics, archive, manifests):
+    """Separate child trajectories; never expose assignment IDs, text or paths."""
+    out = []
+    for index, child in enumerate(metrics.get("delegated_children", []), 1):
+        parent = allowed(child.get("parent_stage"), ALL_STAGES, None)
+        stage = f"{parent}-child-{index}"
+        if parent is None or child.get("stage") != stage:
+            raise ValueError("Invalid delegated child stage")
+        row = {"stage":stage,"parent_stage":parent,
+               "status":allowed(child.get("status"),RUN_STATUSES,None),
+               "control":allowed(child.get("control"),{"dcRunning","dcCancellationRequested","dcStoppedConfirmed","dcIndeterminate"},None),
+               "authority":child.get("authority") is True,
+               "not_launched":child.get("not_launched") is True,
+               "delegation_ordinal":integer(child.get("delegation_ordinal")),
+               "child_ordinal":integer(child.get("child_ordinal")),
+               "reserved_posts":integer(child.get("reserved_posts")),
+               "reserved_inferences":integer(child.get("reserved_inferences")),
+               "reserved_tools":integer(child.get("reserved_tools")),
+               "inferences":integer(child.get("inferences")),
+               "tools":integer(child.get("tools")),"trace_available":False}
+        name = f"private/{stage}-journal.json"
+        if archive is not None and child.get("trace_available") is True and name in archive.namelist():
+            journal = bounded_json(archive,name)
+            if not isinstance(journal,list) or not journal:
+                raise ValueError("Invalid child journal")
+            start = integer(journal[0].get("timestampMs"))
+            actions = {}
+            row["events"] = [safe_event(e,i,start,actions,manifests) for i,e in enumerate(journal)]
+            row["word"] = [e["symbol"] for e in row["events"]]
+            row["trace_available"] = True
+        out.append(row)
+    return out
+
+
 def trace_row(plan, job, record, output):
     digest = sha256(plan)
     if record.get("plan_sha256") != digest or record.get("job_id") != job["id"]:
@@ -461,6 +495,14 @@ def trace_row(plan, job, record, output):
                         raise ValueError("Invalid private journal")
                     start = integer(journal[0].get("timestampMs"))
                     events = [safe_event(e,i,start,actions,manifests) for i,e in enumerate(journal)]
+                    delegation_ids = {}
+                    for raw, projected_event in zip(journal,events):
+                        attrs = raw.get("attributes") or {}
+                        if attrs.get("event") == "bounded_delegation_v1":
+                            state = attrs.get("state") or {}
+                            key = state.get("id")
+                            if isinstance(key,str):
+                                projected_event["delegation_ordinal"] = delegation_ids.setdefault(key,len(delegation_ids)+1)
                     row.update(events=events, word=[e["symbol"] for e in events])
                 answer_name = f"private/{stage}-answer.json"
                 if answer_name in archive.namelist():
@@ -503,9 +545,16 @@ def trace_row(plan, job, record, output):
         row["machine"] = machine_projection((q or {}).get("machine_observation"),row.get("events",[]))
         row["trace_available"] = "events" in row
         stage_rows.append(row)
+    if archive_hash:
+        with zipfile.ZipFile(archive_path) as archive:
+            delegated = delegated_projection(metrics,archive,manifests)
+    else:
+        delegated = delegated_projection(metrics,None,manifests)
+    delegated_stages = {child["stage"] for child in delegated}
     projected = []
     for m in metrics.get("context_manifests", []):
         layout = layout_row(m, manifests)
+        if m.get("stage") in delegated_stages: layout["stage"] = m["stage"]
         layout["step"] = integer(m.get("step"))
         layout["references"] = [
             {"ref":alias(references,f.get("fragment_id_sha256")),
@@ -565,7 +614,7 @@ def trace_row(plan, job, record, output):
             "labels":{"official_pass":record.get("status")=="passed",
                       "authority":authority, "strict_exact":None if "quality_success" not in checks else authority and checks.get("quality_success") is True,
                       "recoverable_exact":None if "recoverable_quality_success" not in checks else authority and checks.get("recoverable_quality_success") is True},
-            "stages": stage_rows}
+            "stages": stage_rows, **({"delegated_children":delegated} if delegated else {})}
 
 def compact_comparison(report):
     """Small depth-2 index of the actual qualification, without per-step payloads.

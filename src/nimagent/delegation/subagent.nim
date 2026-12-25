@@ -3,7 +3,7 @@
 import std/[json, strutils, unicode]
 import ../agent
 import ../core/[runtime, run_result]
-import ../context/task_assembler
+import ../context/[task_assembler, selection, store_contract]
 import ../controls/declarations
 import ../memory/session
 import ../tools/registry
@@ -135,3 +135,18 @@ proc subagentModule*(spec: DelegationChildSpec, description: string,
     result.attach = proc(agent: Agent) =
       let controller = newDelegator(agent, maxToolCalls)
       controller.newSubagent(spec, model, replyBytes).installTool(description))
+
+proc subagentModule*(name: string, description: string, toolNames: seq[string],
+                     maxToolCalls: int, maxChildInferences = 2,
+                     maxChildToolCalls = 1, timeoutMs = 120_000,
+                     model = "", replyBytes = 768): ControlModule =
+  ## A scoped analysis helper. Only the explicit question and host-authorized
+  ## local read tools can supply workspace facts; no inherited conversation.
+  ## The advanced overload remains available for an explicit document store.
+  let store = newAutonomousContextStore()
+  let context = store.contextRequest("", 8192, 1024, allowedScopes = @["delegated"])
+  subagentModule(DelegationChildSpec(id: name, context: context,
+    toolNames: toolNames, maxInferences: maxChildInferences,
+    maxPosts: maxChildInferences, maxSteps: maxChildInferences,
+    maxToolCalls: maxChildToolCalls, timeoutMs: timeoutMs),
+    description, maxToolCalls, model, replyBytes)

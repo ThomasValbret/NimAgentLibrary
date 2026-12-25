@@ -12,15 +12,21 @@ const MultiRepairCases* = [
   "catalogue-code-repair-python-clamp-mission-report",
   "catalogue-code-repair-javascript-affine-mission-report",
   "catalogue-code-repair-python-clamp-mission-report-shell",
-  "catalogue-code-repair-javascript-affine-mission-report-shell"]
+  "catalogue-code-repair-javascript-affine-mission-report-shell",
+  "catalogue-code-repair-python-clamp-mission-report-delegate",
+  "catalogue-code-repair-javascript-affine-mission-report-delegate"]
 const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
   "catalogue-code-repair-javascript-affine-mission",
   "catalogue-code-repair-python-clamp-mission-report",
   "catalogue-code-repair-javascript-affine-mission-report",
   "catalogue-code-repair-python-clamp-mission-report-shell",
-  "catalogue-code-repair-javascript-affine-mission-report-shell"]
+  "catalogue-code-repair-javascript-affine-mission-report-shell",
+  "catalogue-code-repair-python-clamp-mission-report-delegate",
+  "catalogue-code-repair-javascript-affine-mission-report-delegate"]
 const ShellRepairCases* = ["catalogue-code-repair-python-clamp-mission-report-shell",
   "catalogue-code-repair-javascript-affine-mission-report-shell"]
+const DelegateRepairCases* = ["catalogue-code-repair-python-clamp-mission-report-delegate",
+  "catalogue-code-repair-javascript-affine-mission-report-delegate"]
 const MultiSubjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
   "garnet", "harbor", "iris", "juniper", "kite", "linden"]
 

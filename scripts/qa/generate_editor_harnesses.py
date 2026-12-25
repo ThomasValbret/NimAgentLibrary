@@ -20,8 +20,8 @@ EFFORT_EDITORS = ("hashline", "declared")
 EFFORT_ARMS = (("omit", "stable"), ("before_history", "handoff"), ("before_history", "recovery_only"), ("before_history", "action_silent"))
 
 
-def harness_source(arch,editor,placement,ranking,effort="", inspection=False):
-    return f"{arch}_{editor}_{placement}_{ranking}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if inspection else "")
+def harness_source(arch,editor,placement,ranking,effort="", inspection=False, delegation=False):
+    return f"{arch}_{editor}_{placement}_{ranking}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if inspection else "") + ("_delegation" if delegation else "")
 
 
 def sources():
@@ -32,14 +32,16 @@ def sources():
     ablation = [(a,e,p,r,m) for a,e,(p,r),m in product(("react",), EFFORT_EDITORS, EFFORT_ARMS, EFFORT_MODES[1:-1])]
     focused = [("review",e,p,r,"budget_hints") for e,(p,r) in product(EFFORT_EDITORS, EFFORT_ARMS)]
     inspection = [(a,e,p,r,m) for a,e,(p,r),m in product(EFFORT_ARCHITECTURES,EFFORT_EDITORS,(("omit","stable"),("before_history","recovery_only")),("standard","budget_hints"))]
-    for arch, editor, placement, ranking, mode, shell in [(*x,False) for x in base + effort + ablation + focused] + [(*x,True) for x in inspection]:
-        name = harness_source(arch, editor, placement, ranking, mode, shell)
+    for arch, editor, placement, ranking, mode, shell, delegation in [(*x,False,False) for x in base + effort + ablation + focused] + [(*x,True,False) for x in inspection] + [(*x,False,True) for x in inspection]:
+        name = harness_source(arch, editor, placement, ranking, mode, shell, delegation)
         effort_setting = ("  cfg.budgetAwareEffort = true\n" if mode == "budget_aware" else
             "  cfg.effortComponents = {" + ", ".join(COMPONENTS[mode]) + "}\n" if mode != "standard" else "")
         cp, crm = ARMS[placement, ranking]
         cognitive = ARCHITECTURES[arch]
         modules = (f"cognitionModule({cognitive}),\n    " if cognitive else "")
         inspection_module = ",\n    inspectionShellModule(root)" if shell else ""
+        if delegation:
+            inspection_module = ',\n    subagentModule("consultWorkspace", "Delegate a focused read-only workspace question.", @["workRead", "workSearch"], cfg.maxProviderPosts)'
         yield name + ".nim", f"""## Generated independent SDK consumer; task, oracle and credentials are external.
 import nimagent
 
@@ -64,10 +66,11 @@ type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage:
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
     commands: seq[ApprovedCommandSpec]): Agent {.nimcall.}
 
-proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false): string =
+proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false, delegation = false): string =
   architecture & "_" & editor & "_" & placement & "_" & ranking &
     (if effortMode in ["", "standard"]: "" else: "_" & effortMode) &
-    (if inspection: "_inspection_shell" else: "")
+    (if inspection: "_inspection_shell" else: "") &
+    (if delegation: "_delegation" else: "")
 
 proc actualEffortMode*(config: AgentConfig): string =
   if config.budgetAwareEffort:
@@ -76,9 +79,9 @@ proc actualEffortMode*(config: AgentConfig): string =
 """ + "\n".join('  if config.effortComponents == {' + ', '.join(COMPONENTS[m]) + '}: return "' + m + '"' for m in EFFORT_MODES[1:-1]) + """
   return ""
 
-proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false): HarnessBuilder =
+proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false, delegation = false): HarnessBuilder =
   if effortMode notin ["", "standard", "budget_hints", "read_guidance", "reserve_report", "guarded_report", "budget_aware"]: return nil
-  case editorHarnessSource(architecture, editor, placement, ranking, effortMode, inspection)
+  case editorHarnessSource(architecture, editor, placement, ranking, effortMode, inspection, delegation)
 """ + "\n".join(branches) + "\n  else: nil\n"
 
 def main():
