@@ -627,6 +627,13 @@ proc main() =
     defer: removeDir(tmp)
     editorPanelSelfTest(tmp,paramStr(2))
     return
+  if paramCount() == 3 and paramStr(1) == "--self-test-effort":
+    if paramStr(2) notin ["hashline","declared"] or paramStr(3) notin ["standard","budget_aware"]:
+      quit("invalid effort control",64)
+    let tmp = createTempDir("nimagent-effort-controls-","")
+    defer: removeDir(tmp)
+    editorPanelSelfTest(tmp,paramStr(2),paramStr(3))
+    return
   if paramCount() == 2 and paramStr(1) == "--self-test-repair-case":
     let caseId = paramStr(2)
     if caseId notin MultiRepairCases: quit("invalid multilingual control case",64)

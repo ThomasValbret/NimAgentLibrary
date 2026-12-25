@@ -54,7 +54,7 @@ def make_card(output, number, authorization, key_file):
         command.extend(["--model-placements", *(f"{m}={settings['model_placements'][m]}" for m in settings["models"])])
     if "corpus_profile" in settings:
         command.extend(["--corpus-profile", settings["corpus_profile"]])
-    for key in ("cases", "arms", "editor_modes"):
+    for key in ("cases", "arms", "editor_modes", "effort_modes"):
         if key in settings:
             command.extend(["--" + key.replace("_","-"), *settings[key]])
     if "editor_repetitions" in settings:

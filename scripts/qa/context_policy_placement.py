@@ -86,6 +86,11 @@ def planned_blocks(rows, comparison):
             if editor not in ("exact", "hashline", "patch", "declared"):
                 raise ValueError("Invalid planned editor mode")
             cohort += (editor,)
+        effort = cell.get("effort_mode")
+        if "effort_mode" in cell:
+            if editor is None or effort not in ("standard","budget_aware"):
+                raise ValueError("Invalid planned effort mode")
+            cohort += (effort,)
         repetition = cell["repetition"]
         block = blocks.setdefault(cell["block_id"], dict(cohort=cohort, repetition=repetition,
             fold=block_fold(cell["case_id"], repetition), cells={}, rows={}, profiles=set(), verified_arms=set()))
@@ -122,6 +127,8 @@ def planned_blocks(rows, comparison):
                     raise ValueError("Harness descriptor differs from planned cell: " + key)
             if descriptor.get("editor_mode") != editor:
                 raise ValueError("Harness descriptor differs from planned editor mode")
+            if descriptor.get("effort_mode") != effort:
+                raise ValueError("Harness descriptor differs from planned effort mode")
             if not digest(row.get("harness_sha"), 40) or not isinstance(row.get("provider"), str) or not row["provider"]:
                 raise ValueError("Invalid harness/provider identity")
             model_digest = row.get("model_digest")

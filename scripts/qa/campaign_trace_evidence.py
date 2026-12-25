@@ -280,6 +280,18 @@ def safe_event(ev, i, start, actions, manifests):
             result["consecutive"] = n if n is not None and 0 <= n <= 3 else None
             attempts = integer(attrs.get("contractTurns"))
             result["contract_turns"] = attempts if attempts is not None and 0 <= attempts <= 4 else None
+        if policy == "nimagent/effort/1":
+            result["policy_reason"] = allowed(attrs.get("reason"),
+                {"read_no_progress","tool_batch_limit"}, None)
+            for name in ("consecutiveTurns", "requestedCalls", "remainingTools"):
+                value = integer(attrs.get(name))
+                if value is not None and 0 <= value <= 128:
+                    result[name] = value
+        elif policy == "nimagent/finalization/1":
+            result["policy_reason"] = allowed(attrs.get("reason"),
+                {"host_ready","step_limit","inference_limit","post_limit","tool_limit",
+                 "tool_batch_limit","read_stagnation","structured_validation_retry","unexpected_tool_call"}, None)
+            result["finalization_mode"] = allowed(attrs.get("mode"), {"cfmNone","cfmAnswer","cfmReport"}, None)
         if attrs.get("stage") == "normalization" and attrs.get("rule") == "arguments.canonical_integer":
             result["normalization_rule"] = "arguments.canonical_integer"
             result["normalization_status"] = allowed(attrs.get("status"), {"validated","refused"}, None)
@@ -376,6 +388,7 @@ def effective_config(result, job, plan):
                   "catalogue_token_cap": job["catalogue_token_cap"],
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
     if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
+    if "effort_mode" in job: descriptor["effort_mode"] = job["effort_mode"]
     return descriptor, sha256(descriptor) if config else None
 
 def trace_row(plan, job, record, output):
@@ -544,7 +557,7 @@ def compact_comparison(report):
         if cell.get("case_id") in CASES:
             languages[(variant(cell["case_id"])[0],cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
         if isinstance(cell.get("case_id"),str) and isinstance(cell.get("architecture"),str):
-            configurations[(cell["model"],cell["case_id"],cell["architecture"],cell["placement"],cell["catalogue_ranking"],cell.get("editor_mode",""))].append(cell)
+            configurations[(cell["model"],cell["case_id"],cell["architecture"],cell["placement"],cell["catalogue_ranking"],cell.get("editor_mode",""),cell.get("effort_mode",""))].append(cell)
     def summarize(items):
         codes, final, normalization = Counter(), Counter(), Counter()
         mission = Counter(observed=0,all_reads=0,zero_reads=0,normalized_content_without_reads=0)
@@ -577,10 +590,11 @@ def compact_comparison(report):
     result = {"schema":"nimagent.catalogue-compact-summary/1",
             "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
             "total":summarize(cells),
+            **({"effort_comparison":report["effort_comparison"]} if "effort_comparison" in report else {}),
             "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
                             for k,v in sorted(groups.items())],
             "by_configuration":[dict(model=k[0],case_id=k[1],architecture=k[2],
-                    placement=k[3],catalogue_ranking=k[4],**({"editor_mode":k[5]} if k[5] else {}),**summarize(v))
+                    placement=k[3],catalogue_ranking=k[4],**({"editor_mode":k[5]} if k[5] else {}),**({"effort_mode":k[6]} if k[6] else {}),**summarize(v))
                     for k,v in sorted(configurations.items())]}
 
     if languages:
@@ -646,8 +660,9 @@ def count_denial_diagnostics(row, groups):
     """Count only observed typed events, never infer authority from a missing trace."""
     key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (
         row.get("harness_descriptor",{}).get("catalogue_ranking"),)
-    if row.get("harness_descriptor",{}).get("editor_mode"):
-        key += (row["harness_descriptor"]["editor_mode"],)
+    for dimension in ("editor_mode","effort_mode"):
+        if row.get("harness_descriptor",{}).get(dimension):
+            key += (row["harness_descriptor"][dimension],)
     stats = groups.setdefault(key, Counter())
     stats["trials"] += 1
     for stage in row.get("stages",[]):
@@ -676,8 +691,9 @@ def count_repair_trajectory(row, groups):
     """
     key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (
         row.get("harness_descriptor",{}).get("catalogue_ranking"),)
-    if row.get("harness_descriptor",{}).get("editor_mode"):
-        key += (row["harness_descriptor"]["editor_mode"],)
+    for dimension in ("editor_mode","effort_mode"):
+        if row.get("harness_descriptor",{}).get(dimension):
+            key += (row["harness_descriptor"][dimension],)
     for stage in row.get("stages",[]):
         labels = stage.get("labels") or {}
         if type(labels.get("repair_hidden_pass")) is not bool:
@@ -687,6 +703,8 @@ def count_repair_trajectory(row, groups):
         stats["hidden_pass"] += int(labels["repair_hidden_pass"])
         stats["strict_pass"] += int(labels.get("strict_exact") is True)
         stats["verified_final"] += int(labels.get("repair_agent_verified_final") is True)
+        stats["hidden_without_strict"] += int(labels["repair_hidden_pass"] is True and labels.get("strict_exact") is False)
+        stats["verified_without_strict"] += int(labels.get("repair_agent_verified_final") is True and labels.get("strict_exact") is False)
         diag = labels.get("repair_target_diagnostics")
         if isinstance(diag, dict):
             stats["target_diagnostic_trials"] += 1
@@ -707,6 +725,21 @@ def count_repair_trajectory(row, groups):
         if not isinstance(actions,list):
             continue
         stats["action_receipts_observed"] += 1
+        # Tie a successful final-edition verification to its settled tool event.
+        # Missing or ambiguous joins are not evidence of no further requests.
+        final_verifications = [a for a in actions if a.get("kind") == "verify"
+            and a.get("passed") is True and a.get("final_snapshot_match") is True]
+        if final_verifications:
+            action = final_verifications[-1].get("action")
+            joined = [i for i,e in enumerate(events) if action is not None and
+                      e.get("action") == action and e.get("kind") == "jekToolCompleted"]
+            if len(joined) == 1:
+                after = [e for e in events[joined[0]+1:] if e.get("kind") == "jekToolRequested"]
+                stats["final_verify_trace_joined"] += 1
+                stats["requests_after_final_verify"] += len(after)
+                stats["trials_with_requests_after_final_verify"] += bool(after)
+                for event in after:
+                    stats["after_verify_"+allowed(event.get("tool"),TOOLS,"other_tool")] += 1
         reads = [a for a in actions if a.get("kind") == "read"]
         edits = [a for a in actions if a.get("kind") == "edit"]
         stats["reads"] += len(reads)
@@ -840,9 +873,9 @@ def publish(plan, records, output, report):
         "objective_projection":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking",
             "cycle_stage","objective_origin"),key)), **dict(stats)}
             for key,stats in sorted(objective_groups.items(),key=lambda x:str(x[0]))],
-        "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode"),key)),
+        "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode","effort_mode"),key)),
             **dict(stats)} for key,stats in sorted(denial_groups.items(),key=lambda x:str(x[0]))],
-        "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode"),key)),
+        "repair_navigation":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode","effort_mode"),key)),
             **dict(stats)} for key,stats in sorted(repair_groups.items(),key=lambda x:str(x[0]))],
         "deployment":"shadow_only"}))
     atomic_write(detail / "catalogue-decision-diagnostics.json", json_bytes(

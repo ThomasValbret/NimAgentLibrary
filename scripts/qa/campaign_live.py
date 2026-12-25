@@ -434,6 +434,7 @@ def worker_result(path, job):
         if "catalogue_ranking" in job: expected["catalogue_ranking"] = job["catalogue_ranking"]
         if "editor_mode" in job: expected["editor_mode"] = job["editor_mode"]
         if "harness_source" in job: expected["harness_source"] = job["harness_source"]
+        if "effort_mode" in job: expected["effort_mode"] = job["effort_mode"]
         if any(checks.get(key) != value for key, value in expected.items()):
             raise CampaignError("Catalogue result differs from the frozen arm or corpus")
         steps = checks.get("steps")
