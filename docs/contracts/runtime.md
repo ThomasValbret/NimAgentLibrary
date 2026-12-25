@@ -350,6 +350,30 @@ contract; the new controller is inactive when it is attached. The existing
 cognitive readiness decision, explicit consecutive-read stop, metacognitive
 stops, hooks, cancellation and reconciliation still take precedence.
 
+The same opt-in policy can be decomposed with
+`AgentConfig.effortComponents: set[EffortComponent]` (empty by default).
+The compatibility shorthand `budgetAwareEffort=true` takes precedence and
+means all five components; set it false for granular compositions.
+
+| Selected component | Effect |
+|---|---|
+| `ecBudgetHints` | Numeric remaining allowances in ordinary tool-bearing decisions. |
+| `ecReadHints` | Bounded exact-read progress tracking and a change-of-strategy hint. No forced report by itself. |
+| `ecReserveReport` | Reserved answer-only budget report; bounded retry/auxiliary spend and whole-batch precheck. |
+| `ecAuthorityStop` | Additional suspension after a settled security refusal. With it off, ordinary dispatch refusals remain enforced and are not bypassed. |
+| `ecStagnationReport` | Track read progress and force a suspended report after two non-progressing sets; preserves response capacity, even without read hints. |
+
+Any nonempty policy checks known exhausted inference/POST limits and
+unresolved effects before proceeding. No component grants authority or
+changes the dispatcher, registry caps or trusted readiness contract.
+The remainder of this section describes the full shorthand; features
+are gated by their components for granular compositions. With reserve
+off, ordinary per-call quota rejection remains authoritative (no claim
+of whole-batch atomicity). Without the additional authority stop, a model
+can continue with other authorized actions after a settled denial, as in
+standard ReAct, never execute the denied action. Explicit adaptation,
+metacognition and trusted readiness retain their independent contracts.
+
 Before each ReAct decision, finite step, session inference, session/provider
 POST (including ancestors), and tool-call limits are observed. A tool-bearing
 run with one remaining response turn, exhausted tool allowance, oversized

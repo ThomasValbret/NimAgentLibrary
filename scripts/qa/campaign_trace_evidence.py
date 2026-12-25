@@ -282,7 +282,7 @@ def safe_event(ev, i, start, actions, manifests):
             result["contract_turns"] = attempts if attempts is not None and 0 <= attempts <= 4 else None
         if policy == "nimagent/effort/1":
             result["policy_reason"] = allowed(attrs.get("reason"),
-                {"read_no_progress","tool_batch_limit"}, None)
+                {"read_no_progress","tool_batch_limit","authority_denied","unresolved"}, None)
             for name in ("consecutiveTurns", "requestedCalls", "remainingTools"):
                 value = integer(attrs.get(name))
                 if value is not None and 0 <= value <= 128:
@@ -291,13 +291,18 @@ def safe_event(ev, i, start, actions, manifests):
             result["policy_reason"] = allowed(attrs.get("reason"),
                 {"host_ready","step_limit","inference_limit","post_limit","tool_limit",
                  "tool_batch_limit","read_stagnation","structured_validation_retry","unexpected_tool_call"}, None)
-            result["finalization_mode"] = allowed(attrs.get("mode"), {"cfmNone","cfmAnswer","cfmReport"}, None)
+            # Nim's enums have explicit wire values; recognize historic enum
+            # identifiers too without treating absent/private values as facts.
+            modes = {"none":"none", "answer":"answer", "budget_report":"budget_report",
+                     "cfmNone":"none", "cfmAnswer":"answer", "cfmReport":"budget_report"}
+            raw_mode = attrs.get("mode")
+            result["finalization_mode"] = modes.get(raw_mode) if isinstance(raw_mode,str) else None
         if attrs.get("stage") == "normalization" and attrs.get("rule") == "arguments.canonical_integer":
             result["normalization_rule"] = "arguments.canonical_integer"
             result["normalization_status"] = allowed(attrs.get("status"), {"validated","refused"}, None)
         result["step"] = integer(attrs.get("step"))
         result["symbol"] += "." + policy + "." + event
-        for key in ("revise","suspend","changed","initial","toolsWithheld","checkFailed"):
+        for key in ("revise","suspend","changed","initial","toolsWithheld","checkFailed","reportNext"):
             if type(attrs.get(key)) is bool:
                 result[key] = attrs[key]
     if kind == "jekToolDenied":
@@ -612,6 +617,9 @@ def count_cycle_projection(row, groups):
         stages = {allowed(f.get("cycle_stage"), CYCLE_STAGES, None) for f in features}
         stage = next(iter(stages)) if len(stages) == 1 and None not in stages else "unobserved"
         key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (stage,)
+        descriptor = row.get("harness_descriptor") or {}
+        if "editor_mode" in descriptor or "effort_mode" in descriptor:
+            key += (descriptor.get("editor_mode"),descriptor.get("effort_mode"))
         stats = groups.setdefault(key,Counter())
         stats["manifests"] += 1
         stats["rows"] += len(features)
@@ -635,6 +643,9 @@ def count_objective_projection(row, groups):
         stage = next(iter(stages)) if len(stages) == 1 and None not in stages else "unobserved"
         origin = next(iter(origins)) if len(origins) == 1 and None not in origins else "unobserved"
         key = tuple(row.get(k) for k in ("model","case","architecture","placement")) + (mode,stage,origin)
+        descriptor = row.get("harness_descriptor") or {}
+        if "editor_mode" in descriptor or "effort_mode" in descriptor:
+            key += (descriptor.get("editor_mode"),descriptor.get("effort_mode"))
         stats = groups.setdefault(key,Counter())
         stats["manifests"] += 1
         stats["rows"] += len(features)
@@ -714,6 +725,20 @@ def count_repair_trajectory(row, groups):
         if not isinstance(events,list) or not events:
             continue
         stats["trace_observed"] += 1
+        for e in events:
+            if e.get("kind") != "jekPolicyDecision": continue
+            policy = e.get("policy")
+            if policy == "nimagent/effort/1":
+                reason = allowed(e.get("policy_reason"), {"read_no_progress","tool_batch_limit","authority_denied","unresolved"}, "unobserved")
+                stats["effort_event_"+reason] += 1
+            if policy == "nimagent/finalization/1":
+                reason = allowed(e.get("policy_reason"), {"host_ready","step_limit","inference_limit","post_limit","tool_limit",
+                    "tool_batch_limit","read_stagnation","structured_validation_retry","unexpected_tool_call"}, "unobserved")
+                stats["finalization_event_"+reason] += 1
+                if e.get("toolsWithheld") is True:
+                    stats["finalization_withheld_turns"] += 1
+                    mode = allowed(e.get("finalization_mode"), {"none","answer","budget_report"}, "unobserved")
+                    stats["finalization_mode_"+mode] += 1
         requested = [e for e in events if e.get("kind") == "jekToolRequested"]
         first = allowed(requested[0].get("tool"), TOOLS, "other_tool") if requested else "none"
         stats["first_tool_"+first] += 1
@@ -868,10 +893,10 @@ def publish(plan, records, output, report):
             "architecture","harness_fingerprint","placement"),key)),
             "inventory":dict(group[0]),"declarations":dict(group[1])}
             for key,group in sorted(navigation_groups.items(),key=lambda x:str(x[0]))],
-        "cycle_projection":[{**dict(zip(("model","case","architecture","placement","cycle_stage"),key)),
+        "cycle_projection":[{**dict(zip(("model","case","architecture","placement","cycle_stage","editor_mode","effort_mode"),key)),
             **dict(stats)} for key,stats in sorted(cycle_groups.items(),key=lambda x:str(x[0]))],
         "objective_projection":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking",
-            "cycle_stage","objective_origin"),key)), **dict(stats)}
+            "cycle_stage","objective_origin","editor_mode","effort_mode"),key)), **dict(stats)}
             for key,stats in sorted(objective_groups.items(),key=lambda x:str(x[0]))],
         "denial_diagnostics":[{**dict(zip(("model","case","architecture","placement","catalogue_ranking","editor_mode","effort_mode"),key)),
             **dict(stats)} for key,stats in sorted(denial_groups.items(),key=lambda x:str(x[0]))],

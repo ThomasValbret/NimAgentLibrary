@@ -41,6 +41,36 @@ class ProofTests(unittest.TestCase):
         self.assertIsNone(q["content_pass"])
         self.assertIsNone(proof.question_diagnostics({"run_code":"PRIVATE_SENTINEL"})["run_code"])
 
+    def test_actual_effort_finalization_wire_value_and_reason(self):
+        for wire,expected in (("budget_report","budget_report"),("answer","answer"),
+                              ("none","none"),("cfmReport","budget_report"),("PRIVATE_SENTINEL",None),({},None)):
+            e={"kind":"jekPolicyDecision","attributes":{"policy":"nimagent/finalization/1",
+                "mode":wire,"reason":"step_limit","toolsWithheld":True}}
+            safe=proof.safe_event(e,0,None,{}, {})
+            self.assertEqual(safe["finalization_mode"],expected)
+            self.assertEqual(safe["policy_reason"],"step_limit")
+            self.assertNotIn("PRIVATE_SENTINEL",json.dumps(safe))
+        e={"kind":"jekPolicyDecision","attributes":{"policy":"nimagent/effort/1",
+            "reason":"authority_denied","suspend":True,"reportNext":False}}
+        safe=proof.safe_event(e,0,None,{}, {})
+        self.assertEqual(safe["policy_reason"],"authority_denied")
+        self.assertTrue(safe["suspend"])
+        self.assertFalse(safe["reportNext"])
+
+    def test_objective_exposure_separates_editor_and_effort(self):
+        d=dict(model="fixture",case="repair",architecture="react",placement="before_history",
+               harness_descriptor=dict(catalogue_ranking="handoff",editor_mode="hashline",effort_mode="standard"),
+               context_manifests=[dict(catalogue_tokens=100,catalogue_rows=[
+                   dict(forecast_features=dict(cycle_stage="after_read",objective_origin="read"))])])
+        groups={}
+        proof.count_objective_projection(d,groups)
+        d["harness_descriptor"]["effort_mode"]="read_guidance"
+        proof.count_objective_projection(d,groups)
+        d["harness_descriptor"]["editor_mode"]="declared"
+        proof.count_objective_projection(d,groups)
+        self.assertEqual(len(groups),3)
+        self.assertEqual({k[-2:] for k in groups},{("hashline","standard"),("hashline","read_guidance"),("declared","read_guidance")})
+
     def test_verifier_process_diagnostics_are_closed_and_legacy_optional(self):
         self.assertEqual(proof.verification_process_evidence(dict(kind="verify",exit_code=2,
             command_status="failed",stdout="PRIVATE_SENTINEL")),dict(exit_code=2,command_status="failed"))

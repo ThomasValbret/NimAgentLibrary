@@ -628,7 +628,7 @@ proc main() =
     editorPanelSelfTest(tmp,paramStr(2))
     return
   if paramCount() == 3 and paramStr(1) == "--self-test-effort":
-    if paramStr(2) notin ["hashline","declared"] or paramStr(3) notin ["standard","budget_aware"]:
+    if paramStr(2) notin ["hashline","declared"] or paramStr(3) notin ["standard","budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"]:
       quit("invalid effort control",64)
     let tmp = createTempDir("nimagent-effort-controls-","")
     defer: removeDir(tmp)

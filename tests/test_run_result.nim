@@ -704,3 +704,87 @@ suite "Opt-in budget-aware effort (C04)":
       check r.text == "Complete"
       check executed[] == 1
       check p.schemas[1].kind == JArray
+
+suite "Granular ReAct effort components":
+  test "legacy shorthand and explicit full set have identical components":
+    var cfg = silentConfig()
+    check cfg.effectiveEffortComponents() == {}
+    cfg.effortComponents = {ecBudgetHints}
+    check cfg.effectiveEffortComponents() == {ecBudgetHints}
+    cfg.budgetAwareEffort = true
+    check cfg.effectiveEffortComponents() == {ecBudgetHints,ecReadHints,ecReserveReport,
+      ecAuthorityStop,ecStagnationReport}
+
+  test "budget hints alone do not withhold the last legitimate tool schema":
+    for components in [{ecBudgetHints},{ecBudgetHints,ecReserveReport}]:
+      var cfg = silentConfig()
+      cfg.effortComponents = components
+      cfg.maxSteps = 2
+      let p = ScriptedProvider(replies: @[effortReadCall("a","A"),assistantMsg("Evidence A")],
+        options:defaultGenerationOptions())
+      let a = newAgent("effort-granular-budget",p,config=cfg)
+      var executed: ref int
+      new(executed)
+      a.registerEffortRead(executed)
+      let r=waitFor a.runResult("Read the fixture")
+      require p.schemas.len == 2
+      check "ReAct turns remain" in p.contexts[0]
+      check executed[] == 1
+      if ecReserveReport in components:
+        check r.status == rsSuspended
+        check r.code == RunCodeMaxSteps
+        check p.schemas[1].kind == JNull
+      else:
+        check r.status == rsCompleted
+        check p.schemas[1].kind == JArray
+
+  test "read guidance alone can recover from two non-progressing turns":
+    for components in [{ecBudgetHints,ecReadHints},{ecBudgetHints,ecReadHints,ecStagnationReport}]:
+      var cfg = silentConfig()
+      cfg.effortComponents = components
+      cfg.maxSteps = 10
+      let p = ScriptedProvider(replies: @[effortReadCall("a1","A"),effortReadCall("b1","B"),
+          effortReadCall("a2","A"),effortReadCall("b2","B"),assistantMsg("No new evidence")],
+          options:defaultGenerationOptions())
+      let a = newAgent("effort-granular-progress",p,config=cfg)
+      var executed: ref int
+      new(executed)
+      a.registerEffortRead(executed)
+      let r = waitFor a.runResult("Investigate")
+      check executed[] == 4
+      require p.schemas.len == 5
+      check "Change the information need or strategy" in p.contexts[3]
+      if ecStagnationReport in components:
+        check r.status == rsSuspended
+        check r.code == RunCodeReadStagnation
+        check p.schemas[4].kind == JNull
+      else:
+        check r.status == rsCompleted
+        check p.schemas[4].kind == JArray
+
+  test "authority stop is distinct but an authorization refusal never executes":
+    for components in [{ecBudgetHints},{ecBudgetHints,ecAuthorityStop}]:
+      var cfg = silentConfig()
+      cfg.effortComponents = components
+      cfg.maxSteps = 4
+      let p = ScriptedProvider(replies: @[effortReadCall("a","A"),assistantMsg("Access refused")],
+          options:defaultGenerationOptions())
+      let a = newAgent("effort-granular-authority",p,config=cfg)
+      var executed: ref int
+      new(executed)
+      a.tools.register(Tool(name:"effortRead",description:"A restricted read",
+        schema: %*{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]},
+        permissions:defaultSafePermissions(),
+        authorizeArgs:proc(args:JsonNode):string = "Refused by fixture authority",
+        action:proc(args:JsonNode):Future[string] {.async.} =
+          inc executed[]
+          return "Should not execute"))
+      let r = waitFor a.runResult("Read if authorized")
+      check executed[] == 0
+      if ecAuthorityStop in components:
+        check r.status == rsSuspended
+        check r.code == "cognitive_authority_denied"
+        check p.callIndex == 1
+      else:
+        check r.status == rsCompleted
+        check p.callIndex == 2

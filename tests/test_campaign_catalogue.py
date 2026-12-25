@@ -137,7 +137,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         sources_by_name = dict(sources())
         selected = {job["harness_source"]+".nim" for job in p["jobs"]}
         self.assertEqual(len(selected),60)
-        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and not name.endswith("_budget_aware.nim")})
+        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and not any(name.endswith("_"+m+".nim") for m in ("budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"))})
         for name in selected:
             self.assertEqual(sources_by_name[name].count("import nimagent"),1)
             self.assertIn("newAgent(",sources_by_name[name])
@@ -181,6 +181,66 @@ class CatalogueCampaignTests(unittest.TestCase):
         for bad in ({"effort_modes":["budget_aware"]},{"editor_modes":["patch"]},{"architectures":["metacognition"]}):
             with self.assertRaises(ValueError):
                 c.build_plan("a"*40,dict(settings,**bad),{},"b"*64)
+
+    def test_effort_ablation_plan_and_independent_sources(self):
+        from catalogue_effort import MODES, COMPONENTS
+        from generate_editor_harnesses import sources
+        settings = dict(plan()["settings"], models=["deepseek-v4.1-flash:1017","gpt-oss:120b","gemma4:31b","mimo-v2.6-pro"],
+            cases=["catalogue-code-repair-python-clamp","catalogue-code-repair-python-threshold",
+                   "catalogue-code-repair-python-floor","catalogue-code-repair-typescript-affine"],
+            arms=["omit=stable","before_history=handoff","before_history=recovery_only"],
+            architectures=["react"], editor_modes=["hashline","declared"],
+            effort_modes=list(MODES), repetitions=2,max_steps=16,context_limit_tokens=131072,
+            budget_usd_micros=20_000_000,parallelism=10,inference_pool="inference-ollama",
+            inference_wait_seconds=60)
+        p=c.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),1152)
+        self.assertEqual(p["max_posts"],18432)
+        self.assertEqual(Counter(j["effort_mode"] for j in p["jobs"]),dict.fromkeys(MODES,192))
+        generated=dict(sources())
+        selected={j["harness_source"]+".nim" for j in p["jobs"]}
+        self.assertEqual(len(selected),36)
+        for group in range(0,len(p["jobs"]),len(MODES)):
+            batch=p["jobs"][group:group+len(MODES)]
+            self.assertEqual({j["effort_mode"] for j in batch},set(MODES))
+            for field in ("case_id","initial_corpus_sha256","placement","catalogue_ranking","architecture","editor_mode","lane_id","max_posts"):
+                self.assertEqual(len({j[field] for j in batch}),1)
+            for j in batch:
+                f=j["harness_source"]+".nim"
+                self.assertEqual(generated[f],(Path(__file__).parent/"campaigns/editor_harnesses"/f).read_text())
+                self.assertEqual(generated[f].count("import nimagent"),1)
+                m=j["effort_mode"]
+                self.assertEqual("cfg.budgetAwareEffort = true" in generated[f],m=="budget_aware")
+                if m not in ("standard","budget_aware"):
+                    self.assertIn("cfg.effortComponents = {"+", ".join(COMPONENTS[m])+"}",generated[f])
+        report=c.comparison(p,[],[])["effort_comparison"]
+        self.assertEqual(report["schema"],"nimagent.catalogue-effort-comparison/2")
+        self.assertEqual(report["planned_blocks"],192)
+        self.assertEqual(len(report["contrasts"]),9)
+        self.assertTrue(all(x["total"]["resolved_pairs"]==0 and x["total"]["planned_pairs"]==192 for x in report["contrasts"]))
+        self.assertEqual({(a["reference_mode"],a["candidate_mode"]) for a in report["contrasts"]},
+                         {(MODES[0],m) for m in MODES[1:]} | set(zip(MODES,MODES[1:])))
+        for bad in (dict(effort_modes=list(MODES[:-1])),dict(architectures=["review"])):
+            with self.assertRaises(ValueError):c.build_plan("a"*40,dict(settings,**bad),{},"b"*64)
+
+    def test_effort_ablation_adjacent_resolved_contrasts(self):
+        from catalogue_effort import MODES,compare_effort
+        base=dict(model="fixture",case_id="fixture",architecture="react",editor_mode="declared",
+                  placement="omit",catalogue_ranking="stable",repetition=1)
+        cells=[]
+        for i,m in enumerate(MODES):
+            good=i in (1,3,5)
+            cells.append(dict(base,effort_mode=m,status="indeterminate" if i==4 else "passed" if good else "failed",
+                quality_pass=good,question_diagnostics={"initial":{"repair_hidden_pass":good,"repair_agent_verified_final":good}},
+                usage_complete=i!=4,physical_posts=6-i,accounted_usd_micros=(6-i)*100,elapsed_ms=(6-i)*1000))
+        result=compare_effort(cells,MODES)
+        d={(x["reference_mode"],x["candidate_mode"]):x["total"] for x in result["contrasts"]}
+        self.assertEqual(d["budget_hints","read_guidance"]["outcomes"]["strict"],{"reference_only":1})
+        self.assertEqual(d["read_guidance","reserve_report"]["outcomes"]["strict"],{"candidate_only":1})
+        self.assertEqual(d["reserve_report","guarded_report"]["outcomes"]["strict"],{"unobserved":1})
+        self.assertEqual(d["guarded_report","budget_aware"]["usage_pairs"],0)
+        self.assertEqual(d["standard","budget_aware"]["candidate_minus_reference"]["physical_posts"],{"n":1,"sum":-5})
+        with self.assertRaises(ValueError):compare_effort(cells[:-1],MODES)
 
     def test_effort_comparison_keeps_unknown_outcomes_and_usage_separate(self):
         from catalogue_effort import compare_effort

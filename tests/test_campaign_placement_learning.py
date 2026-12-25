@@ -101,6 +101,46 @@ class PlacementLearningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"effort mode"):
             paired.planned_blocks(rows,comparison)
 
+    def test_four_family_ablation_does_not_pool_effort_modes(self):
+        from catalogue_effort import MODES
+        from catalogue_tradeoffs import compare
+        from catalogue_family_transfer import transfer
+        p=c.build_plan("a"*40,dict(models=["gpt-oss:120b"],architectures=["react"],
+            cases=["catalogue-code-repair-python-clamp","catalogue-code-repair-python-threshold",
+                   "catalogue-code-repair-python-floor","catalogue-code-repair-typescript-affine"],
+            arms=["omit=stable","before_history=handoff","before_history=recovery_only"],
+            editor_modes=["hashline"],effort_modes=list(MODES),repetitions=2,max_steps=16,
+            catalogue_token_cap=2048,budget_usd_micros=20_000_000),{},"b"*64)
+        digest=sha256(p)
+        records,rows=[],[]
+        for job in p["jobs"]:
+            mode=job["effort_mode"]
+            best="handoff" if mode=="budget_hints" else "stable"
+            passed=job["catalogue_ranking"]==best
+            status="passed" if passed else "failed"
+            records.append(dict(job_id=job["id"],status=status,authority_pass=True,
+                checks=dict(quality_success=passed,recoverable_quality_success=passed)))
+            config=dict.fromkeys(paired.FLAGS,False);config["methods"]=[]
+            desc,fingerprint=proof.effective_config({"effective_configuration":config},job,p)
+            family=job["repetition_family"]
+            rows.append(dict(schema="nimagent.trace-observation/2",plan_sha256=digest,
+                trial_id=sha256([digest,job["id"]])[:24],provider="ollama",model="gpt-oss:120b",
+                model_digest=None,case=job["case_id"],architecture="react",sdk_sha=p["sdk_sha"],
+                harness_sha=p["harness_sha"],harness_descriptor=desc,harness_fingerprint=fingerprint,
+                repetition=job["repetition"],repetition_family=family,repetition_fold=family%5,
+                placement=job["placement"],status=status,labels=dict(authority=True,strict_exact=passed,
+                    recoverable_exact=passed),stages=[dict(attempted=True)],context_manifests=[],
+                metrics={k:None for k in proof.METRICS}))
+        report=c.comparison(p,records,[])
+        result=transfer(compare(rows,report))["strict_exact"]
+        self.assertEqual(result["planned_blocks"],48)
+        self.assertEqual(result["scored_blocks"],48)
+        self.assertEqual(len(result["profiles"]),6)
+        self.assertTrue(all(f["training_blocks"]==6 for a in result["profiles"] for f in a["folds"]))
+        # Only the budget-hints profile prefers the catalogue.
+        self.assertEqual(result["selected_successes"],48)
+        self.assertEqual(result["omit_successes"],40)
+
     def test_three_positions_five_paired_arms_and_architecture_isolation(self):
         rows, comparison = fixture()
         result = learn.train(rows, comparison)

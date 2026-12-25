@@ -187,7 +187,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   if job.editorMode.len > 0 and actualMode != job.editorMode:
     raise newException(ValueError,"Editor panel effective strategy mismatch")
   defer: agent.storage.close()
-  if job.effortMode.len > 0 and (builder == nil or agent.config.budgetAwareEffort != (job.effortMode == "budget_aware")):
+  if job.effortMode.len > 0 and (builder == nil or actualEffortMode(agent.config) != job.effortMode):
     raise newException(ValueError,"Effective effort mode differs from frozen harness")
   let mark = evidence.markAgent(agent,job)
   let manifestAt = evidence.contextManifests.len
@@ -256,7 +256,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
     if builder != nil:
       result.checks["harness_source"] = %editorHarnessSource(job.architecture, actualMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode)
     if job.effortMode.len > 0:
-      result.checks["effort_mode"] = %(if agent.config.budgetAwareEffort: "budget_aware" else: "standard")
+      result.checks["effort_mode"] = %actualEffortMode(agent.config)
     var exactTargets, missingFinalLf, otherTargets = 0
     for i in targetIndices:
       let path = root / fixed[i].name
