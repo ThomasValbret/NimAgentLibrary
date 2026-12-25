@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from sdk_acceptance import run
 
+from local_nimble import local_nimble
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -22,7 +24,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="nimagent-profiles-") as temp:
         temp = Path(temp)
         packages = temp / "packages"
-        run(["nimble", f"--nimbleDir:{packages}", "-y", "install"], ROOT, env)
+        run([*local_nimble(packages), "-y", "install"], ROOT, env)
         installed = next((packages / "pkgs2").glob("nimagent-*/nimagent.nim")).parent
         files = [p for p in installed.rglob("*") if p.is_file()]
         evidence["distributed_files"] = len(files)

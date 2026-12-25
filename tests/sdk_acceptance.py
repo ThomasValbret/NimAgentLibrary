@@ -15,6 +15,8 @@ import tempfile
 import threading
 import time
 
+from local_nimble import local_nimble
+
 ROOT = Path(__file__).resolve().parents[1]
 OBSERVED = []
 
@@ -145,7 +147,7 @@ def main():
             if key.endswith("API_KEY") or key.startswith("NIMAGENT_COSTS_"):
                 env.pop(key)
         pkgdir = tmp / "packages"
-        run([nimble, f"--nimbleDir:{pkgdir}", "-y", "install"], ROOT, env)
+        run([*local_nimble(pkgdir, nimble), "-y", "install"], ROOT, env)
         consumer = tmp / "consumer"
         shutil.copytree(ROOT / "tests/consumers/sdk_simple", consumer)
         assert not consumer.is_relative_to(ROOT)

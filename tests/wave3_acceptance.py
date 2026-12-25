@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 import time
 
-from consumer_isolation import assert_memory_isolated, assert_work_isolated
+from consumer_isolation import assert_memory_isolated, assert_work_isolated, assert_delegation_isolated
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -90,7 +90,8 @@ def main():
                     'codezero/agent_app.nim' in item for item in sdk), sdk
                 if name != 'revision':
                     assert_memory_isolated(profile, sdk, binary)
-                    assert all(item not in sdk for item in ['nimagent/mcp.nim', 'nimagent/delegation.nim'])
+                    assert 'nimagent/mcp.nim' not in sdk
+                    assert_delegation_isolated(profile, sdk, binary)
                 if name == 'quickstart':
                     assert_work_isolated(profile, sdk, binary)
                 if profile == 'offline':
