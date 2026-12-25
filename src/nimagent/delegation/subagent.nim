@@ -4,6 +4,7 @@ import std/[json, strutils, unicode]
 import ../agent
 import ../core/[runtime, run_result]
 import ../context/task_assembler
+import ../controls/declarations
 import ../memory/session
 import ../tools/registry
 import ./bounded
@@ -125,3 +126,12 @@ proc installTool*(worker: Subagent, description: string) =
       let reply = await worker.ask(args["requestId"].getStr, args["question"].getStr)
       return $(%*{"requestId":reply.requestId, "status": $reply.status, "control": $reply.control,
         "code":reply.code, "reply":reply.text, "totalBytes":reply.totalBytes, "truncated":reply.truncated})))
+
+proc subagentModule*(spec: DelegationChildSpec, description: string,
+                     maxToolCalls: int, model = "", replyBytes = 768): ControlModule =
+  ## Explicit declaration; each constructed host gets a fresh bounded controller.
+  ## Child scope, budget and provider remain host-owned, not model parameters.
+  operatorModule(proc(): ModuleInstance =
+    result.attach = proc(agent: Agent) =
+      let controller = newDelegator(agent, maxToolCalls)
+      controller.newSubagent(spec, model, replyBytes).installTool(description))

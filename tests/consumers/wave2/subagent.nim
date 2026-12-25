@@ -1,7 +1,8 @@
 ## Headless provider round trips through the public SDK. No live API calls.
 import std/[json, os, strutils, tempfiles, unicode]
 import nimagent
-import nimagent/delegation
+when not defined(withDelegation):
+  import nimagent/delegation
 
 type
   Observations = ref object
@@ -99,6 +100,25 @@ proc integration(root: string, mode: int) =
   doAssert workerProvider.observations.child == 1 and main.observations.parent == 2
   reopened.close()
 
+proc declarative() =
+  let p = fixture("main")
+  let spec = DelegationChildSpec(id:"consultNotes", context:context(),
+    maxInferences:1, maxPosts:1, maxSteps:1, maxToolCalls:0)
+  let module = subagentModule(spec, "Examine the scoped project notes.", 4, replyBytes=10)
+  let config = AgentConfig(enableTracing:false, maxProviderSends:3, maxProviderPosts:3,
+    control:some(ControlPolicy(modes:{cmEmbedded}, modules: @[module])))
+  let host = newAgent(provider=p, config=config)
+  let run = host.runSync(tag & " Consult the analyst and report.")
+  doAssert run.status == rsCompleted, run.message
+  doAssert p.observations.parent == 2 and p.observations.child == 1
+  doAssert p.observations.reply["reply"].getStr == "Résumé "
+  doAssert host.session.providerSends.reservedCount == 3
+  doAssert host.session.providerPosts.reservedCount == 3
+  let independent = newAgent(provider=fixture("main"), config=config)
+  doAssert independent.session.providerSends.reservedCount == 0
+  doAssert independent.tools.hasTool("consultNotes")
+  doAssert not newAgent(provider=fixture("main")).tools.hasTool("consultNotes")
+
 proc interruptAndLock() =
   let p = fixture("main", delayMs=100)
   let host = newAgent(provider=p, config=AgentConfig(enableTracing:false, maxProviderSends:3, maxProviderPosts:3))
@@ -121,6 +141,7 @@ proc interruptAndLock() =
 let root = createTempDir("nimagent-ask-", "")
 try:
   for mode in 0..2: integration(root / $mode, mode)
+  declarative()
   interruptAndLock()
 finally: removeDir(root)
 echo "PASS subagent constructor, governed host dialogue, bounded UTF-8 reply, cancellation and durable reopen"

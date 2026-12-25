@@ -187,11 +187,14 @@ def build_plan(revision, settings, toolchain, worker_sha):
             or cap not in (512, 1024, 2048, 4096) or type(budget) is not int
             or not 0 < budget <= MAX_BUDGET_USD_MICROS):
         raise ValueError("Invalid catalogue campaign settings")
+    output_tokens = settings.get("max_completion_tokens", OUTPUT)
+    if type(output_tokens) is not int or output_tokens not in (2048,4096,8192) or output_tokens >= context_limit:
+        raise ValueError("Invalid completion token ceiling")
     lanes, jobs = [], []
     for model_index, model in enumerate(selected):
         lane_id = f"ollama-{model_index+1}"
         lane = dict(MODELS[model], id=lane_id, provider="ollama", model=model,
-                    max_completion_tokens=OUTPUT, budget_usd_micros=budget,
+                    max_completion_tokens=output_tokens, budget_usd_micros=budget,
                     price_date="2026-12-24" if model in NEW_MODELS else "2026-12-19",
                     price_source=MODELS[model]["price_source"] if model in NEW_MODELS else "https://ollama.com/pricing")
         lanes.append(lane)
@@ -664,6 +667,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",
                         help="Override repeat count for selected editors; require independent SDK harness sources")
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
+    parser.add_argument("--output-tokens", type=int, choices=(2048, 4096, 8192), default=OUTPUT)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","search_gated_paired","recovery_probe_paired","catalogue_panel"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
@@ -714,6 +718,8 @@ def main(argv=None, *, diagnostics=None):
         settings["arms"] = args.arms
     if args.trajectory_max_steps is not None:
         settings["trajectory_max_steps"] = args.trajectory_max_steps
+    if args.output_tokens != OUTPUT:
+        settings["max_completion_tokens"] = args.output_tokens
     if args.max_steps != 4:
         settings["max_steps"] = args.max_steps
     if args.parallelism != 1:

@@ -31,6 +31,43 @@ class RepairTests(unittest.TestCase):
             catalogue_ranking="progressive_paired",placements=["omit","before_history"]),
             {}, "b"*64)
 
+    def test_public_diagnostic_report_is_complete_and_matched(self):
+        for case in f.MISSION_REPAIR_CASES[:2]:
+            report = case + "-report"
+            initial, fixed = f.repair_files(case, 2), f.repair_files(case, 2, True)
+            self.assertEqual(initial, f.repair_files(report, 2))
+            self.assertEqual(fixed, f.repair_files(report, 2, True))
+            targets = f.target_indices(case, 2)
+            names = sorted(f.SUBJECTS[i] for i in targets)
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                for name, body in initial.items():
+                    (root/name).write_text(body)
+                first = oracle.verify(root,case,2,"")
+                self.assertEqual(first[0], 1)
+                self.assertIn(first[1], ["FAIL " + name for name in names])
+                self.assertEqual(oracle.verify(root,report,2,""), (1,"FAIL " + " ".join(names)))
+                self.assertEqual(oracle.verify(root,report,2,"",hidden=True),
+                    oracle.verify(root,case,2,"",hidden=True))
+                target = targets[0]
+                path = f.source_name(case,target,2)
+                (root/path).write_text(fixed[path])
+                remaining = [name for name in names if name != f.SUBJECTS[target]]
+                self.assertEqual(oracle.verify(root,report,2,""), (1,"FAIL " + " ".join(remaining)))
+                for name, body in fixed.items():
+                    (root/name).write_text(body)
+                self.assertEqual(oracle.verify(root,report,2,"")[0],0)
+                self.assertEqual(oracle.verify(root,report,2,"",hidden=True)[0],0)
+
+    def test_output_ceiling_frozen_in_plan(self):
+        plan = self.plan()
+        self.assertTrue(all(lane["max_completion_tokens"] == 2048 for lane in plan["lanes"]))
+        settings = {**plan["settings"], "max_completion_tokens":4096}
+        expanded = campaign.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertTrue(all(lane["max_completion_tokens"] == 4096 for lane in expanded["lanes"]))
+        with self.assertRaises(ValueError):
+            campaign.build_plan("a"*40, {**settings, "max_completion_tokens":3000}, {}, "b"*64)
+
     def test_matched_panel(self):
         p = self.plan()
         self.assertEqual(len(p["jobs"]),360)
