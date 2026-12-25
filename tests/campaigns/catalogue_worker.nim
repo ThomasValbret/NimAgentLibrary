@@ -646,6 +646,9 @@ proc main() =
     let tmp = createTempDir("nimagent-multilingual-controls-","")
     defer: removeDir(tmp)
     repairSelfTest(tmp,caseId)
+    if caseId in MissionRepairCases:
+      editorPanelSelfTest(tmp / "hashline-react", "hashline", "standard", "react", "handoff", caseId)
+      editorPanelSelfTest(tmp / "declared-review", "declared", "budget_hints", "review", "recovery_only", caseId)
     echo "Multilingual case controls passed"
     return
   if paramCount() != 4 or paramStr(1) != "--job" or paramStr(3) != "--output":

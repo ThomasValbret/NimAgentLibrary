@@ -50,6 +50,22 @@ class BudgetTests(unittest.TestCase):
     def ledger(self, plan=None):
         return Ledger(self.path, plan or self.plan, self.authorization)
 
+    def test_advisory_read_does_not_contend_for_reserved_writer_lock(self):
+        ledger = self.ledger()
+        ledger.reserve("oa-one", 1, "d" * 64)
+        # BEGIN IMMEDIATE reserves the sole writer but permits consistent
+        # readers. The old advisory path competed for that writer lock.
+        db = sqlite3.connect(self.path, timeout=1)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            self.assertTrue(ledger.admission("oa-two")["allowed"])
+            self.assertEqual(len(ledger.attempts()), 1)
+            self.assertEqual(len(ledger.job_attempts("oa-one")), 1)
+        finally:
+            db.rollback()
+            db.close()
+        self.assertEqual(ledger.reserve("oa-two", 1, "e" * 64)["ordinal"], 1)
+
     def test_rounding_and_plan_input_are_preserved(self):
         ledger = self.ledger()
         hold = cost(self.plan["lanes"][0], 1000, 100)

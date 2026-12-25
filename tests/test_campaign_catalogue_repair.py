@@ -40,11 +40,44 @@ class RepairTests(unittest.TestCase):
             for rep in range(1,31):
                 self.assertEqual(f.stages_for(case),("initial",))
                 a,b = f.repair_files(case,rep),f.repair_files(case,rep,True)
-                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES + f.MULTILINGUAL_REPAIR_CASES else 61)
+                self.assertEqual(len(a),62 if case in f.OBJECTIVE_REPAIR_CASES + f.ALL_MULTILINGUAL_REPAIR_CASES else 61)
                 self.assertEqual(set(a),set(b))
                 self.assertEqual({n for n in a if a[n]!=b[n]},
                     {f.source_name(case,i,rep) for i in f.target_indices(case,rep)})
                 self.assertNotEqual(f.corpus_digest(case,rep),f.corpus_digest(case,rep,True))
+
+    def test_extended_mission_is_explicit_and_needs_all_four_targets(self):
+        from campaign_trace_evidence import question_diagnostics
+        case = f.MISSION_REPAIR_CASES[0]
+        rep = 2
+        plan = campaign.build_plan("a"*40, dict(models=["deepseek-v4.1-flash:1017"],
+            architectures=["react"], cases=[case], repetitions=2,
+            catalogue_token_cap=2048, context_limit_tokens=131072,
+            arms=["omit=stable","before_history=handoff"], editor_modes=["hashline"],
+            effort_modes=["standard","budget_hints"], budget_usd_micros=20_000_000,
+            max_steps=24), {}, "b"*64)
+        self.assertEqual(len(plan["jobs"]), 8)
+        self.assertEqual(plan["max_posts"], 192)
+        self.assertEqual(set(campaign.multilingual_controls(plan["settings"])), {case})
+        initial, fixed = f.repair_files(case,rep), f.repair_files(case,rep,True)
+        changed = [name for name in initial if initial[name] != fixed[name]]
+        self.assertEqual(len(changed), 4)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for name, body in fixed.items(): (root/name).write_text(body)
+            for name in changed:
+                (root/name).write_text(initial[name])
+                self.assertEqual(oracle.verify(root,case,rep,"")[0],1)
+                (root/name).write_text(fixed[name])
+            self.assertEqual(oracle.verify(root,case,rep,"",hidden=True)[0],0)
+        q = {"repair":{"target_count":4,"verified_edit_count":4,
+             "target_diagnostics":{"exact":4,"missing_final_lf_only":0,"other":0}}}
+        labels = question_diagnostics(q)
+        self.assertEqual(labels["repair_target_count"],4)
+        self.assertEqual(labels["repair_verified_edit_count"],4)
+        self.assertEqual(labels["repair_target_diagnostics"]["exact"],4)
+        self.assertEqual(question_diagnostics(labels)["repair_verified_edit_count"],4)
+        self.assertIsNone(question_diagnostics({"repair":{"verified_edit_count":4}})["repair_verified_edit_count"])
 
     def test_observer_rejects_candidate_injection_before_compiler(self):
         case,rep=f.REPAIR_CASES[0],1
@@ -106,7 +139,7 @@ class RepairTests(unittest.TestCase):
 
     def test_multilingual_real_oracles_and_injection_rejection(self):
         import catalogue_multilingual_fixtures as multi
-        for case in f.MULTILINGUAL_REPAIR_CASES:
+        for case in f.ALL_MULTILINGUAL_REPAIR_CASES:
             lang,_=multi.variant(case)
             with self.subTest(case=case), tempfile.TemporaryDirectory() as td:
                 root=Path(td)

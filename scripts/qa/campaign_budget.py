@@ -260,7 +260,9 @@ class Ledger:
             os.close(directory)
 
     @contextmanager
-    def _transaction(self):
+    def _transaction(self, *, write=True):
+        # Admission, performance snapshots and receipt reads do not need a
+        # reserved writer lock. Keep reserve/finish/close atomic and durable.
         if self.path.is_symlink():
             raise BudgetError("unsafe_ledger_file")
         info = self.path.stat()
@@ -269,9 +271,13 @@ class Ledger:
         db = sqlite3.connect(self.path, timeout=5)
         db.row_factory = sqlite3.Row
         try:
-            db.execute("PRAGMA synchronous=FULL")
-            db.execute("PRAGMA journal_mode=DELETE")
-            db.execute("BEGIN IMMEDIATE")
+            if write:
+                db.execute("PRAGMA synchronous=FULL")
+                db.execute("PRAGMA journal_mode=DELETE")
+                db.execute("BEGIN IMMEDIATE")
+            else:
+                db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN")
             yield db
             db.commit()
         except sqlite3.Error:
@@ -427,13 +433,13 @@ class Ledger:
         return row
 
     def attempts(self):
-        with self._transaction() as db:
+        with self._transaction(write=False) as db:
             return [self._public(row) for row in self._rows(db)]
 
     def job_attempts(self, job_id):
         """Return only a known mission's durable physical receipts in ledger order."""
         self._job(job_id)
-        with self._transaction() as db:
+        with self._transaction(write=False) as db:
             return [self._public(dict(row)) for row in db.execute(
                 "SELECT * FROM attempts WHERE job_id = ? ORDER BY rowid", (job_id,))]
 

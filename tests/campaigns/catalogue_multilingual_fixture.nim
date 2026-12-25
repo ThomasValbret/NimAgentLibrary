@@ -7,7 +7,10 @@ const MultiRepairCases* = [
   "catalogue-code-repair-python-modulo", "catalogue-code-repair-python-threshold",
   "catalogue-code-repair-typescript-affine", "catalogue-code-repair-javascript-affine",
   "catalogue-code-repair-rust-affine", "catalogue-code-repair-c-affine",
-  "catalogue-code-repair-sql-affine"]
+  "catalogue-code-repair-sql-affine", "catalogue-code-repair-python-clamp-mission",
+  "catalogue-code-repair-javascript-affine-mission"]
+const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
+  "catalogue-code-repair-javascript-affine-mission"]
 const MultiSubjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",
   "garnet", "harbor", "iris", "juniper", "kite", "linden"]
 
@@ -82,10 +85,13 @@ proc multiRepairName*(caseId:string,index,repetition:int): string =
   let multiplier = if repetition mod 2 == 1: 7 else: 13
   "record_" & align($((multiplier*index + 17*(repetition-1)) mod 60),2,'0') & multiExtension(caseId)
 
+proc multiRepairTargets*(caseId: string, repetition: int): seq[int] =
+  let slots = if caseId in MissionRepairCases: @[7,2,5,9] else: @[7,2]
+  for slot in slots: result.add((slot+5*((repetition-1) mod MultiSubjects.len)) mod MultiSubjects.len)
+
 proc multiRepairFixture*(caseId:string,repetition:int,fixed=false): seq[tuple[name,body:string]] =
   let (lang,mode) = multiVariant(caseId)
-  var targets: seq[int]
-  for slot in [7,2]: targets.add((slot+5*((repetition-1) mod MultiSubjects.len)) mod MultiSubjects.len)
+  let targets = multiRepairTargets(caseId,repetition)
   var rules = "Dispatch policy (quantity is a nonnegative integer).\n"
   var checks = ""
   for i,subject in MultiSubjects:

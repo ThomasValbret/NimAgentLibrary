@@ -53,7 +53,7 @@ def observe(root, case, repetition):
                 return None, None, "immutable_changed"
             continue
         i = targets[name]
-        if case in multi.CASES:
+        if case in multi.ALL_CASES:
             lang,mode = multi.variant(case)
             # Derive a complete anchored grammar from fixed syntax, inserting
             # only validated bounded decimal captures at integer positions.
@@ -101,7 +101,7 @@ def verify(root, case, repetition, nim, *, hidden=False, rustc=None):
     digest, parsed, failure = observe(root, case, repetition)
     if failure:
         return 1, "FAIL " + failure
-    if case in multi.CASES:
+    if case in multi.ALL_CASES:
         return verify_multilingual(case,repetition,digest,parsed,hidden,rustc=rustc)
     # Compile a safe reconstruction of the actual parsed routines and a
     # host-owned independent test driver, not the original candidate files.

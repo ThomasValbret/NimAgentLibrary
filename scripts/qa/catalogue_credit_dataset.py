@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import re
 
-from catalogue_fixtures import SINGLE_MISSION_CASES, REPAIR_CASES, repetition_family
+from catalogue_fixtures import SINGLE_MISSION_CASES, REPAIR_CASES, repetition_family, target_indices
 from catalogue_neural_dataset import profile_id
 from context_policy_learning import read_rows, profile, enriched_forecast_features
 
@@ -121,7 +121,7 @@ def receipt_join(action, tool, joined):
     return parent, completed, positions[parent["action"]]
 
 
-def repair_reads(stage, joined, mission_success):
+def repair_reads(stage, joined, mission_success, target_count=2):
     """The latest read since the previous edit of a path can be attributed
     to its final edit, only if the final snapshot was independently verified.
     It is an evidence chain, not proof the read caused the edit."""
@@ -169,7 +169,8 @@ def repair_reads(stage, joined, mission_success):
     if any(type(labels.get(k)) is not bool for k in ("repair_hidden_pass","repair_agent_verified_final")):
         return None
     proven = (mission_success and labels["repair_hidden_pass"] and labels["repair_agent_verified_final"]
-              and labels.get("repair_verified_edit_count") == 2 and len(last_edits) == 2
+              and labels.get("repair_target_count", 2) == target_count
+              and labels.get("repair_verified_edit_count") == target_count and len(last_edits) == target_count
               and bool(final_checks) and max(final_checks) > max(last_edits.values()))
     credited = set(credit_reads.values()) if proven else set()
     return [(dict(a, tool="workRead"), a["action"] in credited) for a in reads]
@@ -234,7 +235,7 @@ def datasets(rows, metadata=None, excludes=None):
                 or row.get("placement") == "omit"):
             excludes["unidentifiable_profile_or_trace"] += 1
             continue
-        reads = repair_reads(stage,joined,success) if case in REPAIR_CASES else mission_reads(stage,joined,success)
+        reads = repair_reads(stage,joined,success,len(target_indices(case,row["repetition"]))) if case in REPAIR_CASES else mission_reads(stage,joined,success)
         if reads is None:
             excludes["unverified_read_chain"] += 1
             continue
