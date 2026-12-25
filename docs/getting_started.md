@@ -238,6 +238,23 @@ strings without changing the value. No reference or revision is inferred.
 `nlWhitespace` and `nlValidate` are tighter choices.
 The original reply is always in `RunResult.text`; validation, accepted
 representation and refusal are in `RunResult.finalObject`.
+For complete structured ReAct responses (including the execution leg of
+PlanAndExecute), an application may explicitly authorize an additional
+answer-only inference after structural validation refuses the response:
+
+```nim
+agent.config.structuredResponseRetries = 1 # Default 0; maximum 2 per run.
+```
+
+This is separate from deterministic normalization. The retry consumes the same
+step, inference and physical POST allowances; it never exposes tools, starts
+new work, relaxes the schema or retries the transport automatically. It is
+not available for Direct, progressive streaming, truncated output, unsupported
+schemas, oversized responses, explicit adaptation or suspended budget reports.
+The canonical journal retains each refused response and its validation receipts,
+and the terminal event records the final raw and presented results. Metadata
+exports omit response content. A valid JSON result is not proof of mission success.
+
 See [normalization boundaries and external tests](qa/declarative_harnesses.md#normalization-boundaries).
 
 ## Pinned installation and compatibility-constructor exercise

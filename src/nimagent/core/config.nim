@@ -104,6 +104,7 @@ type
     normalize*: bool = true ## Deterministic representation normalization, never semantic repair.
     normalizationLevel*: NormalizationLevel = nlEnvelope
     normalizationMaxBytes*: int = 64 * 1024
+    structuredResponseRetries*: int ## Opt-in: 0..2 answer-only retries after final validation refusal.
     responseSchema*: JsonNode ## Optional ordinary-run result contract. Otherwise use request/provider schema.
     maxSteps*: int = 10
     maxRepeatedReadTurns*: int ## Opt-in: identical read-only observation sets in consecutive turns; 0 disables.
@@ -140,6 +141,8 @@ type
 
 proc normalizationSettings*(cfg: AgentConfig): NormalizationSettings =
   ## Disabling normalization disables transformations, never structured validation.
+  if cfg.structuredResponseRetries notin 0..2:
+    raise newException(ValueError, "structuredResponseRetries must be 0..2")
   if cfg.normalizationMaxBytes notin 1..1048576:
     raise newException(ValueError, "Invalid normalization byte limit")
   NormalizationSettings(enabled: cfg.normalize, level: (if cfg.normalize: cfg.normalizationLevel else: nlValidate),
@@ -175,12 +178,14 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
     workspaceTools = true, modules: openArray[ControlModule] = [],
     providers: openArray[NamedProvider] = [], providerName = "",
     argumentsEnabled = true, allowProviderChange = true, allowModelChange = true,
-    normalize = true, normalizationLevel = nlEnvelope): AgentConfig =
+    normalize = true, normalizationLevel = nlEnvelope,
+    structuredResponseRetries = 0): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
   result = defaultConfig()
   result.normalize = normalize
   result.normalizationLevel = normalizationLevel
+  result.structuredResponseRetries = structuredResponseRetries
   result.workspaceTools = workspaceTools
   result.systemPrompt = GeneralistAgentPrompt
   result.enableTracing = false # The execution journal still records lifecycle and receipts.
@@ -256,6 +261,8 @@ proc normalizeConfigDefaults*(cfg: AgentConfig): AgentConfig =
   ## Zero ceilings explicitly mean unlimited; negative ceilings are invalid.
   result = cfg
   validateProviderNames(cfg)
+  if cfg.structuredResponseRetries notin 0..2:
+    raise newException(ValueError, "structuredResponseRetries must be 0..2")
   for (name, value) in [("maxSteps", cfg.maxSteps),
       ("maxContextTokens", cfg.maxContextTokens), ("maxProviderSends", cfg.maxProviderSends),
       ("maxProviderPosts", cfg.maxProviderPosts), ("heartbeatMs", cfg.heartbeatMs),
