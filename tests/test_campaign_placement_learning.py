@@ -55,6 +55,30 @@ def match_cell(row, report):
 
 
 class PlacementLearningTests(unittest.TestCase):
+    def test_editor_panel_is_not_duplicate_repetition(self):
+        rows, comparison = fixture(repetitions=1, architectures=("react",))
+        originals = list(zip(copy.deepcopy(rows), copy.deepcopy(comparison["cells"])))
+        rows, comparison["cells"] = [], []
+        for editor in ("exact", "hashline", "patch", "declared"):
+            for original_row, original_cell in originals:
+                row, cell = copy.deepcopy(original_row), copy.deepcopy(original_cell)
+                cell.update(id=cell["id"]+"-"+editor, block_id=cell["block_id"]+"-"+editor,
+                            editor_mode=editor)
+                row["trial_id"] = sha256([comparison["plan_sha256"], cell["id"]])[:24]
+                row["harness_descriptor"]["editor_mode"] = editor
+                row["harness_fingerprint"] = sha256(row["harness_descriptor"])
+                rows.append(row)
+                comparison["cells"].append(cell)
+        blocks = paired.planned_blocks(rows, comparison)
+        self.assertEqual(len(blocks), 8)
+        self.assertEqual({b["cohort"][-1] for b in blocks}, {"exact","hashline","patch","declared"})
+        self.assertTrue(all(b["profile"] is not None for b in blocks))
+        self.assertEqual(learn.train(rows, comparison)["evaluation"]["strict_exact"]["complete_blocks"], 8)
+        rows[0]["harness_descriptor"]["editor_mode"] = "hashline"
+        rows[0]["harness_fingerprint"] = sha256(rows[0]["harness_descriptor"])
+        with self.assertRaisesRegex(ValueError, "editor mode"):
+            paired.planned_blocks(rows, comparison)
+
     def test_three_positions_five_paired_arms_and_architecture_isolation(self):
         rows, comparison = fixture()
         result = learn.train(rows, comparison)

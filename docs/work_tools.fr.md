@@ -321,3 +321,5 @@ Le consommateur CLI de cette livraison utilise la lecture. Les éditions ciblée
 | Commandes préapprouvées | `workCommand` continue à accepter un identifiant de commande dont les arguments et le programme sont fixés par l’hôte. |
 
 Le runner POSIX actuel dispose de groupes de processus, d’un environnement filtré, de limites de descripteurs et d’un timeout. Ces mesures et la validation des chemins du workspace laissent au processus ses droits système sur les autres fichiers et le réseau. Un hôte donnant au modèle une commande libre doit fournir l’isolation appropriée, par exemple un processus en conteneur à montages et réseau restreints. Aucun shell libre n’est enregistré par le profil CLI.
+
+Hashline : un remplacement non vide sans fin de ligne préserve le LF (ou CRLF) consommé. `literalLineEndings: true` conserve le comportement littéral, y compris la suppression volontaire de cette fin de ligne. Les insertions restent littérales.

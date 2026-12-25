@@ -122,6 +122,33 @@ class CatalogueCampaignTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--budget-usd")+1],"15")
             self.assertEqual(argv[argv.index("--authorize-plan")+1],sha256(frozen))
 
+    def test_distinct_harnesses_and_hashline_repeat_override(self):
+        from collections import Counter
+        from generate_editor_harnesses import sources
+        settings = dict(plan()["settings"], models=["deepseek-v4.1-flash:1017","gpt-oss:120b","gemma4:31b","mimo-v2.6-pro"],
+            cases=["catalogue-code-repair-python-affine","catalogue-code-repair-python-clamp","catalogue-code-repair-typescript-affine"],
+            arms=["omit=stable","before_history=progressive","before_decision=progressive","before_history=handoff","before_history=recovery_only"],
+            architectures=["react","review","metacognition"], editor_modes=["exact","hashline","patch","declared"],
+            editor_repetitions={"hashline":2}, budget_usd_micros=20_000_000, max_steps=16,
+            context_limit_tokens=131072, parallelism=20, inference_pool="inference-ollama", inference_wait_seconds=60)
+        p = c.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(p["jobs"]),900)
+        self.assertEqual(p["max_posts"],14400)
+        sources_by_name = dict(sources())
+        selected = {job["harness_source"]+".nim" for job in p["jobs"]}
+        self.assertEqual(len(selected),60)
+        self.assertEqual(selected,set(sources_by_name)-{"registry.nim"})
+        for name in selected:
+            self.assertEqual(sources_by_name[name].count("import nimagent"),1)
+            self.assertIn("newAgent(",sources_by_name[name])
+            self.assertEqual((Path(__file__).parent/"campaigns/editor_harnesses"/name).read_text(),sources_by_name[name])
+        counts = Counter(job["editor_mode"] for job in p["jobs"])
+        self.assertEqual(counts, {"hashline":360,"exact":180,"patch":180,"declared":180})
+        self.assertTrue(all(job["editor_mode"]=="hashline" for job in p["jobs"] if job["repetition"]==2))
+        for bad in ({"hashline":0},{"bogus":2},{"hashline":True}):
+            with self.assertRaises(ValueError):
+                c.build_plan("a"*40,dict(settings,editor_repetitions=bad),{},"b"*64)
+
     def test_editor_panel_frozen_matched_design_and_card(self):
         cases = ["catalogue-code-repair-python-affine", "catalogue-code-repair-typescript-affine"]
         modes = list(c.EDITOR_MODES)

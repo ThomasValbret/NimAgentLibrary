@@ -2,6 +2,7 @@
 import std/[os, strutils, json, options, unittest, osproc, sequtils, tempfiles, tables]
 import nimagent
 import nimagent/tools/work_tools
+import nimagent/tools/edit_formats
 import nimagent/utils/digest
 import nimagent/context/[catalogue_forecast, catalogue_forecast_binding]
 
@@ -607,3 +608,27 @@ suite "Automatically admitted catalogue anchors":
           if row{"edit_anchor_count"}.getInt == 2: inc admittedAnchorRows
       check admittedAnchorRows > 0
       agent.storage.close()
+
+
+suite "Hashline replacement boundary":
+  test "preserve consumed newline on an inclusive line replacement":
+    let source = "head\nold\ntail\n"
+    let anchor = lineAnchor(2, "old")
+    let edit = %*[{"op":"replace","first":anchor,"last":anchor,"text":"new"}]
+    check hashlineText(source, edit, 100) == "head\nnew\ntail\n"
+    edit[0]["literalLineEndings"] = %true
+    check hashlineText(source, edit, 100) == "head\nnewtail\n"
+    edit[0].delete("literalLineEndings")
+    edit[0]["text"] = %""
+    check hashlineText(source, edit, 100) == "head\ntail\n"
+  test "terminal LF, CRLF and unterminated file":
+    for ending in ["\n","\r\n",""]:
+      let source = "head\nold" & ending
+      let anchor = lineAnchor(2, "old" & (if ending == "\r\n": "\r" else: ""))
+      let edit = %*[{"op":"replace","first":anchor,"last":anchor,"text":"new"}]
+      check hashlineText(source,edit,100) == "head\nnew" & ending
+  test "byte budget includes preserved terminator":
+    let source = "old\n"
+    let anchor = lineAnchor(1,"old")
+    expect ValueError:
+      discard hashlineText(source,%*[{"op":"replace","first":anchor,"last":anchor,"text":"new"}],3)
