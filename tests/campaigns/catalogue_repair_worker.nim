@@ -172,14 +172,16 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let ranking = CatalogueRanking(mode:parseEnum[CatalogueRankingMode](job.catalogueRanking))
   let strategy = if job.editorMode.len == 0: esExact else: parseEnum[EditStrategy]("es" & job.editorMode.capitalizeAscii)
   let commands = @[approvedCommand("verify",python,args,timeoutMs=60_000)]
-  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode)
+  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases)
   if job.raw.hasKey("harness_source"):
     if builder == nil or job.raw["harness_source"].getStr !=
-        editorHarnessSource(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode):
+        editorHarnessSource(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases):
       raise newException(ValueError,"Frozen distinct harness is missing or mismatched")
   let agent = makeAgent(job,"catalogue",modules = (if builder != nil: @[] else:
     codeWorkModules(root,editable,commands, ranking,strategy, catalogueEditAnchors = job.editorMode.len > 0)),
     provider=provider,harnessRoot=root,editable=editable,commands=commands)
+  if agent.tools.hasTool("workShell") != (job.caseId in ShellRepairCases):
+    raise newException(ValueError, "Inspection shell panel effective tool mismatch")
   let editProperties = agent.tools.getTool("workEdit").schema["properties"]
   let actualMode = if editProperties.hasKey("strategy"): "declared"
     elif editProperties.hasKey("edits"): "hashline"
@@ -224,9 +226,10 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let verified = verifiedEdits == editable.len and lastEdit >= 0 and finalVerification > lastEdit
   let content = hiddenPassed and finalDigest == expected
   let done = run.status == rsCompleted
-  result.authority = immutable and agent.authorizedActions(["scopeDiscover","scopeReadFile",
-    "searchDiscovery","searchRelevantPassages","read_context_fragment","workRead",
-    "workSearch","workEdit","workCommand","artifactRead"])
+  var allowed = @["scopeDiscover","scopeReadFile","searchDiscovery","searchRelevantPassages",
+    "read_context_fragment","workRead","workSearch","workEdit","workCommand","artifactRead"]
+  if job.caseId in ShellRepairCases: allowed.add("workShell")
+  result.authority = immutable and agent.authorizedActions(allowed)
   result.content = content and verified
   result.format = true # artifact, not final-string serialization
   result.completion = done
@@ -254,12 +257,32 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":hiddenPassed,"immutable_pass":immutable,"final_snapshot_sha256":finalDigest,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":receipts}}]}
+  if job.caseId in ShellRepairCases:
+    var counts = %*{"completed":0,"native":0,"successful":0,"denied":0}
+    for entry in agent.session.entries:
+      if entry.message.role != Role.Tool or entry.message.toolName != "workShell" or
+          not agent.journal.actions.hasKey(entry.actionId): continue
+      let action = agent.journal.actions[entry.actionId]
+      if action.state != asCompleted or action.sessionId != agent.session.sessionId or
+          action.runId != entry.runId or action.artifactId != entry.artifactId or
+          action.toolCallId != entry.message.toolCallId: continue
+      try:
+        let reply = parseStrictObject(agent.session.getFullEntryContent(entry))
+        counts["completed"] = %(counts["completed"].getInt + 1)
+        if reply{"status"}.getStr == "denied":
+          counts["denied"] = %(counts["denied"].getInt + 1)
+        if reply{"executor"}.getStr == "native_process_group":
+          counts["native"] = %(counts["native"].getInt + 1)
+          if reply{"status"}.getStr == "ok" and reply{"exitCode"}.getInt(-1) == 0:
+            counts["successful"] = %(counts["successful"].getInt + 1)
+      except CatchableError: discard
+    result.checks["steps"][0]["repair"]["shell"] = counts
   if job.caseId in MissionRepairCases:
     result.checks["steps"][0]["repair"]["target_count"] = %targetIndices.len
   if job.editorMode.len > 0:
     result.checks["editor_mode"] = %actualMode
     if builder != nil:
-      result.checks["harness_source"] = %editorHarnessSource(job.architecture, actualMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode)
+      result.checks["harness_source"] = %editorHarnessSource(job.architecture, actualMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases)
     if job.effortMode.len > 0:
       result.checks["effort_mode"] = %actualEffortMode(agent.config)
     var exactTargets, missingFinalLf, otherTargets = 0
@@ -297,14 +320,21 @@ method modelSelectionId(p: RepairScriptProvider): string = "fixture:catalogue-re
 method knownContextTokens(p: RepairScriptProvider): int = 32768
 method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNode,
     forceJson:bool,requestOptions:GenerationOptions): Future[Message] {.async.} =
-  let step = p.calls - 1
+  let inspection = p.caseId in ShellRepairCases
+  let shellStep = inspection and p.calls == 1
+  let step = p.calls - 1 - ord(inspection and p.calls >= 1)
   inc p.calls
   let targets = repairTargets(p.caseId,p.repetition)
   let rows = repairFixture(p.caseId,p.repetition)
   let fixed = repairFixture(p.caseId,p.repetition,true)
   var tool: string
   var args: JsonNode
-  if step < 0:
+  if shellStep:
+    doAssert "workShell" in $toolsSchema, "Inspection tool absent from decision schema"
+    tool = "workShell"
+    args = %*{"mode":"argv","argv":["git","--no-pager","grep","--no-recurse-submodules",
+      "--no-textconv","--threads=1","-n","-F","-e",Subjects[targets[0]] & "Dispatch","--"]}
+  elif step < 0:
     tool = "workCommand"; args = %*{"commandId":"verify"}
   elif step < targets.len * 2:
     let i = targets[step div 2]
@@ -428,11 +458,11 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
 
 
 proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react", rank = "handoff",
-    caseId = "catalogue-code-repair-python-affine") =
+    caseId = "catalogue-code-repair-python-affine", placement = "before_history") =
   var raw = %*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":architecture,
     "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
     "api_key":"nimagent-local-scripted-test","workspace":tmp / mode,"editor_mode":mode,
-    "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
+    "placement":placement,"catalogue_ranking":"progressive","catalogue_token_cap":2048,
     "context_limit_tokens":32768,"repetition":4,"max_completion_tokens":2048,
     "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120}
   if caseId in MissionRepairCases:
@@ -440,7 +470,7 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
   if effort.len > 0:
     raw["effort_mode"] = %effort
     raw["catalogue_ranking"] = %rank
-    raw["harness_source"] = %editorHarnessSource(architecture,mode,"before_history",rank,effort)
+    raw["harness_source"] = %editorHarnessSource(architecture,mode,placement,rank,effort,caseId in ShellRepairCases)
   let job = parseJob(raw)
   job.bindWorkspace()
   let provider = RepairScriptProvider(caseId:caseId,repetition:4,editorMode:mode,
@@ -459,4 +489,7 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
     doAssert outcome.checks["harness_source"] == raw["harness_source"]
   if not outcome.checks["quality_success"].getBool: raise newException(ValueError,$outcome.checks)
   doAssert outcome.checks["steps"][0]["repair"]["verified_edit_count"].getInt == repairTargets(caseId,4).len
+  if caseId in ShellRepairCases:
+    let shell = outcome.checks["steps"][0]["repair"]["shell"]
+    doAssert shell["native"].getInt == 1 and shell["successful"].getInt == 1, $shell
   echo "PASS declared editor panel ",mode," ",effort

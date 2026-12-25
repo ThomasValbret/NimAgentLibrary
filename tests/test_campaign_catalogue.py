@@ -137,7 +137,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         sources_by_name = dict(sources())
         selected = {job["harness_source"]+".nim" for job in p["jobs"]}
         self.assertEqual(len(selected),60)
-        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and "_action_silent" not in name and not any(name.endswith("_"+m+".nim") for m in ("budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"))})
+        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and "_action_silent" not in name and "_inspection_shell" not in name and not any(name.endswith("_"+m+".nim") for m in ("budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"))})
         for name in selected:
             self.assertEqual(sources_by_name[name].count("import nimagent"),1)
             self.assertIn("newAgent(",sources_by_name[name])

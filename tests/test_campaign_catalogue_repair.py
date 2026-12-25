@@ -68,6 +68,29 @@ class RepairTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             campaign.build_plan("a"*40, {**settings, "max_completion_tokens":3000}, {}, "b"*64)
 
+    def test_shell_panel_is_byte_identical_and_frozen(self):
+        import catalogue_multilingual_fixtures as multi
+        from campaign_trace_evidence import question_diagnostics
+        for ordinary,shell in zip(multi.REPORT_CASES,multi.SHELL_CASES):
+            for fixed in (False,True):
+                self.assertEqual(f.repair_files(ordinary,2,fixed), f.repair_files(shell,2,fixed))
+        settings = {**self.plan()["settings"],"corpus_profile":"standard",
+            "models":["deepseek-v4.1-flash:1017"], "architectures":["react","review"],
+            "cases":list(multi.REPORT_CASES+multi.SHELL_CASES),"repetitions":2,
+            "arms":["omit=stable","before_history=recovery_only"],
+            "editor_modes":["hashline","declared"],"effort_modes":["standard","budget_hints"]}
+        settings.pop("catalogue_ranking")
+        settings.pop("placements")
+        plan=campaign.build_plan("a"*40, settings, {}, "b"*64)
+        self.assertEqual(len(plan["jobs"]),128)
+        for job in plan["jobs"]:
+            self.assertEqual(job["harness_source"].endswith("_inspection_shell"),job["case_id"] in multi.SHELL_CASES)
+        with self.assertRaises(ValueError):
+            campaign.build_plan("a"*40, {**settings,"arms":["omit=stable","before_history=handoff"]}, {}, "b"*64)
+        receipt={"completed":3,"native":2,"successful":1,"denied":1}
+        self.assertEqual(question_diagnostics({"repair":{"shell":receipt}})["repair_shell"],receipt)
+        self.assertNotIn("repair_shell",question_diagnostics({"repair":{"shell":{**receipt,"successful":4}}}))
+
     def test_matched_panel(self):
         p = self.plan()
         self.assertEqual(len(p["jobs"]),360)

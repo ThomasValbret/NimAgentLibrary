@@ -72,7 +72,14 @@ def question_diagnostics(q):
     target_diag = (dict(target_diag) if isinstance(target_diag, dict) and set(target_diag) == set(keys)
                    and all(type(target_diag[k]) is int and 0 <= target_diag[k] <= target_count for k in keys)
                    and sum(target_diag.values()) == target_count else None)
-    return {**({"repair_target_count": target_count} if raw_count == target_count else {}),
+    shell = repair.get("shell", q.get("repair_shell"))
+    shell_keys = ("completed", "native", "successful", "denied")
+    valid_shell = (isinstance(shell, dict) and set(shell) == set(shell_keys) and
+                   all(type(shell[k]) is int and 0 <= shell[k] <= 64 for k in shell_keys) and
+                   shell["successful"] <= shell["native"] <= shell["completed"] and
+                   shell["native"] + shell["denied"] <= shell["completed"])
+    return {**({"repair_shell": dict(shell)} if valid_shell else {}),
+            **({"repair_target_count": target_count} if raw_count == target_count else {}),
             **({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),
             **{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
             "repair_hidden_pass": repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool else None,
