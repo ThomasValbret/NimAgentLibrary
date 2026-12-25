@@ -422,9 +422,9 @@ proc repairSelfTest*(tmp: string, multiCase = "") =
             doAssert relatedTest, "Real SDK must project a test naming association"
 
 
-proc editorPanelSelfTest*(tmp, mode: string, effort = "") =
+proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react", rank = "handoff") =
   let caseId = "catalogue-code-repair-python-affine"
-  var raw = %*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":"react",
+  var raw = %*{"job_id":"editor-" & mode,"case_id":caseId,"architecture":architecture,
     "provider":"ollama","model":"offline-scripted-fixture","base_url":"http://127.0.0.1:9/api",
     "api_key":"nimagent-local-scripted-test","workspace":tmp / mode,"editor_mode":mode,
     "placement":"before_history","catalogue_ranking":"progressive","catalogue_token_cap":2048,
@@ -432,13 +432,20 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "") =
     "max_posts":16,"max_steps":16,"max_tool_calls":16,"request_seconds":120}
   if effort.len > 0:
     raw["effort_mode"] = %effort
-    raw["catalogue_ranking"] = %"handoff"
-    raw["harness_source"] = %editorHarnessSource("react",mode,"before_history","handoff",effort)
+    raw["catalogue_ranking"] = %rank
+    raw["harness_source"] = %editorHarnessSource(architecture,mode,"before_history",rank,effort)
   let job = parseJob(raw)
   job.bindWorkspace()
   let provider = RepairScriptProvider(caseId:caseId,repetition:4,editorMode:mode,
     options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
-  let outcome = runRepair(job,newEvidence(),provider)
+  let evidence = newEvidence()
+  let outcome = runRepair(job,evidence,provider)
+  let graph = evidence.before[0]["harness_graph"]
+  doAssert graph["settings"]["editor_contract"].getStr == mode, $graph
+  doAssert graph == evidence.after[0]["harness_graph"], "Unexpected topology change in scripted control"
+  if rank == "action_silent" and effort.len > 0:
+    doAssert graph["settings"]["effort_components"].len == (if effort == "budget_hints": 1 else: 0)
+    echo "HARNESS_GRAPH " & $graph
   doAssert outcome.checks["editor_mode"].getStr == mode
   if effort.len > 0:
     doAssert outcome.checks["effort_mode"].getStr == effort

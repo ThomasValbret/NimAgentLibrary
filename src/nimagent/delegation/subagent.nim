@@ -113,7 +113,8 @@ proc installTool*(worker: Subagent, description: string) =
   parent.requireModuleIdle()
   if parent.session != worker.session or parent.tools.hasTool(worker.spec.id) or strutils.strip(description).len == 0:
     raise newException(ValueError, "Expected the bound session, a free tool name and a description")
-  parent.tools.register(Tool(name: worker.spec.id, owner: "delegation",
+  parent.tools.register(Tool(name: worker.spec.id, owner: "delegation", delegationBound: true,
+    delegationParentProvider: worker.spec.provider == nil,
     description: description & " Use a unique requestId. The child receives only the question and its scoped evidence. " &
       "The reply is a bounded child observation. Check its status and truncated flag.",
     securityLevel: secStandard, permissions: {tpReadOnly, tpNetwork},

@@ -398,12 +398,21 @@ def worker_result(path, job):
         if type(result.get(key)) is not bool:
             raise CampaignError("Worker result lacks a typed verdict: " + key)
     before, after = result.get("configured_before"), result.get("configured_after")
+    from harness_graph_evidence import configuration_graph
+    # Retain exact cognitive comparison; a live topology change is evidence,
+    # not grounds for losing the trial (e.g. runtime attachment/removal).
+    def stable_config(rows):
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            return None
+        for row in rows:
+            configuration_graph(row)
+        return [{k:v for k,v in row.items() if k != "harness_graph"} for row in rows]
     no_assembly = (result.get("status") == "blocked" and result.get("failure_class") in {"prerequisite", "context_limit"}
         and before == [] and after == [] and all(
             type(result.get("metrics", {}).get(key)) is int and result["metrics"][key] == 0
             for key in ("provider_posts", "inferences", "tool_calls")))
     if not no_assembly and (not isinstance(before, list) or not isinstance(after, list) or not before or
-            len(before) != len(after) or before != after or
+            len(before) != len(after) or stable_config(before) != stable_config(after) or
             any(not isinstance(row, dict) or row.get("model") != job["architecture"] for row in before)):
         raise CampaignError("Worker did not maintain the requested effective SDK configuration")
     if result.get("status") not in {"passed", "failed", "blocked", "invalid_harness"}:

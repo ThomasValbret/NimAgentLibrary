@@ -31,11 +31,7 @@ jobs:
           ref: 78487fc4e094bfe5b796f10e952a62099a96d3a4
           path: .deps/nimml
           persist-credentials: false
-      - uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: "2.4.0"
-          parent-nim-install-directory: ${{ runner.temp }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/setup-nim-linux
       - run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - run: python3 -m unittest discover -s tests -p test_campaign_neural_dataset.py
       - run: python3 -m unittest discover -s tests -p test_campaign_catalogue_credit.py

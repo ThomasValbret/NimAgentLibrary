@@ -36,7 +36,7 @@ proc stateMachineGoalModule*(machine:StateMachine,instanceId:string,
   ## The optional subscriber attaches after ordinary agent construction.
   ## No storage operation on mount, no work when absent, no model-facing tools.
   let observerId="fsm." & sha256Hex(machine.sessionMachineKey(instanceId))
-  operatorModule(proc():ModuleInstance =
+  operatorModule(cmkStateMachine, proc():ModuleInstance =
     var active=false
     result.attach=proc(a:Agent) =
       let binding=openSessionMachine(machine,a.session,instanceId)

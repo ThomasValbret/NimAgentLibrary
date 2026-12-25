@@ -3,6 +3,9 @@ import std/[json, options, unittest]
 import nimagent
 import nimagent/lab/agent_models
 import nimagent/cognition
+import nimagent/controls/declarations
+import nimagent/diagnostics/harness_graph
+import std/strutils
 
 type UncalledProvider = ref object of LLMProvider
   calls:int
@@ -31,3 +34,30 @@ suite "Independent SDK model configurations":
         if other!=model:
           expect ValueError: discard inspectAgentModel(a,other)
       a.storage.close()
+
+  test "graph observes installed modules and later attachments without callbacks or names":
+    let p = UncalledProvider(options:defaultGenerationOptions())
+    let graphModule = operatorModule(proc(): ModuleInstance =
+      result.attach = proc(agent: Agent) =
+        agent.attachContributor(ContextContributor(id:"private-source",
+          collect: proc(a:Agent): FragmentContribution =
+            raise newException(ValueError,"must not execute diagnostic callback"))))
+    let a = newAgent(provider=p, config=buildConfig(interfaceEnabled=false,
+      workspaceTools=false, modules = @[cognitionModule(amReview), graphModule]),
+      tools=newToolRegistry())
+    defer: a.storage.close()
+    let graph = inspectHarnessGraph(a)
+    check graph == inspectAgentModel(a,amReview)["harness_graph"]
+    check graph["schema"].getStr == "nimagent.harness-graph/1"
+    check "cmkCognition" in $graph
+    check "cmkCustom" in $graph
+    check "installation_net_change" in $graph
+    check "private-source" notin $graph
+    check p.calls==0
+    a.attachContributor(ContextContributor(id:"another-private-source",
+      collect: proc(a:Agent): FragmentContribution =
+        raise newException(ValueError,"must not execute diagnostic callback")))
+    let changed = inspectHarnessGraph(a)
+    check changed != graph
+    check "another-private-source" notin $changed
+    check p.calls==0

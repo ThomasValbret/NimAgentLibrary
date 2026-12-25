@@ -137,7 +137,7 @@ class CatalogueCampaignTests(unittest.TestCase):
         sources_by_name = dict(sources())
         selected = {job["harness_source"]+".nim" for job in p["jobs"]}
         self.assertEqual(len(selected),60)
-        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and not any(name.endswith("_"+m+".nim") for m in ("budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"))})
+        self.assertEqual(selected,{name for name in sources_by_name if name!="registry.nim" and "_action_silent" not in name and not any(name.endswith("_"+m+".nim") for m in ("budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"))})
         for name in selected:
             self.assertEqual(sources_by_name[name].count("import nimagent"),1)
             self.assertIn("newAgent(",sources_by_name[name])
@@ -222,6 +222,31 @@ class CatalogueCampaignTests(unittest.TestCase):
                          {(MODES[0],m) for m in MODES[1:]} | set(zip(MODES,MODES[1:])))
         for bad in (dict(effort_modes=list(MODES[:-1])),dict(architectures=["review"])):
             with self.assertRaises(ValueError):c.build_plan("a"*40,dict(settings,**bad),{},"b"*64)
+
+    def test_focused_phase_architecture_panel_has_independent_sources(self):
+        from catalogue_effort import FOCUSED_MODES
+        from generate_editor_harnesses import sources
+        settings = dict(plan()["settings"], models=["deepseek-v4.1-flash:1017","gpt-oss:120b","gemma4:31b","mimo-v2.6-pro"],
+            cases=["catalogue-code-repair-python-clamp","catalogue-code-repair-python-threshold",
+                   "catalogue-code-repair-python-floor","catalogue-code-repair-typescript-affine"],
+            arms=["omit=stable","before_history=handoff","before_history=recovery_only","before_history=action_silent"],
+            architectures=["react","review"], editor_modes=["hashline","declared"],
+            effort_modes=list(FOCUSED_MODES), repetitions=2,max_steps=16,context_limit_tokens=131072,
+            budget_usd_micros=20_000_000,parallelism=10,inference_pool="inference-ollama",
+            inference_wait_seconds=60)
+        p=c.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(p["jobs"]),1024)
+        self.assertEqual(p["max_posts"],16384)
+        generated=dict(sources())
+        selected={j["harness_source"]+".nim" for j in p["jobs"]}
+        self.assertEqual(len(selected),32)
+        for f in selected:
+            self.assertEqual(generated[f],(Path(__file__).parent/"campaigns/editor_harnesses"/f).read_text())
+            self.assertEqual(generated[f].count("import nimagent"),1)
+        report=c.comparison(p,[],[])["effort_comparison"]
+        self.assertEqual(report["modes"],list(FOCUSED_MODES))
+        self.assertEqual(report["planned_blocks"],512)
+        self.assertEqual(len(report["contrasts"]),1)
 
     def test_effort_ablation_adjacent_resolved_contrasts(self):
         from catalogue_effort import MODES,compare_effort

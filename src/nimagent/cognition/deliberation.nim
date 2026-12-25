@@ -337,7 +337,7 @@ proc deliberationModule*(policy=defaultDeliberationPolicy()):ControlModule =
   validateDeliberationPolicy(policy)
   var stable=policy
   stable.participantNames= @(policy.participantNames)
-  operatorModule(proc():ModuleInstance =
+  operatorModule(cmkDeliberation, proc():ModuleInstance =
     var busy=false
     result.attach=proc(a:Agent) =
       if a.provider==nil: raise newException(ValueError,"Deliberation needs an online agent")

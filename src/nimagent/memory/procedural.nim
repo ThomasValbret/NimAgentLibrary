@@ -927,7 +927,7 @@ proc proceduralLearningModule*(memory:ProceduralMemory,
   if memory==nil or currentContext==nil:
     raise newException(ValueError,"Explicit procedural memory and state reader required")
   validateUtilityPolicy(utility)
-  operatorModule(proc():ModuleInstance =
+  operatorModule(cmkProceduralLearning, proc():ModuleInstance =
     result.attach=proc(a:Agent) =
       if a.tools.hasTool(ProcedureFindTool) or a.tools.hasTool(ProcedureReadTool):
         raise newException(ValueError,"Duplicate procedural learning module")

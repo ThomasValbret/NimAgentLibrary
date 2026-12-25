@@ -176,7 +176,7 @@ proc practiceControls*(c: PracticeCatalog, channels: set[ControlMode]): seq[Cont
       return "updated"))
 
 proc practiceModule*(policy: PracticePolicy, channels = operatorChannels): ControlModule =
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkPractice, proc(): ModuleInstance =
     let catalog = newPracticeCatalog(policy)
     result.commands = catalog.practiceControls(channels)
     result.attach = proc(a: Agent) =

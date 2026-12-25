@@ -634,6 +634,12 @@ proc main() =
     defer: removeDir(tmp)
     editorPanelSelfTest(tmp,paramStr(2),paramStr(3))
     return
+  if paramCount() == 2 and paramStr(1) == "--self-test-focused":
+    if paramStr(2) notin ["hashline","declared"]: quit("invalid focused control",64)
+    let tmp = createTempDir("nimagent-focused-controls-","")
+    defer: removeDir(tmp)
+    editorPanelSelfTest(tmp,paramStr(2),"budget_hints","review","action_silent")
+    return
   if paramCount() == 2 and paramStr(1) == "--self-test-repair-case":
     let caseId = paramStr(2)
     if caseId notin MultiRepairCases: quit("invalid multilingual control case",64)

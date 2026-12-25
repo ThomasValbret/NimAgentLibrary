@@ -377,6 +377,8 @@ def bounded_json(archive, name):
         raise ValueError("Oversized private journal")
     return json.loads(archive.read(info))
 
+from harness_graph_evidence import configuration_graph, observations as graph_observations
+
 def effective_config(result, job, plan):
     config = result.get("effective_configuration") or {}
     flags = {key: config.get(key) if type(config.get(key)) is bool else None
@@ -394,6 +396,8 @@ def effective_config(result, job, plan):
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
     if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
     if "effort_mode" in job: descriptor["effort_mode"] = job["effort_mode"]
+    graph = configuration_graph(config)
+    if graph is not None: descriptor["structure_sha256"] = sha256(graph)
     return descriptor, sha256(descriptor) if config else None
 
 def trace_row(plan, job, record, output):
@@ -407,6 +411,7 @@ def trace_row(plan, job, record, output):
             raise ValueError("Unverified result")
         result = json.loads(path.read_bytes())
     config, fingerprint = effective_config(result, job, plan)
+    architecture_observations = graph_observations(result, sha256)
     metrics = result.get("metrics", {})
     checks = result.get("checks", {})
     steps = {q["stage"]: q for q in checks.get("steps", [])}
@@ -538,6 +543,7 @@ def trace_row(plan, job, record, output):
             "provider":lane["provider"], "model_digest":model_digest, "case":job["case_id"], "architecture":job["architecture"],
             "harness_sha":plan["harness_sha"], "sdk_sha":plan["sdk_sha"],
             "harness_descriptor":config, "harness_fingerprint":fingerprint,
+            **({"harness_structure": architecture_observations} if architecture_observations is not None else {}),
             "repetition":job["repetition"], "repetition_family":family,
             "repetition_fold":(family if family is not None else job["repetition"]-1)%5,
             "placement":job["placement"], "context_manifests":projected,
@@ -809,6 +815,35 @@ def count_repair_trajectory(row, groups):
             stats["first_edit_target"] += int(edits[0]["path"] == target)
 
 
+def harness_structure_index(plan, records, output):
+    """Depth-two normalized graph dictionary; no private journal must be opened."""
+    plan_digest = sha256(plan)
+    jobs = {job["id"] for job in plan["jobs"]}
+    graphs, trials = {}, []
+    seen = set()
+    for record in records:
+        job = record["job_id"]
+        if job not in jobs or job in seen or record.get("plan_sha256") != plan_digest:
+            raise ValueError("Unverified structural receipt")
+        seen.add(job)
+        result = {}
+        if record.get("result_sha256"):
+            path = output / "results" / (job + ".json")
+            if file_hash(path) != record["result_sha256"]:
+                raise ValueError("Unverified structural result")
+            result = json.loads(path.read_bytes())
+        topology = graph_observations(result, sha256)
+        if topology is not None:
+            graphs.update(topology["graphs"])
+        trials.append({"trial_id":sha256([plan_digest,job])[:24],
+                       "before":topology["configured_before"] if topology is not None else None,
+                       "after":topology["configured_after"] if topology is not None else None})
+    return {"schema":"nimagent.harness-structure-index/1", "plan_sha256":plan_digest,
+            "planned":len(jobs), "received":len(trials),
+            "observed":sum(t["before"] is not None for t in trials),
+            "graphs":graphs, "trials":trials}
+
+
 def publish(plan, records, output, report):
     detail = destination(2)
     if detail is None:
@@ -818,6 +853,7 @@ def publish(plan, records, output, report):
     # The same read-only observer can inspect already-running older campaigns.
     from catalogue_performance import observe
     atomic_write(detail / "catalogue-performance.json", json_bytes(observe(output, journals=True, plan=plan, records=records)))
+    atomic_write(detail / "harness-structures.json", json_bytes(harness_structure_index(plan, records, output)))
     full = destination(3)
     if full is None:
         return

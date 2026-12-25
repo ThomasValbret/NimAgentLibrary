@@ -23,11 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: "2.4.0"
-          parent-nim-install-directory: ${{ runner.temp }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/setup-nim-linux
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -205,12 +201,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Nimble failed to start' }
           Remove-Item -LiteralPath $archive -Force
 
-      - uses: jiro4989/setup-nim-action@v2
+      - uses: ./.github/actions/setup-nim-linux
         if: runner.os == 'Linux'
-        with:
-          nim-version: "2.4.0"
-          parent-nim-install-directory: ${{ runner.temp }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       # Nim's official 2.4.0 download page links these exact release artifacts.
       # Verify the pinned release digests before extraction. No source bootstrap,
@@ -364,11 +356,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
 
       - name: Setup Nim 2.4.0
-        uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: "2.4.0"
-          parent-nim-install-directory: ${{ runner.temp }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/setup-nim-linux
 
       - name: Setup Node for independent MCP development tests
         if: matrix.kind == 'test'
@@ -423,11 +411,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
 
       - name: Setup Nim 2.4.0
-        uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: "2.4.0"
-          parent-nim-install-directory: ${{ runner.temp }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/setup-nim-linux
 
       - name: Setup Node for independent MCP development tests
         if: matrix.group == 'memory-mcp'

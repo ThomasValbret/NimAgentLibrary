@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from catalogue_fixtures import repetition_family, FAMILY_CASES
 from context_policy_placement import ARMS, planned_blocks, evaluate_placement
+from campaign_plan import sha256
+from harness_graph_evidence import verified_primary
 READ = {"scopeReadFile", "read_context_fragment"}
 SEARCH = {"scopeDiscover", "searchDiscovery", "searchRelevantPassages"}
 
@@ -27,6 +29,7 @@ def read_rows(path, legacy_harness=None, legacy_architecture=None):
                            harness_fingerprint="legacy-unobserved", provider="ollama")
             elif row["schema"] != "nimagent.trace-observation/2":
                 raise ValueError("Unknown observation schema")
+            verified_primary(row, sha256)
             if row.get("case") in FAMILY_CASES:
                 repetition = row.get("repetition")
                 if type(repetition) is not int or repetition < 1:

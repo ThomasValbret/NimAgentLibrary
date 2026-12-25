@@ -6,6 +6,7 @@ import ../controls/declarations
 import ../cognition
 import ../tools/registry
 import ../providers/base
+import ../diagnostics/harness_graph
 
 # Retain the experiment's existing identifiers and serialization.
 export CognitiveProfile
@@ -52,3 +53,4 @@ proc inspectAgentModel*(agent:Agent,model:AgentModel):JsonNode =
     result["compute"]= %p.executableProcedures
     result["finalization"]= %p.finalization
     result["postures"]= %p.polymorphism
+  result["harness_graph"] = inspectHarnessGraph(agent)

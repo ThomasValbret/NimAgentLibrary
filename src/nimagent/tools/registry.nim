@@ -47,6 +47,8 @@ type
 
   Tool* = object
     pathInputs*: ToolPathInputs
+    delegationBound*: bool ## SDK subagent endpoint declaration, not a running child.
+    delegationParentProvider*: bool ## Child inherits parent's provider at assignment.
     owner*: string ## Optional module for host exposure and description controls.
     guardedPatchAction*: ToolAction ## Same dispatch, with an additional preimage check for LF repairs.
     name*: string

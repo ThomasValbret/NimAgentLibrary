@@ -73,7 +73,7 @@ proc workspaceModule*(root: string, limits = PreparationLimits(),
   ## An independent read/discover grant over an explicit directory. Does not
   ## inherit or expand Git editing rights; supply a narrower admission policy
   ## when needed. No writes, shell, automatic embeddings or instruction loading.
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkWorkspace, proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
       agent.attachWorkspace(root, limits, admit, catalogueRanking, symbolRegistry, catalogueEditAnchors))
 
@@ -83,7 +83,7 @@ proc workModule*(root: string, modifiableFiles: seq[string],
   ## Independent Git work mandate, never granted by the role's name.
   if modifiableFiles.len == 0:
     raise newException(ValueError, "Declare the exact files the agent may edit")
-  operatorModule(proc(): ModuleInstance =
+  operatorModule(cmkWork, proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
       discard agent.bindWorkTools(recipeRoot(root), modifiableFiles, strategy,
         commands = commands, readableFiles = readableFiles, readablePrefixes = readablePrefixes))

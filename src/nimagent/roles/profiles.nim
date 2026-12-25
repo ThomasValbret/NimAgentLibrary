@@ -136,7 +136,7 @@ proc roleConfig*(profile: RoleProfile, config = defaultConfig(),
   policy.roles.inspect = true
   policy.modules = policy.modules & @modules
   let fixed = profile
-  policy.modules.add(operatorModule(proc(): ModuleInstance =
+  policy.modules.add(operatorModule(cmkRole, proc(): ModuleInstance =
     result.attach = proc(agent: Agent) =
       agent.attachRoles([fixed], fixed.id)))
   result.control = some(policy)
