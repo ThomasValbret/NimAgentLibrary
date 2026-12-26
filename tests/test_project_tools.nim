@@ -34,6 +34,36 @@ suite "opt-in project tools and authorized processes":
   teardown:
     removeDir(sandbox)
 
+  test "declarative tracked shell executes literal search but denies arbitrary commands":
+    writeFile(root / "private-untracked", "original secret")
+    writeFile(sandbox / "outside", "original outside")
+    createSymlink(sandbox / "outside", root / "linked")
+    for args in [@["add","linked"], @["-c","user.name=T","-c","user.email=t@example.org","commit","-qm","link"]]:
+      doAssert runGit(root,args).exitCode == 0
+    let a = newAgent(offline=true, config=AgentConfig(enableTracing:false,
+      control:some(ControlPolicy(modes:{cmEmbedded}, modules: @[inspectionShellModule(root)]))))
+    let t = a.tools.getTool("workShell")
+    proc shell(args: JsonNode): JsonNode = parseJson(waitFor t.action(args))
+    let matched = shell(%*{"mode":"argv","argv":["git","--no-pager","grep","--no-recurse-submodules",
+      "--no-textconv","--threads=1","-n","-F","-e","original","--"]})
+    checkpoint $matched
+    check matched["status"].getStr == "ok"
+    check matched["executor"].getStr == "native_process_group"
+    check "tracked:1:original" in matched["stdout"].getStr
+    check "private-untracked" notin matched["stdout"].getStr and "outside" notin matched["stdout"].getStr
+    check shell(%*{"mode":"argv","argv":["git","--no-pager","ls-files","--"]})["status"].getStr == "ok"
+    check shell(%*{"mode":"argv","argv":["git","--no-pager","grep","--no-recurse-submodules",
+      "--no-textconv","--threads=1","-n","-F","-e","-x","--"]})["exitCode"].getInt == 1
+    for args in [%*{"mode":"shell","script":"touch injected"}, %*{"mode":"argv","argv":["git","status"]},
+        %*{"mode":"argv","argv":["git","--no-pager","ls-files","--","../outside"]},
+        %*{"mode":"argv","argv":["cat","../outside"]},
+        %*{"mode":"argv","argv":["git","--no-pager","grep","--no-recurse-submodules",
+          "--no-textconv","--threads=1","-n","-F","-e","original","--","../outside"]}]:
+      check shell(args)["status"].getStr == "denied"
+    check not fileExists(root / "injected")
+    check readFile(sandbox / "outside") == "original outside"
+    check not newAgent(offline=true).tools.hasTool("workShell")
+
   test "guidance projects the installed path contracts and rejects a stale field":
     let rules = reg.guidanceTargets()
     check rules.mapIt(it.tool) == @["workCreate", "workDelete", "workEdit", "workMove", "workRead"]

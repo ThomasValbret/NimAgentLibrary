@@ -28,6 +28,8 @@ python3 - "$out" "$repo" <<'PY'
 import hashlib, json, re, sys
 from pathlib import Path
 out,repo = map(Path,sys.argv[1:])
+sys.path.insert(0,str(repo / "tests"))
+from consumer_isolation import linked_entrypoints
 pkg, = (out/'pkg/pkgs2').glob('nimagent-*')
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 files=list((repo/'src').rglob('*.nim'))
@@ -39,7 +41,15 @@ for exe in sorted((out/'bin').iterdir()):
     modules={str(p.relative_to(pkg)) for p in paths if p.is_relative_to(pkg)}
     assert modules or exe.name=='sudo_probe'  # include-only consumer on compiler versions without include hints
     assert ('nimagent/workspace/localgit.nim' in modules) == (exe.name in {'workspace_host','agent'})
-    assert ('nimagent/tools/shell.nim' in modules) == (exe.name in {'workspace_host','agent'})
+    # Standard exposes shell constructors, but unused native effects must not
+    # link into consumers. The include-only probe still has no shell module.
+    shell_expected = exe.name in {'workspace_host','agent'}
+    shell_symbols = linked_entrypoints(exe, ['attachShell','newShellTool','shellModule','inspectionShellModule'])
+    assert bool(shell_symbols) == shell_expected, (exe.name, shell_symbols)
+    if exe.name == 'sudo_probe':
+        assert 'nimagent/tools/shell.nim' not in modules
+    elif shell_expected:
+        assert 'nimagent/tools/shell.nim' in modules
     assert ('nimagent/cli/agentcli.nim' in modules) == (exe.name not in {'embedded','sudo_probe'})
     info['programs'][exe.name]={'bytes':exe.stat().st_size,'sha256':sha(exe),'sdk_modules':len(modules)}
 print(json.dumps(info,indent=2))

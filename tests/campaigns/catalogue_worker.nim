@@ -645,8 +645,12 @@ proc main() =
     if caseId notin MultiRepairCases: quit("invalid multilingual control case",64)
     let tmp = createTempDir("nimagent-multilingual-controls-","")
     defer: removeDir(tmp)
-    repairSelfTest(tmp,caseId)
-    if caseId in MissionRepairCases:
+    if caseId in ShellRepairCases:
+      editorPanelSelfTest(tmp / "hashline-react", "hashline", "standard", "react", "stable", caseId, placement="omit")
+      editorPanelSelfTest(tmp / "declared-review", "declared", "budget_hints", "review", "recovery_only", caseId)
+    else:
+      repairSelfTest(tmp,caseId)
+    if caseId in MissionRepairCases and caseId notin ShellRepairCases:
       editorPanelSelfTest(tmp / "hashline-react", "hashline", "standard", "react", "handoff", caseId)
       editorPanelSelfTest(tmp / "declared-review", "declared", "budget_hints", "review", "recovery_only", caseId)
     echo "Multilingual case controls passed"

@@ -326,3 +326,27 @@ process its system rights on other files and the network. A host giving the
 model a free command must provide appropriate isolation, for example a container
 process with restricted mounts and network. No free shell is registered by the
 CLI profile.
+
+### Optional native inspection shell
+
+For a trusted Git checkout whose complete tracked tree is readable by the
+agent, attach `inspectionShellModule(root)` alongside the ordinary workspace
+and work modules. The standard SDK facade exports it; no additional package
+or import is needed.
+
+```nim
+import nimagent
+
+let agent = newAgent(config = buildConfig(workspaceTools = false, modules = [
+  workspaceModule("./workspace"),
+  workModule("./workspace", @["src/main.py"], strategy = esDeclared),
+  inspectionShellModule("./workspace")]))
+```
+
+This Linux-native tool permits only fixed-argument literal Git search and
+tracked-file listing; it does not grant writes or arbitrary shell commands.
+The existing work tools still provide revision-bound reads and edits.
+The inspection grant covers the whole tracked tree; do not combine it with
+a narrower read mandate. It is not a sandbox for untrusted repository
+configuration. Use the explicitly confined shell facilities in
+[confinement.md](confinement.md) for broader subprocess capabilities.

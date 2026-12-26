@@ -128,14 +128,31 @@ import ./review_declared_omit_stable_budget_hints
 import ./review_declared_before_history_handoff_budget_hints
 import ./review_declared_before_history_recovery_only_budget_hints
 import ./review_declared_before_history_action_silent_budget_hints
+import ./react_hashline_omit_stable_inspection_shell
+import ./react_hashline_omit_stable_budget_hints_inspection_shell
+import ./react_hashline_before_history_recovery_only_inspection_shell
+import ./react_hashline_before_history_recovery_only_budget_hints_inspection_shell
+import ./react_declared_omit_stable_inspection_shell
+import ./react_declared_omit_stable_budget_hints_inspection_shell
+import ./react_declared_before_history_recovery_only_inspection_shell
+import ./react_declared_before_history_recovery_only_budget_hints_inspection_shell
+import ./review_hashline_omit_stable_inspection_shell
+import ./review_hashline_omit_stable_budget_hints_inspection_shell
+import ./review_hashline_before_history_recovery_only_inspection_shell
+import ./review_hashline_before_history_recovery_only_budget_hints_inspection_shell
+import ./review_declared_omit_stable_inspection_shell
+import ./review_declared_omit_stable_budget_hints_inspection_shell
+import ./review_declared_before_history_recovery_only_inspection_shell
+import ./review_declared_before_history_recovery_only_budget_hints_inspection_shell
 
 type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage: StorageBackend,
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
     commands: seq[ApprovedCommandSpec]): Agent {.nimcall.}
 
-proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = ""): string =
+proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false): string =
   architecture & "_" & editor & "_" & placement & "_" & ranking &
-    (if effortMode in ["", "standard"]: "" else: "_" & effortMode)
+    (if effortMode in ["", "standard"]: "" else: "_" & effortMode) &
+    (if inspection: "_inspection_shell" else: "")
 
 proc actualEffortMode*(config: AgentConfig): string =
   if config.budgetAwareEffort:
@@ -147,9 +164,9 @@ proc actualEffortMode*(config: AgentConfig): string =
   if config.effortComponents == {ecBudgetHints, ecReadHints, ecReserveReport, ecAuthorityStop}: return "guarded_report"
   return ""
 
-proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = ""): HarnessBuilder =
+proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false): HarnessBuilder =
   if effortMode notin ["", "standard", "budget_hints", "read_guidance", "reserve_report", "guarded_report", "budget_aware"]: return nil
-  case editorHarnessSource(architecture, editor, placement, ranking, effortMode)
+  case editorHarnessSource(architecture, editor, placement, ranking, effortMode, inspection)
   of "react_exact_omit_stable": react_exact_omit_stable.construct
   of "react_exact_before_history_progressive": react_exact_before_history_progressive.construct
   of "react_exact_before_history_handoff": react_exact_before_history_handoff.construct
@@ -278,4 +295,20 @@ proc editorHarness*(architecture, editor, placement, ranking: string, effortMode
   of "review_declared_before_history_handoff_budget_hints": review_declared_before_history_handoff_budget_hints.construct
   of "review_declared_before_history_recovery_only_budget_hints": review_declared_before_history_recovery_only_budget_hints.construct
   of "review_declared_before_history_action_silent_budget_hints": review_declared_before_history_action_silent_budget_hints.construct
+  of "react_hashline_omit_stable_inspection_shell": react_hashline_omit_stable_inspection_shell.construct
+  of "react_hashline_omit_stable_budget_hints_inspection_shell": react_hashline_omit_stable_budget_hints_inspection_shell.construct
+  of "react_hashline_before_history_recovery_only_inspection_shell": react_hashline_before_history_recovery_only_inspection_shell.construct
+  of "react_hashline_before_history_recovery_only_budget_hints_inspection_shell": react_hashline_before_history_recovery_only_budget_hints_inspection_shell.construct
+  of "react_declared_omit_stable_inspection_shell": react_declared_omit_stable_inspection_shell.construct
+  of "react_declared_omit_stable_budget_hints_inspection_shell": react_declared_omit_stable_budget_hints_inspection_shell.construct
+  of "react_declared_before_history_recovery_only_inspection_shell": react_declared_before_history_recovery_only_inspection_shell.construct
+  of "react_declared_before_history_recovery_only_budget_hints_inspection_shell": react_declared_before_history_recovery_only_budget_hints_inspection_shell.construct
+  of "review_hashline_omit_stable_inspection_shell": review_hashline_omit_stable_inspection_shell.construct
+  of "review_hashline_omit_stable_budget_hints_inspection_shell": review_hashline_omit_stable_budget_hints_inspection_shell.construct
+  of "review_hashline_before_history_recovery_only_inspection_shell": review_hashline_before_history_recovery_only_inspection_shell.construct
+  of "review_hashline_before_history_recovery_only_budget_hints_inspection_shell": review_hashline_before_history_recovery_only_budget_hints_inspection_shell.construct
+  of "review_declared_omit_stable_inspection_shell": review_declared_omit_stable_inspection_shell.construct
+  of "review_declared_omit_stable_budget_hints_inspection_shell": review_declared_omit_stable_budget_hints_inspection_shell.construct
+  of "review_declared_before_history_recovery_only_inspection_shell": review_declared_before_history_recovery_only_inspection_shell.construct
+  of "review_declared_before_history_recovery_only_budget_hints_inspection_shell": review_declared_before_history_recovery_only_budget_hints_inspection_shell.construct
   else: nil

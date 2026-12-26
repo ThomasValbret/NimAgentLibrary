@@ -110,7 +110,9 @@ when not defined(nimagentMinimal) and NimAgentProfile in ["standard", "cli"]:
   when NimAgentWithWorkspace:
     import nimagent/recipes
     import nimagent/context/documentary_module
-    export recipes, documentary_module
+    import nimagent/controls/shell_controls
+    import nimagent/tools/shell
+    export recipes, documentary_module, shell_controls, shell
 
 when defined(withDelegation):
   import nimagent/delegation

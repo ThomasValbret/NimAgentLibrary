@@ -25,6 +25,7 @@ type
     probe*: proc(request: ShellRequest, witness: JsonNode): EffectProbeResult {.closure.}
   ShellPolicy* = object
     modes*: set[ShellMode]
+    description*: string ## Optional host-owned instructions for the allowed argv contract.
     allowSubdirectories*: bool
     requireConfirmation*: bool = true
     timeoutMs*: int = 30_000
@@ -253,7 +254,7 @@ proc newShellTool*(root: string, session: Session, policy: ShellPolicy, stop:pro
     except CatchableError: discard
     EffectProbeResult(state:epsUnknown)
   result = Tool(name:"workShell", owner:"shell",
-    description:"Execute a host-authorized argv or explicit shell script. Process status does not prove command effects.",
+    description:(if policy.description.len > 0: policy.description else: "Execute a host-authorized argv or explicit shell script. Process status does not prove command effects."),
     schema:schema, securityLevel:policy.securityLevel, permissions:permissions,
     mandatoryConfirmation:policy.requireConfirmation, requiresResolvedActions:true, action:action)
   if verified:

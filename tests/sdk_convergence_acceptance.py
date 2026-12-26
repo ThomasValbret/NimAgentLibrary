@@ -15,6 +15,8 @@ import threading
 import time
 from sdk_acceptance import Fixture, OBSERVED, run
 
+from local_nimble import local_nimble
+
 ROOT = Path(__file__).resolve().parents[1]
 WIRE = []
 
@@ -200,7 +202,7 @@ def main():
 
             def install(source, name):
                 packages = folder / name
-                run(["nimble", f"--nimbleDir:{packages}", "-y", "install"], source, env)
+                run([*local_nimble(packages), "-y", "install"], source, env)
                 assert len(list((packages / "pkgs2").glob("nimagent-*/nimagent.nim"))) == 1
                 return packages
 

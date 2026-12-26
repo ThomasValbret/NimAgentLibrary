@@ -18,6 +18,8 @@ import time
 import http.server
 
 sys.dont_write_bytecode = True
+from local_nimble import local_nimble
+
 from sdk_acceptance import ROOT, OBSERVED, run
 from sdk_convergence_acceptance import ProtocolFixture as Fixture
 
@@ -120,7 +122,7 @@ def main():
                 version = re.search(r'^version\s*=\s*"([^"]+)"', (source / "nimagent.nimble").read_text(), re.M).group(1)
                 assert version == package_version, (revision, version, package_version)
                 packages = folder / "nimble-local"
-                step("install_local_package", [nimble, f"--nimbleDir:{packages}", "-y", "install"], source)
+                step("install_local_package", [*local_nimble(packages, nimble), "-y", "install"], source)
                 installed = list((packages / "pkgs2").glob(f"nimagent-{package_version}-*/nimagent.nim"))
                 assert len(installed) == 1 and not installed[0].is_symlink(), installed
                 assert not any(p.is_symlink() for p in installed[0].parent.rglob("*"))
@@ -138,9 +140,9 @@ def main():
                 shutil.copy2(source / "SOURCE_REVISION", consumer / "SDK_SOURCE_REVISION")
                 shutil.copy2(source / "tests/consumers/sdk_simple/main.nim", consumer / "fixture_agent.nim")
                 assert not consumer.is_relative_to(source) and not (consumer / "config.nims").exists()
-                path_output = step("check_installed_path", [nimble, f"--nimbleDir:{packages}", "path", "nimagent"], consumer)
+                path_output = step("check_installed_path", [*local_nimble(packages, nimble), "path", "nimagent"], consumer)
                 assert str(installed[0].parent) in path_output, path_output
-                step("compile_documented_consumer", [nimble, f"--nimbleDir:{packages}", "-y", "build", "-d:nimagentProfile=ollama", "--nimcache:build/nimcache-ollama"], consumer)
+                step("compile_documented_consumer", [*local_nimble(packages, nimble), "-y", "build", "-d:nimagentProfile=ollama", "--nimcache:build/nimcache-ollama"], consumer)
                 first_compile = round(time.perf_counter() - start, 3)
                 assert (consumer / "agent").is_file()
                 # Only a temporary source tree is moved; never mutate the actual repository.
@@ -149,7 +151,7 @@ def main():
                 source.rename(moved)
                 assert not source.exists() and moved.exists()
                 (consumer / "agent").unlink()
-                step("force_recompile_after_source_move", [nimble, f"--nimbleDir:{packages}", "-y", "build",
+                step("force_recompile_after_source_move", [*local_nimble(packages, nimble), "-y", "build",
                      "--forceBuild:on", "-d:nimagentProfile=ollama", "--nimcache:build/after-move"], consumer)
                 assert (consumer / "agent").is_file()
                 default_output = step("execute_documented_default_agent", [consumer / "agent"], consumer)
@@ -163,7 +165,7 @@ def main():
                                        (["-d:release", "-d:ssl"], "release-tls"),
                                        (["-d:nimagentMinimal"], "minimal"), (["-d:withCli"], "cli"),
                                        (["-d:nimagentMinimal", "-d:withCli"], "minimal-cli")]:
-                    step("compile_documented_profile", [nimble, f"--nimbleDir:{packages}", "-y", "build", *flags,
+                    step("compile_documented_profile", [*local_nimble(packages, nimble), "-y", "build", *flags,
                          f"--nimcache:build/nimcache-{profile}"], consumer)
                 evidence["channels"].append({"channel": channel, "source_moved": True,
                     "archive_without_git": channel == "archive", "consumer_manifest_verified": True,

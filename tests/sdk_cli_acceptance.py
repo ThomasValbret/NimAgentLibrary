@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import threading
 import time
+from local_nimble import local_nimble
+
 from sdk_acceptance import ROOT, run
 from sdk_convergence_acceptance import ProtocolFixture, terminal_session
 
@@ -201,7 +203,7 @@ def main():
                 shutil.copy2(source, consumer / source.name)
             source_hashes = {p.relative_to(ROOT / 'src'): hashlib.sha256(p.read_bytes()).digest()
                              for p in (ROOT / 'src').rglob('*.nim')}
-            run(['nimble', f'--nimbleDir:{packages}', '-y', 'install'], ROOT, env)
+            run([*local_nimble(packages), '-y', 'install'], ROOT, env)
             packages_found = list((packages / "pkgs2").glob("nimagent-*/nimagent.nim"))
             assert len(packages_found) == 1 and not consumer.is_relative_to(ROOT)
             installed = packages_found[0].parent

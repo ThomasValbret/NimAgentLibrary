@@ -235,6 +235,11 @@ def build_plan(revision, settings, toolchain, worker_sha):
             raise ValueError("Distinct budget-aware harness missing for planned configuration")
         if set(effort_modes) == set(ALL_EFFORT_MODES) and architectures != ["react"]:
             raise ValueError("Effort ablation has distinct ReAct harnesses only")
+    from catalogue_multilingual_fixtures import SHELL_CASES
+    if set(cases) & set(SHELL_CASES):
+        if (set(effort_modes) != set(FOCUSED_MODES) or
+                not set(arms) <= {("omit","stable"),("before_history","recovery_only")}):
+            raise ValueError("Inspection shell cases require the distinct focused harness panel")
     for repetition in range(1, total_rounds + 1):
         # Mixed panels rotate both case and lane order before later budget
         # censoring can concentrate on a single model/case. Keep old plans exact.
@@ -280,7 +285,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                 if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
                                 if effort: jobs[-1]["effort_mode"] = effort
                                 if editor_rounds or effort:
-                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "")
+                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if case in SHELL_CASES else "")
                                 if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
                                 if case in FAMILY_CASES:
                                     jobs[-1]["repetition_family"] = repetition_family(case, repetition)

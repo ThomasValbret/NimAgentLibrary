@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+from local_nimble import local_nimble
+
 from sdk_acceptance import ROOT, run
 
 
@@ -14,7 +16,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="nimagent-capabilities-") as directory:
         directory = Path(directory)
         packages = directory / "packages"
-        run(["nimble", f"--nimbleDir:{packages}", "-y", "install"], ROOT, env)
+        run([*local_nimble(packages), "-y", "install"], ROOT, env)
         consumer = directory / "consumer"
         consumer.mkdir()
         shutil.copy2(ROOT / "tests/consumers/sdk_capabilities/main.nim", consumer)

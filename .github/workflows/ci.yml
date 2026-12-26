@@ -413,6 +413,13 @@ jobs:
       - name: Setup Nim 2.4.0
         uses: ./.github/actions/setup-nim-linux
 
+      - name: Initialize isolated Nimble index for dependency-free acceptance
+        run: |
+          pkg="$RUNNER_TEMP/nimagent-acceptance-nimble"
+          mkdir -p "$pkg"
+          printf '[]\n' > "$pkg/packages_official.json"
+          printf 'NIMBLE_DIR=%s\n' "$pkg" >> "$GITHUB_ENV"
+
       - name: Setup Node for independent MCP development tests
         if: matrix.group == 'memory-mcp'
         uses: actions/setup-node@v4
@@ -430,35 +437,35 @@ jobs:
 
       - name: Verify installed SDK and terminal confirmation
         if: matrix.group == 'sdk'
-        run: nimble sdk_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_acceptance
 
       - name: Verify installed async tool metadata
         if: matrix.group == 'sdk'
-        run: nimble sdk_async_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_async_acceptance
 
       - name: Verify documented clone and archive installation
         if: matrix.group == 'installation'
-        run: nimble sdk_installation_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_installation_acceptance
 
       - name: Verify installed session budgets and provider transitions
         if: matrix.group == 'convergence-cli'
-        run: nimble sdk_convergence_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_convergence_acceptance
 
       - name: Verify CLI process outcomes and tagged model selection
         if: matrix.group == 'convergence-cli'
-        run: nimble sdk_cli_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_cli_acceptance
 
       - name: Verify and measure selective profiles
         if: matrix.group == 'profiles'
-        run: nimble sdk_profile_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_profile_acceptance
 
       - name: Verify installed shared capabilities and specialized imports
         if: matrix.group == 'profiles'
-        run: nimble sdk_capabilities_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" sdk_capabilities_acceptance
 
       - name: Verify installed composable work tools, context and procedures
         if: matrix.group == 'work-context'
-        run: nimble wave1_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" wave1_acceptance
 
       - name: Verify installed memory, MCP and delegation with independent server
         if: matrix.group == 'memory-mcp'
@@ -466,7 +473,7 @@ jobs:
 
       - name: Verify installed usage examples and independent campaign guards without inference
         if: matrix.group == 'usage'
-        run: nimble wave3_acceptance
+        run: nimble --offline --useSystemNim --nimbleDir:"$NIMBLE_DIR" wave3_acceptance
 
   # Preserve the old status-check name; a skipped/cancelled shard cannot turn it green.
   test:

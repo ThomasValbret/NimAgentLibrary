@@ -293,7 +293,7 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
   try:
     let adapter = if provider == nil: makeProvider(job) else: provider
     let builder = if harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
-      $job.cataloguePlacement, job.catalogueRanking, job.effortMode) else: nil
+      $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases) else: nil
     if builder != nil:
       result = builder(jobConfig(job), adapter, storage, session, approve, harnessRoot, editable, commands)
     else:
