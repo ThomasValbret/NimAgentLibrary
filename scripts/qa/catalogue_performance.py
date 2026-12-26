@@ -65,6 +65,7 @@ def journal_durations(path, expected):
             events = json.loads(archive.read(member))
             if not isinstance(events, list):
                 continue
+            child = bool(re.fullmatch(r"private/[A-Za-z0-9_-]+-child-[0-9]+-journal\.json", member.filename))
             for event in events:
                 if not isinstance(event, dict):
                     continue
@@ -72,10 +73,11 @@ def journal_durations(path, expected):
                 kind = event.get("kind")
                 if kind == "jekInferenceCompleted":
                     result["sdk_inference_ms"].append(duration)
+                    if child: result["sdk_child_inference_ms"].append(duration)
                 elif kind == "jekToolCompleted":
                     attrs = event.get("attributes") or {}
                     tool = attrs.get("toolName") if isinstance(attrs, dict) else None
-                    key = "sdk_verify_command_ms" if tool == "workCommand" else "sdk_other_tool_ms"
+                    key = "sdk_delegation_wait_ms" if tool == "consultWorkspace" else "sdk_verify_command_ms" if tool == "workCommand" else "sdk_other_tool_ms"
                     result[key].append(duration)
     return result
 

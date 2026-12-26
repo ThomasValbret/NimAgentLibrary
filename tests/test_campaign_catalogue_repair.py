@@ -91,6 +91,21 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(question_diagnostics({"repair":{"shell":receipt}})["repair_shell"],receipt)
         self.assertNotIn("repair_shell",question_diagnostics({"repair":{"shell":{**receipt,"successful":4}}}))
 
+    def test_delegate_panel_frozen_matched_fixtures(self):
+        import catalogue_multilingual_fixtures as multi
+        for ordinary,delegate in zip(multi.REPORT_CASES,multi.DELEGATE_CASES):
+            for rep in (1,2):
+                self.assertEqual(f.repair_files(ordinary,rep,False),f.repair_files(delegate,rep,False))
+        settings={**self.plan()["settings"],"cases":list(multi.REPORT_CASES+multi.DELEGATE_CASES),
+                  "corpus_profile":"standard","models":["deepseek-v4.1-flash:1017"],"architectures":["react","review"],"repetitions":2,"arms":["omit=stable","before_history=recovery_only"],
+                  "editor_modes":["hashline","declared"],"effort_modes":["standard","budget_hints"]}
+        settings.pop("catalogue_ranking")
+        settings.pop("placements")
+        plan=campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(plan["jobs"]),128)
+        for job in plan["jobs"]:
+            self.assertEqual(job["harness_source"].endswith("_delegation"),job["case_id"] in multi.DELEGATE_CASES)
+
     def test_matched_panel(self):
         p = self.plan()
         self.assertEqual(len(p["jobs"]),360)

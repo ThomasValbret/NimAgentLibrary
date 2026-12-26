@@ -3,7 +3,7 @@
 Nim eagerly processes the standard facade's exported constructors and their
 shared polymorphic store methods. An unused declaration must not link its
 activation/mutation entrypoints; the stripped profiles still exclude the
-whole optional source module. MCP and delegation remain independent imports.
+whole optional source module. MCP is an independent import; delegation is exposed in the standard façade.
 """
 import re
 import subprocess
@@ -43,3 +43,14 @@ def assert_work_isolated(profile, sdk, binary):
             "newWorkTools", "newProjectTools", "installDiscovery", "installRetrieval"])
     else:
         assert "nimagent/tools/work_tools.nim" not in sdk, "unused work implementation"
+
+
+def assert_delegation_isolated(profile, sdk, binary):
+    if profile == "standard":
+        # The public API is visible, but no child lifecycle may link unless a
+        # consumer explicitly declares or constructs a delegation.
+        assert_absent_entrypoints(binary, ["newDelegator", "newSubagent",
+            "startDelegation", "subagentModule", "resumeDelegation"])
+    else:
+        assert "nimagent/delegation.nim" not in sdk, "unused delegation extension"
+        assert not any(item.startswith("nimagent/delegation/") for item in sdk)

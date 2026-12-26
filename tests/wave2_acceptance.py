@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import time
 
-from consumer_isolation import assert_memory_isolated, linked_entrypoints
+from consumer_isolation import assert_memory_isolated, assert_delegation_isolated, linked_entrypoints
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -151,9 +151,12 @@ def main():
                 assert not any('sql_store.nim' in item or '/deep/' in item or '/lab/' in item or 'codezero/agent_app.nim' in item for item in sdk), sdk
                 if name == 'quickstart' or (name != 'composed' and not name.startswith('memory')):
                     assert_memory_isolated(profile, sdk, binary)
-                for extension, namespace in [('mcp', 'nimagent/mcp.nim'), ('delegation', 'nimagent/delegation.nim')]:
-                    if name == 'quickstart' or (name != 'composed' and not name.startswith(extension)):
-                        assert namespace not in sdk, f'unused {extension}: {sdk}'
+                if name == 'quickstart' or (name != 'composed' and not name.startswith('mcp')):
+                    assert 'nimagent/mcp.nim' not in sdk, f'unused MCP: {sdk}'
+                if name == 'quickstart' or (name != 'composed' and not name.startswith('delegation')):
+                    assert_delegation_isolated(profile, sdk, binary)
+                if name.startswith('delegation'):
+                    assert linked_entrypoints(binary, ['newDelegator','startDelegation']), 'delegation control must link a real lifecycle'
                 if name == 'memory-only':
                     assert linked_entrypoints(binary, ['createMemory']), 'symbol inspection must see a declared memory mutation'
                     assert 'nimagent/agent.nim' not in sdk and 'nimagent/core/runtime.nim' not in sdk, sdk

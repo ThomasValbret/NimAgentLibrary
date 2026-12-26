@@ -123,8 +123,9 @@ The [v1 contract](contracts/delegation.md) records exact guarantees and limits.
 
 ## Declare the subagent at host construction
 
-Compile with `-d:withDelegation` to expose the optional extension from the
-single `import nimagent`. This does not install any delegation tool by default.
+The standard and CLI profiles expose delegation through the single
+`import nimagent`; stripped/provider-only profiles can explicitly select
+`-d:withDelegation`. This does not install any delegation tool by default.
 Given a trusted, explicitly scoped `evidence` request and configured `provider`:
 
 ```nim
