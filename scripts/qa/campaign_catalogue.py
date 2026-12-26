@@ -154,7 +154,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
     if "effort_modes" in settings and (
             "editor_modes" not in settings or not isinstance(effort_modes,list)
             or any(not isinstance(m,str) for m in effort_modes) or len(effort_modes)!=len(set(effort_modes))
-            or set(effort_modes) not in (set(LEGACY_MODES),set(ALL_EFFORT_MODES),set(FOCUSED_MODES))):
+            or set(effort_modes) not in (set(LEGACY_MODES),set(ALL_EFFORT_MODES),set(FOCUSED_MODES),{"budget_hints"})):
         raise ValueError("Effort panel requires a supported matched panel and explicit editors")
     custom_arms = selected_arms(settings)
     parallelism = settings.get("parallelism", 1)
@@ -235,9 +235,9 @@ def build_plan(revision, settings, toolchain, worker_sha):
             raise ValueError("Distinct budget-aware harness missing for planned configuration")
         if set(effort_modes) == set(ALL_EFFORT_MODES) and architectures != ["react"]:
             raise ValueError("Effort ablation has distinct ReAct harnesses only")
-    from catalogue_multilingual_fixtures import SHELL_CASES, DELEGATE_CASES
-    if set(cases) & set(SHELL_CASES + DELEGATE_CASES):
-        if (set(effort_modes) != set(FOCUSED_MODES) or
+    from catalogue_multilingual_fixtures import SHELL_CASES, ALL_DELEGATE_CASES, delegation_profile
+    if set(cases) & set(SHELL_CASES + ALL_DELEGATE_CASES):
+        if (not set(effort_modes) <= set(FOCUSED_MODES) or
                 not set(arms) <= {("omit","stable"),("before_history","recovery_only")}):
             raise ValueError("Inspection shell cases require the distinct focused harness panel")
     for repetition in range(1, total_rounds + 1):
@@ -285,7 +285,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                 if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
                                 if effort: jobs[-1]["effort_mode"] = effort
                                 if editor_rounds or effort:
-                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if case in SHELL_CASES else "") + ("_delegation" if case in DELEGATE_CASES else "")
+                                    jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if case in SHELL_CASES else "") + ("_delegation" if case in ALL_DELEGATE_CASES else "") + ("_" + delegation_profile(case) if delegation_profile(case) else "")
                                 if mode != "stable" or paired: jobs[-1]["catalogue_ranking"] = mode
                                 if case in FAMILY_CASES:
                                     jobs[-1]["repetition_family"] = repetition_family(case, repetition)
@@ -313,11 +313,11 @@ def total_or_unknown(rows, key):
 
 
 def qualify_delegation_controls(plan, output, checkout, env, binary):
-    from catalogue_multilingual_fixtures import DELEGATE_CASES
+    from catalogue_multilingual_fixtures import ALL_DELEGATE_CASES
     from catalogue_repair_evidence import verify_workspace
     seen = set()
     for job in plan["jobs"]:
-        if job["case_id"] not in DELEGATE_CASES:
+        if job["case_id"] not in ALL_DELEGATE_CASES:
             continue
         key = (job["case_id"], job["placement"], job.get("catalogue_ranking", "stable"))
         if key in seen:

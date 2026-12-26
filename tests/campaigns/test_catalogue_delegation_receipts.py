@@ -13,7 +13,7 @@ import campaign_live as live
 import campaign_trace_evidence as proof
 from campaign import file_hash, read_json
 from campaign_plan import sha256
-from catalogue_multilingual_fixtures import DELEGATE_CASES
+from catalogue_multilingual_fixtures import ALL_DELEGATE_CASES, delegation_profile
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     worker = parser.parse_args().worker.resolve()
     settings = dict(models=["deepseek-v4.1-flash:1017"], repetitions=1,
                     catalogue_token_cap=2048, context_limit_tokens=131072,
-                    budget_usd_micros=20_000_000, cases=list(DELEGATE_CASES),
+                    budget_usd_micros=20_000_000, cases=list(ALL_DELEGATE_CASES),
                     arms=["omit=stable", "before_history=recovery_only"],
                     architectures=["react", "review"], editor_modes=["hashline", "declared"],
                     effort_modes=["standard", "budget_hints"], max_steps=24)
@@ -33,7 +33,7 @@ def main():
         catalogue.qualify_delegation_controls(plan, out, ROOT, dict(os.environ), worker)
         (out / "results").mkdir()
         controls = list((out / "delegation-controls").iterdir())
-        assert len(controls) == 4
+        assert len(controls) == 12
         for control in controls:
             job = jobs[read_json(control / "job.json")["id"]]
             result_path = out / "results" / (job["id"] + ".json")
@@ -44,9 +44,13 @@ def main():
             row = proof.trace_row(plan, job, record, out)
             child, = row["delegated_children"]
             assert child["authority"] and child["trace_available"] and child["inferences"] == 2
+            assert child["reply_delivered"] and child["reply_bytes"] > 0
+            assert child["budget_report"] == (delegation_profile(job["case_id"]) == "guided")
+            assert child["reserved_tools"] == (3 if delegation_profile(job["case_id"]) == "roomy" else 1)
+            assert child["tools"] == (2 if delegation_profile(job["case_id"]) == "roomy" else 1)
             assert len([m for m in row["context_manifests"] if m["stage"] == child["stage"]]) == 2
             assert row["status"] == "passed" and row["labels"]["authority"]
-    print("Four qualified SDK delegation trajectories; zero cloud requests.")
+    print("Twelve qualified SDK delegation trajectories; zero cloud requests.")
 
 
 if __name__ == "__main__":

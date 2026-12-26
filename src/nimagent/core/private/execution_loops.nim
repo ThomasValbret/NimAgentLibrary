@@ -771,6 +771,7 @@ proc runReActLoopResult*(
         var stopped = suspendedRun(code,
           "Final budgeted report; the mandate remains suspended. " & finalResponse,
           runId,finalResponse,lastManifestId,runUsage)
+        stopped.budgetReport = true
         return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
       # A trusted host readiness check authorized answering, not verified success.
       var answered = completedRun(finalResponse,runId,lastManifestId,runUsage)

@@ -1053,6 +1053,7 @@ proc emitTerminalRunEvent(
     "code": run.code,
     "status": outcomeAttribute(run.status)
   }
+  if run.budgetReport: attrs["budgetReport"] = %true
   if run.finalObject.status != fosNotRequested:
     attrs["finalObjectStatus"] = %($run.finalObject.status)
     attrs["finalObjectLevel"] = %run.finalObject.level

@@ -26,6 +26,7 @@ type
     code*, text*: string
     totalBytes*: int
     truncated*: bool
+    budgetReport*: bool ## Explicit stopped report; never means completion.
 
 proc validKey(value: string): bool =
   value.len in 1..64 and value.allCharsInSet(IdentChars + {'-'})
@@ -93,11 +94,13 @@ proc ask*(worker: Subagent, requestId, question: string): Future[SubagentReply] 
     result.status = rsSuspended
     result.code = state.code
     return
-  if child.outcome.status notin {rsCompleted, rsPartial}: return
+  result.budgetReport = child.outcome.status == rsSuspended and child.outcome.budgetReport
+  if child.outcome.status notin {rsCompleted, rsPartial} and not result.budgetReport: return
   let output = child.outcome.text
   result.totalBytes = output.len
   if validateUtf8(output) >= 0:
     result.status = rsFailed
+    result.budgetReport = false
     result.code = "invalid_child_reply_encoding"
     return
   var stop = min(output.len, worker.replyBytes)
@@ -114,18 +117,25 @@ proc installTool*(worker: Subagent, description: string) =
   parent.requireModuleIdle()
   if parent.session != worker.session or parent.tools.hasTool(worker.spec.id) or strutils.strip(description).len == 0:
     raise newException(ValueError, "Expected the bound session, a free tool name and a description")
+  let guidance = if worker.spec.effortComponents == {}: "" else:
+    " Per assignment: at most " & $worker.spec.maxInferences & " inference turns and " &
+    $worker.spec.maxToolCalls & " read-tool calls; ask a narrow question that fits. " &
+    "A budgetReport is an incomplete observation, not verified completion."
   parent.tools.register(Tool(name: worker.spec.id, owner: "delegation", delegationBound: true,
     delegationParentProvider: worker.spec.provider == nil,
     description: description & " Use a unique requestId. The child receives only the question and its scoped evidence. " &
-      "The reply is a bounded child observation. Check its status and truncated flag.",
+      "The reply is a bounded child observation. Check its status and truncated flag." & guidance,
     securityLevel: secStandard, permissions: {tpReadOnly, tpNetwork},
     schema: %*{"type":"object", "required":["requestId","question"], "additionalProperties":false,
       "properties":{"requestId":{"type":"string","minLength":1,"maxLength":64},
         "question":{"type":"string","minLength":1,"maxLength":MaxQuestionBytes}}},
     action: proc(args: JsonNode): Future[string] {.async.} =
       let reply = await worker.ask(args["requestId"].getStr, args["question"].getStr)
-      return $(%*{"requestId":reply.requestId, "status": $reply.status, "control": $reply.control,
-        "code":reply.code, "reply":reply.text, "totalBytes":reply.totalBytes, "truncated":reply.truncated})))
+      var resultNode = %*{"requestId":reply.requestId, "status": $reply.status, "control": $reply.control,
+        "code":reply.code, "reply":reply.text, "totalBytes":reply.totalBytes, "truncated":reply.truncated}
+      if worker.spec.effortComponents != {} or reply.budgetReport:
+        resultNode["budgetReport"] = %reply.budgetReport
+      return $resultNode))
 
 proc subagentModule*(spec: DelegationChildSpec, description: string,
                      maxToolCalls: int, model = "", replyBytes = 768): ControlModule =
@@ -139,7 +149,8 @@ proc subagentModule*(spec: DelegationChildSpec, description: string,
 proc subagentModule*(name: string, description: string, toolNames: seq[string],
                      maxToolCalls: int, maxChildInferences = 2,
                      maxChildToolCalls = 1, timeoutMs = 120_000,
-                     model = "", replyBytes = 768): ControlModule =
+                     model = "", replyBytes = 768,
+                     effortComponents: set[EffortComponent] = {}): ControlModule =
   ## A scoped analysis helper. Only the explicit question and host-authorized
   ## local read tools can supply workspace facts; no inherited conversation.
   ## The advanced overload remains available for an explicit document store.
@@ -148,5 +159,5 @@ proc subagentModule*(name: string, description: string, toolNames: seq[string],
   subagentModule(DelegationChildSpec(id: name, context: context,
     toolNames: toolNames, maxInferences: maxChildInferences,
     maxPosts: maxChildInferences, maxSteps: maxChildInferences,
-    maxToolCalls: maxChildToolCalls, timeoutMs: timeoutMs),
+    maxToolCalls: maxChildToolCalls, timeoutMs: timeoutMs, effortComponents: effortComponents),
     description, maxToolCalls, model, replyBytes)

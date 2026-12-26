@@ -31,6 +31,7 @@ type
     maxPosts*: int = 2
     maxToolCalls*: int = 1
     maxSteps*: int = 2
+    effortComponents*: set[EffortComponent] ## Explicit child-only SDK policy; empty preserves legacy behavior.
     timeoutMs*: int = 30_000
 
   DelegationChildResult* = object
@@ -73,14 +74,14 @@ proc usageJson(u: TokenUsage): JsonNode =
 proc runJson(r: RunResult): JsonNode =
   %*{"status": $r.status, "text": r.text, "code": r.code,
     "message": r.message, "runId": r.runId, "manifestId": r.manifestId,
-    "checkpointId": r.checkpointId, "usage": usageJson(r.usage)}
+    "checkpointId": r.checkpointId, "budgetReport": r.budgetReport, "usage": usageJson(r.usage)}
 
 proc parseRun(n: JsonNode): RunResult =
   RunResult(status: parseEnum[RunStatus](n["status"].getStr()),
     text: n["text"].getStr(), code: n["code"].getStr(),
     message: n["message"].getStr(), runId: n["runId"].getStr(),
     manifestId: n["manifestId"].getStr(), checkpointId: n["checkpointId"].getStr(),
-    usage: readStoredUsage(n["usage"]))
+    budgetReport: n{"budgetReport"}.getBool(), usage: readStoredUsage(n["usage"]))
 
 proc stateJson(s: DelegationResult): JsonNode =
   result = %*{"id": s.id, "parentSessionId": s.parentSessionId,
@@ -311,7 +312,7 @@ proc makeChild(h: DelegationHandle, index: int, spec: DelegationChildSpec): Agen
     else: getTempDir() / h.state.children[index].sessionId / "workspace"
   let cfg = AgentConfig(workspaceRoot: workspace, maxSteps: spec.maxSteps, maxContextTokens: spec.context.maxContextTokens,
     maxProviderSends: spec.maxInferences, maxProviderPosts: spec.maxPosts,
-    enableTracing: false, parallelToolCalls: false)
+    enableTracing: false, parallelToolCalls: false, effortComponents: spec.effortComponents)
   let child = newAgent(name = "delegate:" & spec.id, provider = spec.provider,
     session = newSession(storage = childStorage, sessionId = h.state.children[index].sessionId),
     tools = newToolRegistry(), config = cfg, storage = childStorage,

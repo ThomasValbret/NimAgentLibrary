@@ -6,6 +6,7 @@ import nimagent/lab/agent_models
 import nimagent/providers/[ollama, openai_compatible]
 import nimagent/utils/provider_send_registry
 import nimagent/utils/digest
+import nimagent/validation/strict_json
 import nimagent/controls/declarations
 import ./editor_harnesses/registry
 import ./self_service_oracles
@@ -293,7 +294,7 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
   try:
     let adapter = if provider == nil: makeProvider(job) else: provider
     let builder = if harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
-      $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases) else: nil
+      $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId)) else: nil
     if builder != nil:
       result = builder(jobConfig(job), adapter, storage, session, approve, harnessRoot, editable, commands)
     else:
@@ -458,6 +459,8 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
       let stage = label & "-child-" & $(evidence.children.len + 1)
       var row = %*{"stage":stage,"parent_stage":label,"delegation_ordinal":delegationOrdinal,"child_ordinal":childIndex + 1,
         "status":child["outcome"]["status"],
+        "run_code":child["outcome"]["code"], "budget_report":child["outcome"]{"budgetReport"}.getBool(),
+        "reply_delivered":newJNull(), "reply_bytes":newJNull(),
         "control":child["control"],"reserved_posts":state["reservedPosts"],
         "reserved_inferences":state["reservedInferences"],"reserved_tools":state["reservedToolCalls"],
         "trace_available":false,"authority":false,"inferences":newJNull(),"tools":newJNull()}
@@ -505,6 +508,24 @@ proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
         evidence.cachedKnown = false
         evidence.reasoningKnown = false
         evidence.auxiliaryUsageUnattributed = true
+      # Only correlate a completed parent tool response with this exact
+      # assignment. Observe bytes/status, never export the reply payload.
+      for entry in agent.session.entries:
+        if entry.message.role != Role.Tool or entry.message.toolName != "consultWorkspace" or
+            not agent.journal.actions.hasKey(entry.actionId): continue
+        let action = agent.journal.actions[entry.actionId]
+        if action.state != asCompleted or action.sessionId != agent.session.sessionId or
+            action.runId != entry.runId or action.artifactId != entry.artifactId or
+            action.toolCallId != entry.message.toolCallId: continue
+        try:
+          let reply = parseStrictObject(agent.session.getFullEntryContent(entry))
+          if id != "subagent:consultWorkspace:" & reply{"requestId"}.getStr(): continue
+          if reply{"status"}.getStr != child["outcome"]["status"].getStr or
+              reply{"control"}.getStr != child["control"].getStr: continue
+          let content = reply{"reply"}.getStr()
+          row["reply_delivered"] = %(content.len > 0)
+          row["reply_bytes"] = %content.len
+        except CatchableError: discard
       evidence.children.add(row)
 
 proc metrics*(evidence: WorkerEvidence): JsonNode =
