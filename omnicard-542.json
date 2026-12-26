@@ -1,0 +1,54 @@
+{
+  "number": 542,
+  "version": "781c9680f227245c83a0bd67e91d5ebd7b489ed8",
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "resumable": true,
+    "providers": [
+      "ollama"
+    ],
+    "key_file": true,
+    "independent": true,
+    "required_model_parallelism": 10,
+    "parameters": {
+      "catalogue-tokens": 2048,
+      "context-limit": 131072,
+      "max-steps": 64,
+      "cases": [
+        "catalogue-code-repair-python-clamp-mission-report",
+        "catalogue-code-repair-javascript-affine-mission-report",
+        "catalogue-code-repair-python-clamp-mission-report-delegate-roomy",
+        "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy",
+        "catalogue-code-repair-python-clamp-mission-report-delegate-extended",
+        "catalogue-code-repair-javascript-affine-mission-report-delegate-extended"
+      ],
+      "arms": [
+        "omit=stable",
+        "before_history=recovery_only"
+      ],
+      "architectures": [
+        "review"
+      ],
+      "editor-modes": [
+        "declared"
+      ],
+      "effort-modes": [
+        "budget_hints"
+      ],
+      "models": [
+        "deepseek-v4.1-flash:1017",
+        "gpt-oss:120b",
+        "glm-5.3-flash",
+        "mimo-v2.6-pro"
+      ],
+      "repetitions": 2,
+      "parallelism": 10,
+      "inference-pool": "inference-ollama",
+      "inference-wait-seconds": 60,
+      "output-tokens": 8192
+    }
+  },
+  "budget_usd": 20
+}
