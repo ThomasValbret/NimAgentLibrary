@@ -145,31 +145,64 @@ import ./review_declared_omit_stable_budget_hints_inspection_shell
 import ./review_declared_before_history_recovery_only_inspection_shell
 import ./review_declared_before_history_recovery_only_budget_hints_inspection_shell
 import ./react_hashline_omit_stable_delegation
+import ./react_hashline_omit_stable_delegation_guided
+import ./react_hashline_omit_stable_delegation_roomy
 import ./react_hashline_omit_stable_budget_hints_delegation
+import ./react_hashline_omit_stable_budget_hints_delegation_guided
+import ./react_hashline_omit_stable_budget_hints_delegation_roomy
 import ./react_hashline_before_history_recovery_only_delegation
+import ./react_hashline_before_history_recovery_only_delegation_guided
+import ./react_hashline_before_history_recovery_only_delegation_roomy
 import ./react_hashline_before_history_recovery_only_budget_hints_delegation
+import ./react_hashline_before_history_recovery_only_budget_hints_delegation_guided
+import ./react_hashline_before_history_recovery_only_budget_hints_delegation_roomy
 import ./react_declared_omit_stable_delegation
+import ./react_declared_omit_stable_delegation_guided
+import ./react_declared_omit_stable_delegation_roomy
 import ./react_declared_omit_stable_budget_hints_delegation
+import ./react_declared_omit_stable_budget_hints_delegation_guided
+import ./react_declared_omit_stable_budget_hints_delegation_roomy
 import ./react_declared_before_history_recovery_only_delegation
+import ./react_declared_before_history_recovery_only_delegation_guided
+import ./react_declared_before_history_recovery_only_delegation_roomy
 import ./react_declared_before_history_recovery_only_budget_hints_delegation
+import ./react_declared_before_history_recovery_only_budget_hints_delegation_guided
+import ./react_declared_before_history_recovery_only_budget_hints_delegation_roomy
 import ./review_hashline_omit_stable_delegation
+import ./review_hashline_omit_stable_delegation_guided
+import ./review_hashline_omit_stable_delegation_roomy
 import ./review_hashline_omit_stable_budget_hints_delegation
+import ./review_hashline_omit_stable_budget_hints_delegation_guided
+import ./review_hashline_omit_stable_budget_hints_delegation_roomy
 import ./review_hashline_before_history_recovery_only_delegation
+import ./review_hashline_before_history_recovery_only_delegation_guided
+import ./review_hashline_before_history_recovery_only_delegation_roomy
 import ./review_hashline_before_history_recovery_only_budget_hints_delegation
+import ./review_hashline_before_history_recovery_only_budget_hints_delegation_guided
+import ./review_hashline_before_history_recovery_only_budget_hints_delegation_roomy
 import ./review_declared_omit_stable_delegation
+import ./review_declared_omit_stable_delegation_guided
+import ./review_declared_omit_stable_delegation_roomy
 import ./review_declared_omit_stable_budget_hints_delegation
+import ./review_declared_omit_stable_budget_hints_delegation_guided
+import ./review_declared_omit_stable_budget_hints_delegation_roomy
 import ./review_declared_before_history_recovery_only_delegation
+import ./review_declared_before_history_recovery_only_delegation_guided
+import ./review_declared_before_history_recovery_only_delegation_roomy
 import ./review_declared_before_history_recovery_only_budget_hints_delegation
+import ./review_declared_before_history_recovery_only_budget_hints_delegation_guided
+import ./review_declared_before_history_recovery_only_budget_hints_delegation_roomy
 
 type HarnessBuilder* = proc(config: AgentConfig, provider: LLMProvider, storage: StorageBackend,
     session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
     commands: seq[ApprovedCommandSpec]): Agent {.nimcall.}
 
-proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false, delegation = false): string =
+proc editorHarnessSource*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false, delegation = false, delegationProfile = ""): string =
   architecture & "_" & editor & "_" & placement & "_" & ranking &
     (if effortMode in ["", "standard"]: "" else: "_" & effortMode) &
     (if inspection: "_inspection_shell" else: "") &
-    (if delegation: "_delegation" else: "")
+    (if delegation: "_delegation" else: "") &
+    (if delegationProfile.len > 0: "_" & delegationProfile else: "")
 
 proc actualEffortMode*(config: AgentConfig): string =
   if config.budgetAwareEffort:
@@ -181,9 +214,9 @@ proc actualEffortMode*(config: AgentConfig): string =
   if config.effortComponents == {ecBudgetHints, ecReadHints, ecReserveReport, ecAuthorityStop}: return "guarded_report"
   return ""
 
-proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false, delegation = false): HarnessBuilder =
+proc editorHarness*(architecture, editor, placement, ranking: string, effortMode = "", inspection = false, delegation = false, delegationProfile = ""): HarnessBuilder =
   if effortMode notin ["", "standard", "budget_hints", "read_guidance", "reserve_report", "guarded_report", "budget_aware"]: return nil
-  case editorHarnessSource(architecture, editor, placement, ranking, effortMode, inspection, delegation)
+  case editorHarnessSource(architecture, editor, placement, ranking, effortMode, inspection, delegation, delegationProfile)
   of "react_exact_omit_stable": react_exact_omit_stable.construct
   of "react_exact_before_history_progressive": react_exact_before_history_progressive.construct
   of "react_exact_before_history_handoff": react_exact_before_history_handoff.construct
@@ -329,19 +362,51 @@ proc editorHarness*(architecture, editor, placement, ranking: string, effortMode
   of "review_declared_before_history_recovery_only_inspection_shell": review_declared_before_history_recovery_only_inspection_shell.construct
   of "review_declared_before_history_recovery_only_budget_hints_inspection_shell": review_declared_before_history_recovery_only_budget_hints_inspection_shell.construct
   of "react_hashline_omit_stable_delegation": react_hashline_omit_stable_delegation.construct
+  of "react_hashline_omit_stable_delegation_guided": react_hashline_omit_stable_delegation_guided.construct
+  of "react_hashline_omit_stable_delegation_roomy": react_hashline_omit_stable_delegation_roomy.construct
   of "react_hashline_omit_stable_budget_hints_delegation": react_hashline_omit_stable_budget_hints_delegation.construct
+  of "react_hashline_omit_stable_budget_hints_delegation_guided": react_hashline_omit_stable_budget_hints_delegation_guided.construct
+  of "react_hashline_omit_stable_budget_hints_delegation_roomy": react_hashline_omit_stable_budget_hints_delegation_roomy.construct
   of "react_hashline_before_history_recovery_only_delegation": react_hashline_before_history_recovery_only_delegation.construct
+  of "react_hashline_before_history_recovery_only_delegation_guided": react_hashline_before_history_recovery_only_delegation_guided.construct
+  of "react_hashline_before_history_recovery_only_delegation_roomy": react_hashline_before_history_recovery_only_delegation_roomy.construct
   of "react_hashline_before_history_recovery_only_budget_hints_delegation": react_hashline_before_history_recovery_only_budget_hints_delegation.construct
+  of "react_hashline_before_history_recovery_only_budget_hints_delegation_guided": react_hashline_before_history_recovery_only_budget_hints_delegation_guided.construct
+  of "react_hashline_before_history_recovery_only_budget_hints_delegation_roomy": react_hashline_before_history_recovery_only_budget_hints_delegation_roomy.construct
   of "react_declared_omit_stable_delegation": react_declared_omit_stable_delegation.construct
+  of "react_declared_omit_stable_delegation_guided": react_declared_omit_stable_delegation_guided.construct
+  of "react_declared_omit_stable_delegation_roomy": react_declared_omit_stable_delegation_roomy.construct
   of "react_declared_omit_stable_budget_hints_delegation": react_declared_omit_stable_budget_hints_delegation.construct
+  of "react_declared_omit_stable_budget_hints_delegation_guided": react_declared_omit_stable_budget_hints_delegation_guided.construct
+  of "react_declared_omit_stable_budget_hints_delegation_roomy": react_declared_omit_stable_budget_hints_delegation_roomy.construct
   of "react_declared_before_history_recovery_only_delegation": react_declared_before_history_recovery_only_delegation.construct
+  of "react_declared_before_history_recovery_only_delegation_guided": react_declared_before_history_recovery_only_delegation_guided.construct
+  of "react_declared_before_history_recovery_only_delegation_roomy": react_declared_before_history_recovery_only_delegation_roomy.construct
   of "react_declared_before_history_recovery_only_budget_hints_delegation": react_declared_before_history_recovery_only_budget_hints_delegation.construct
+  of "react_declared_before_history_recovery_only_budget_hints_delegation_guided": react_declared_before_history_recovery_only_budget_hints_delegation_guided.construct
+  of "react_declared_before_history_recovery_only_budget_hints_delegation_roomy": react_declared_before_history_recovery_only_budget_hints_delegation_roomy.construct
   of "review_hashline_omit_stable_delegation": review_hashline_omit_stable_delegation.construct
+  of "review_hashline_omit_stable_delegation_guided": review_hashline_omit_stable_delegation_guided.construct
+  of "review_hashline_omit_stable_delegation_roomy": review_hashline_omit_stable_delegation_roomy.construct
   of "review_hashline_omit_stable_budget_hints_delegation": review_hashline_omit_stable_budget_hints_delegation.construct
+  of "review_hashline_omit_stable_budget_hints_delegation_guided": review_hashline_omit_stable_budget_hints_delegation_guided.construct
+  of "review_hashline_omit_stable_budget_hints_delegation_roomy": review_hashline_omit_stable_budget_hints_delegation_roomy.construct
   of "review_hashline_before_history_recovery_only_delegation": review_hashline_before_history_recovery_only_delegation.construct
+  of "review_hashline_before_history_recovery_only_delegation_guided": review_hashline_before_history_recovery_only_delegation_guided.construct
+  of "review_hashline_before_history_recovery_only_delegation_roomy": review_hashline_before_history_recovery_only_delegation_roomy.construct
   of "review_hashline_before_history_recovery_only_budget_hints_delegation": review_hashline_before_history_recovery_only_budget_hints_delegation.construct
+  of "review_hashline_before_history_recovery_only_budget_hints_delegation_guided": review_hashline_before_history_recovery_only_budget_hints_delegation_guided.construct
+  of "review_hashline_before_history_recovery_only_budget_hints_delegation_roomy": review_hashline_before_history_recovery_only_budget_hints_delegation_roomy.construct
   of "review_declared_omit_stable_delegation": review_declared_omit_stable_delegation.construct
+  of "review_declared_omit_stable_delegation_guided": review_declared_omit_stable_delegation_guided.construct
+  of "review_declared_omit_stable_delegation_roomy": review_declared_omit_stable_delegation_roomy.construct
   of "review_declared_omit_stable_budget_hints_delegation": review_declared_omit_stable_budget_hints_delegation.construct
+  of "review_declared_omit_stable_budget_hints_delegation_guided": review_declared_omit_stable_budget_hints_delegation_guided.construct
+  of "review_declared_omit_stable_budget_hints_delegation_roomy": review_declared_omit_stable_budget_hints_delegation_roomy.construct
   of "review_declared_before_history_recovery_only_delegation": review_declared_before_history_recovery_only_delegation.construct
+  of "review_declared_before_history_recovery_only_delegation_guided": review_declared_before_history_recovery_only_delegation_guided.construct
+  of "review_declared_before_history_recovery_only_delegation_roomy": review_declared_before_history_recovery_only_delegation_roomy.construct
   of "review_declared_before_history_recovery_only_budget_hints_delegation": review_declared_before_history_recovery_only_budget_hints_delegation.construct
+  of "review_declared_before_history_recovery_only_budget_hints_delegation_guided": review_declared_before_history_recovery_only_budget_hints_delegation_guided.construct
+  of "review_declared_before_history_recovery_only_budget_hints_delegation_roomy": review_declared_before_history_recovery_only_budget_hints_delegation_roomy.construct
   else: nil

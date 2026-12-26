@@ -106,6 +106,28 @@ class RepairTests(unittest.TestCase):
         for job in plan["jobs"]:
             self.assertEqual(job["harness_source"].endswith("_delegation"),job["case_id"] in multi.DELEGATE_CASES)
 
+    def test_guided_delegation_panel_matches_parent_budget_and_corpus(self):
+        import catalogue_multilingual_fixtures as multi
+        for ordinary, legacy, guided, roomy in zip(multi.REPORT_CASES, multi.DELEGATE_CASES,
+                multi.GUIDED_DELEGATE_CASES, multi.ROOMY_DELEGATE_CASES):
+            for rep in (1, 2):
+                corpora = [f.repair_files(case, rep, False) for case in (ordinary, legacy, guided, roomy)]
+                self.assertTrue(all(corpus == corpora[0] for corpus in corpora))
+        settings={**self.plan()["settings"],"cases":list(multi.REPORT_CASES+multi.ALL_DELEGATE_CASES),
+                  "corpus_profile":"standard","models":["deepseek-v4.1-flash:1017","gpt-oss:120b","glm-5.3-flash","mimo-v2.6-pro"],
+                  "architectures":["react","review"],"repetitions":2,"max_steps":24,
+                  "arms":["omit=stable","before_history=recovery_only"],
+                  "editor_modes":["hashline","declared"],"effort_modes":["budget_hints"]}
+        settings.pop("catalogue_ranking")
+        settings.pop("placements")
+        plan=campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(plan["jobs"]),512)
+        self.assertEqual({job["max_posts"] for job in plan["jobs"]}, {24})
+        for job in plan["jobs"]:
+            profile=multi.delegation_profile(job["case_id"])
+            if profile:
+                self.assertTrue(job["harness_source"].endswith("_delegation_"+profile))
+
     def test_matched_panel(self):
         p = self.plan()
         self.assertEqual(len(p["jobs"]),360)

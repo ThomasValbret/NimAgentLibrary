@@ -172,10 +172,10 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   let ranking = CatalogueRanking(mode:parseEnum[CatalogueRankingMode](job.catalogueRanking))
   let strategy = if job.editorMode.len == 0: esExact else: parseEnum[EditStrategy]("es" & job.editorMode.capitalizeAscii)
   let commands = @[approvedCommand("verify",python,args,timeoutMs=60_000)]
-  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases)
+  let builder = editorHarness(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId))
   if job.raw.hasKey("harness_source"):
     if builder == nil or job.raw["harness_source"].getStr !=
-        editorHarnessSource(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases):
+        editorHarnessSource(job.architecture, job.editorMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId)):
       raise newException(ValueError,"Frozen distinct harness is missing or mismatched")
   let agent = makeAgent(job,"catalogue",modules = (if builder != nil: @[] else:
     codeWorkModules(root,editable,commands, ranking,strategy, catalogueEditAnchors = job.editorMode.len > 0)),
@@ -287,7 +287,7 @@ proc runRepair*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvide
   if job.editorMode.len > 0:
     result.checks["editor_mode"] = %actualMode
     if builder != nil:
-      result.checks["harness_source"] = %editorHarnessSource(job.architecture, actualMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases)
+      result.checks["harness_source"] = %editorHarnessSource(job.architecture, actualMode, $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId))
     if job.effortMode.len > 0:
       result.checks["effort_mode"] = %actualEffortMode(agent.config)
     var exactTargets, missingFinalLf, otherTargets = 0
@@ -325,13 +325,18 @@ method modelSelectionId(p: RepairScriptProvider): string = "fixture:catalogue-re
 method knownContextTokens(p: RepairScriptProvider): int = 32768
 method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNode,
     forceJson:bool,requestOptions:GenerationOptions): Future[Message] {.async.} =
-  if p.caseId in DelegateRepairCases and "consultWorkspace" notin $toolsSchema:
+  if p.caseId in DelegateRepairCases and (toolsSchema == nil or "consultWorkspace" notin $toolsSchema):
     inc p.childCalls
     if p.childCalls == 1:
       doAssert "workRead" in $toolsSchema and "workEdit" notin $toolsSchema
       let target = repairTargets(p.caseId,p.repetition)[0]
-      return assistantMsg("", @[ToolCall(id:"child-read",name:"workRead",
-        arguments: $(%*{"path":repairFixture(p.caseId,p.repetition)[target].name}))])
+      var reads = @[ToolCall(id:"child-read",name:"workRead",
+        arguments: $(%*{"path":repairFixture(p.caseId,p.repetition)[target].name}))]
+      if delegationProfile(p.caseId) == "roomy":
+        let second = repairTargets(p.caseId,p.repetition)[1]
+        reads.add(ToolCall(id:"child-read-2",name:"workRead",
+          arguments: $(%*{"path":repairFixture(p.caseId,p.repetition)[second].name})))
+      return assistantMsg("", reads)
     return assistantMsg("Inspected the requested file; compare with the governing policy.")
   let delegation = p.caseId in DelegateRepairCases
   let inspection = p.caseId in ShellRepairCases or delegation
@@ -408,6 +413,7 @@ proc scriptedDelegationReceipt*(job: CampaignJob, evidence: WorkerEvidence): Cas
   result = runRepair(job, evidence, provider)
   doAssert provider.childCalls == 2 and evidence.children.len == 1
   doAssert evidence.children[0]["trace_available"].getBool
+  doAssert evidence.children[0]["reply_delivered"].getBool, $evidence.children
   doAssert result.checks["quality_success"].getBool, $result.checks
 
 proc repairSelfTest*(tmp: string, multiCase = "") =
@@ -499,7 +505,7 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
   if effort.len > 0:
     raw["effort_mode"] = %effort
     raw["catalogue_ranking"] = %rank
-    raw["harness_source"] = %editorHarnessSource(architecture,mode,placement,rank,effort,caseId in ShellRepairCases, caseId in DelegateRepairCases)
+    raw["harness_source"] = %editorHarnessSource(architecture,mode,placement,rank,effort,caseId in ShellRepairCases, caseId in DelegateRepairCases, delegationProfile(caseId))
   let job = parseJob(raw)
   job.bindWorkspace()
   let provider = RepairScriptProvider(caseId:caseId,repetition:4,editorMode:mode,
@@ -525,7 +531,9 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
     doAssert provider.childCalls == 2, "Child must perform real independent SDK decisions"
     doAssert evidence.children.len == 1 and evidence.children[0]["trace_available"].getBool, $evidence.children
     doAssert evidence.children[0]["inferences"].getInt == 2
-    doAssert evidence.children[0]["tools"].getInt == 1
-    doAssert evidence.children[0]["status"].getStr == "rsCompleted"
+    doAssert evidence.children[0]["tools"].getInt == (if delegationProfile(caseId) == "roomy": 2 else: 1)
+    doAssert evidence.children[0]["status"].getStr == (if delegationProfile(caseId) == "guided": "rsSuspended" else: "rsCompleted")
+    doAssert evidence.children[0]["budget_report"].getBool == (delegationProfile(caseId) == "guided")
+    doAssert evidence.children[0]["reply_delivered"].getBool
     doAssert evidence.children[0]["authority"].getBool, $evidence.children
   echo "PASS declared editor panel ",mode," ",effort

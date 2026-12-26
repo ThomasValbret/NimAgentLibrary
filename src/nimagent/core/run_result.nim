@@ -52,6 +52,7 @@ type
     manifestId*: string      ## Manifest of the phase that explains the outcome
     usage*: TokenUsage       ## Per-execution usage; `isReported` distinguishes absent vs zero
     checkpointId*: string    ## Set only when a checkpoint for this runId exists
+    budgetReport*: bool     ## An explicit answer-only suspended report, not goal completion.
     finalObject*: FinalObjectPresentation ## Independent from protocol run status.
 
 proc completedRun*(

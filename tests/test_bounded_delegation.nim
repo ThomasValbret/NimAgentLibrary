@@ -10,6 +10,7 @@ type FixtureProvider = ref object of LLMProvider
   fail: bool
   truncated: bool
   calls: int
+  batchSize: int = 1
   captures: seq[string]
   starts: ref seq[string]
 
@@ -24,8 +25,11 @@ method generate(p: FixtureProvider, messages: seq[Message], toolsSchema: JsonNod
   if p.delayMs > 0: await sleepAsync(p.delayMs)
   if p.fail: raise newException(IOError, "fixture provider failed")
   if p.tool.len > 0 and p.calls == 1:
-    return assistantMsg("", @[ToolCall(id: p.label & "-read", name: p.tool, arguments: (if p.toolArgs.len > 0: p.toolArgs else: "{}"))],
-      usage = TokenUsage(totalTokens: 3, isReported: true))
+    var calls: seq[ToolCall]
+    for i in 0..<p.batchSize:
+      calls.add(ToolCall(id: p.label & "-read-" & $i, name: p.tool,
+        arguments: (if p.toolArgs.len > 0: p.toolArgs else: "{}")))
+    return assistantMsg("", calls, usage = TokenUsage(totalTokens: 3, isReported: true))
   result = assistantMsg(p.label & " verified", usage = TokenUsage(totalTokens: 3, isReported: true))
   if p.truncated: result.finishReason = "length"
 
@@ -144,6 +148,41 @@ else:
       check p.toolCallBudget.reservedCount == 2
       check p.session.providerSends.reservedCount <= 6
       check p.session.providerPosts.reservedCount <= 6
+
+    test "guided subagent preserves a stopped evidence report without overspending":
+      for batchSize in [1, 2]:
+        var effects: ref int
+        new(effects)
+        let p = parent(@[readTool("read", effects)], sends = 4, posts = 4)
+        let fixture = provider("guided", "read")
+        fixture.batchSize = batchSize
+        var policy = spec("consult", fixture, @["read"], 2)
+        policy.effortComponents = {ecBudgetHints, ecReserveReport}
+        let worker = newDelegator(p, 2).newSubagent(policy)
+        let reply = waitFor worker.ask("one", "Inspect the authorized fixture")
+        check fixture.calls == 2
+        check effects[] == (if batchSize == 1: 1 else: 0)
+        check reply.status == rsSuspended
+        check reply.control == dcStoppedConfirmed
+        check reply.budgetReport and reply.text == "guided verified"
+        check "At most 1 shared tool calls remain" in fixture.captures[0]
+        check p.session.providerSends.reservedCount == 2
+        check p.toolCallBudget.reservedCount == 1
+        check worker.resume("one").snapshot().children[0].outcome.budgetReport
+
+    test "ordinary suspension cannot masquerade as an explicit evidence report":
+      var effects: ref int
+      new(effects)
+      let p = parent(@[readTool("read", effects)], sends = 4, posts = 4)
+      let fixture = provider("legacy", "read")
+      fixture.batchSize = 2
+      let worker = newDelegator(p, 2).newSubagent(spec("consult", fixture, @["read"], 2))
+      let reply = waitFor worker.ask("one", "Inspect the authorized fixture")
+      check reply.status == rsSuspended
+      check not reply.budgetReport
+      check reply.text.len == 0
+      check effects[] == 1
+      check fixture.calls == 1
 
     test "one failed child stays failed and is correlated with its own parent":
       let p = parent(sends = 2, posts = 2)

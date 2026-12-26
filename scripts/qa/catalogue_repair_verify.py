@@ -217,7 +217,7 @@ def verify_multilingual(case,repetition,digest,parsed,hidden,*,rustc=None):
     reach a compiler/interpreter. SQLite receives only generated statements.
     """
     lang,mode = multi.variant(case)
-    full_report = case in multi.REPORT_CASES + multi.SHELL_CASES + multi.DELEGATE_CASES and not hidden
+    full_report = case in multi.REPORT_CASES + multi.SHELL_CASES + multi.ALL_DELEGATE_CASES and not hidden
     samples = (2,4,7,11,23,49,91,107) if hidden else (0,1,3,5,9,17,80,100)
     expected = [(i,q,multi.value(mode,q,repair_coefficients(i,repetition))) for i in parsed for q in samples]
     if lang == "sql":

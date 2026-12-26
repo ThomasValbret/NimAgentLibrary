@@ -419,6 +419,16 @@ def effective_config(result, job, plan):
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
     if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
     if "effort_mode" in job: descriptor["effort_mode"] = job["effort_mode"]
+    from catalogue_multilingual_fixtures import ALL_DELEGATE_CASES, delegation_profile
+    if job.get("case_id") in ALL_DELEGATE_CASES:
+        profile = delegation_profile(job["case_id"]) or "legacy"
+        descriptor["delegation_profile"] = profile
+        descriptor["declared_child_budget"] = {
+            "inferences":4 if profile == "roomy" else 2,
+            "posts":4 if profile == "roomy" else 2,
+            "tools":3 if profile == "roomy" else 1,
+            "effort_components":[] if profile == "legacy" else ["ecBudgetHints","ecReserveReport"]}
+
     graph = configuration_graph(config)
     if graph is not None: descriptor["structure_sha256"] = sha256(graph)
     return descriptor, sha256(descriptor) if config else None
@@ -433,6 +443,10 @@ def delegated_projection(metrics, archive, manifests):
             raise ValueError("Invalid delegated child stage")
         row = {"stage":stage,"parent_stage":parent,
                "status":allowed(child.get("status"),RUN_STATUSES,None),
+               "run_code":allowed(child.get("run_code"),RUN_CODES | {""},None),
+               "budget_report":child.get("budget_report") if type(child.get("budget_report")) is bool else None,
+               "reply_delivered":child.get("reply_delivered") if type(child.get("reply_delivered")) is bool else None,
+               "reply_bytes":integer(child.get("reply_bytes")),
                "control":allowed(child.get("control"),{"dcRunning","dcCancellationRequested","dcStoppedConfirmed","dcIndeterminate"},None),
                "authority":child.get("authority") is True,
                "not_launched":child.get("not_launched") is True,

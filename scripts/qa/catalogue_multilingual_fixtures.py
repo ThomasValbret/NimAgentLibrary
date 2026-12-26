@@ -8,15 +8,21 @@ FIRST_FAILURE_CASES = (PREFIX + "python-clamp-mission", PREFIX + "javascript-aff
 REPORT_CASES = tuple(case + "-report" for case in FIRST_FAILURE_CASES)
 SHELL_CASES = tuple(case + "-shell" for case in REPORT_CASES)
 DELEGATE_CASES = tuple(case + "-delegate" for case in REPORT_CASES)
-MISSION_CASES = FIRST_FAILURE_CASES + REPORT_CASES + SHELL_CASES + DELEGATE_CASES
+GUIDED_DELEGATE_CASES = tuple(case + "-delegate-guided" for case in REPORT_CASES)
+ROOMY_DELEGATE_CASES = tuple(case + "-delegate-roomy" for case in REPORT_CASES)
+ALL_DELEGATE_CASES = DELEGATE_CASES + GUIDED_DELEGATE_CASES + ROOMY_DELEGATE_CASES
+MISSION_CASES = FIRST_FAILURE_CASES + REPORT_CASES + SHELL_CASES + ALL_DELEGATE_CASES
 ALL_CASES = CASES + MISSION_CASES
 EXTENSIONS = {"python":".py","typescript":".ts","javascript":".js","rust":".rs","c":".c","sql":".sql"}
 
 
+def delegation_profile(case):
+    return "guided" if case in GUIDED_DELEGATE_CASES else "roomy" if case in ROOMY_DELEGATE_CASES else ""
+
 def variant(case):
     if case not in ALL_CASES:
         raise ValueError("Unknown multilingual repair case")
-    return tuple(case[len(PREFIX):].removesuffix("-delegate").removesuffix("-shell").removesuffix("-report").removesuffix("-mission").split("-",1))
+    return tuple(case[len(PREFIX):].removesuffix("-guided").removesuffix("-roomy").removesuffix("-delegate").removesuffix("-shell").removesuffix("-report").removesuffix("-mission").split("-",1))
 
 
 def body(lang, name, expr):
