@@ -18,7 +18,9 @@ const MultiRepairCases* = [
   "catalogue-code-repair-python-clamp-mission-report-delegate-guided",
   "catalogue-code-repair-javascript-affine-mission-report-delegate-guided",
   "catalogue-code-repair-python-clamp-mission-report-delegate-roomy",
-  "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy"]
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy",
+  "catalogue-code-repair-python-clamp-mission-report-delegate-extended",
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended"]
 const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
   "catalogue-code-repair-javascript-affine-mission",
   "catalogue-code-repair-python-clamp-mission-report",
@@ -30,7 +32,9 @@ const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
   "catalogue-code-repair-python-clamp-mission-report-delegate-guided",
   "catalogue-code-repair-javascript-affine-mission-report-delegate-guided",
   "catalogue-code-repair-python-clamp-mission-report-delegate-roomy",
-  "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy"]
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy",
+  "catalogue-code-repair-python-clamp-mission-report-delegate-extended",
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended"]
 const ShellRepairCases* = ["catalogue-code-repair-python-clamp-mission-report-shell",
   "catalogue-code-repair-javascript-affine-mission-report-shell"]
 const DelegateRepairCases* = ["catalogue-code-repair-python-clamp-mission-report-delegate",
@@ -38,10 +42,13 @@ const DelegateRepairCases* = ["catalogue-code-repair-python-clamp-mission-report
   "catalogue-code-repair-python-clamp-mission-report-delegate-guided",
   "catalogue-code-repair-javascript-affine-mission-report-delegate-guided",
   "catalogue-code-repair-python-clamp-mission-report-delegate-roomy",
-  "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy"]
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy",
+  "catalogue-code-repair-python-clamp-mission-report-delegate-extended",
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended"]
 proc delegationProfile*(caseId: string): string =
   if caseId.endsWith("-delegate-guided"): "guided"
   elif caseId.endsWith("-delegate-roomy"): "roomy"
+  elif caseId.endsWith("-delegate-extended"): "extended"
   else: ""
 
 const MultiSubjects = ["amber", "birch", "cobalt", "dune", "elm", "frost",

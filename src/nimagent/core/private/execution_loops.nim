@@ -388,6 +388,8 @@ proc runReActLoopResult*(
   var repeatedReadTurns = 0
   var effortReads: EffortReadState
   var effortBatchRefused = false
+  var effortBatchReplanned = false
+  var effortBatchReplanPending = false
   var effortHadTools = false
   let metaEnabled = agent.hasMetacognition
   var metaState: MetaState
@@ -708,7 +710,12 @@ proc runReActLoopResult*(
     if response.role != Role.Assistant:
       var bad = failedRun(RunCodeProviderError,"Provider returned a non-assistant decision",runId=runId)
       return finalizeRunResult(agent, bad, runStartMs, steps, emitTerminal = emitTerminalEvent)
-    if retryLimit > structuredRetries and response.toolCalls.len == 0 and
+    # A model that abandons a refused batch by answering instead of making
+    # a new action has produced only a report, not a recovered tool turn.
+    # Preserve the suspension contract even though it was offered tools.
+    let batchReplanAbandoned = effortBatchReplanPending and
+      not finalTurn and response.toolCalls.len == 0
+    if not batchReplanAbandoned and retryLimit > structuredRetries and response.toolCalls.len == 0 and
         finalization.mode != cfmReport and
         (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps) and
         finalizationRemaining(agent.session.providerSends) != 0 and
@@ -744,7 +751,7 @@ proc runReActLoopResult*(
           await agent.hooks.onCycleEnd(agent,steps,finalResponse)
         agent.runCancellation.raiseIfCancelled()
         continue
-    if finalTurn:
+    if finalTurn or batchReplanAbandoned:
       # Like Direct, never retain an unanswered tool-call protocol pair.
       # The inference event retains the received decision for diagnostics.
       discard agent.session.appendMessage(
@@ -762,8 +769,13 @@ proc runReActLoopResult*(
           "A tool call was withheld during the answer-only phase.",runId,
           finalResponse,lastManifestId,runUsage)
         return finalizeRunResult(agent,stopped,runStartMs,steps,emitTerminal=emitTerminalEvent)
-      if finalization.mode == cfmReport:
-        let code = case finalization.reason
+      if finalization.mode == cfmReport or batchReplanAbandoned:
+        let reason = if batchReplanAbandoned: "tool_batch_limit" else: finalization.reason
+        if batchReplanAbandoned and agent.journal != nil:
+          discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,manifestId=lastManifestId,
+            attributes= %*{"policy":"nimagent/effort/1","reason":"tool_batch_limit",
+              "suspend":true,"step":steps})
+        let code = case reason
           of "step_limit": RunCodeMaxSteps
           of "tool_limit","tool_batch_limit": "tool_call_budget_exhausted"
           of "read_stagnation": RunCodeReadStagnation
@@ -777,17 +789,37 @@ proc runReActLoopResult*(
       var answered = completedRun(finalResponse,runId,lastManifestId,runUsage)
       if emitTerminalEvent: answered.applyFinalPresentation(reqOpts.responseSchema, forceJson, normalizationPolicy)
       return finalizeRunResult(agent,answered,runStartMs,steps,emitTerminal=emitTerminalEvent)
+    effortBatchReplanPending = false
     if effortEnabled and response.toolCalls.len > 0:
       effortHadTools = true
       let available = finalizationRemaining(agent.toolCallBudget)
       if effortReserve and available >= 0 and response.toolCalls.len > available:
         # Refuse the whole oversized direct batch before any intent or effect;
         # never manufacture replies or arbitrarily execute a subset.
-        effortBatchRefused = true
+        # A recoverable sizing mistake is not a denied authority or an unknown
+        # effect. One fresh decision may resize the batch, but only if both
+        # an action turn and a report turn fit the existing envelope.
+        # Neither the rejected batch nor a subset of it is dispatched.
+        let sendsLeft = finalizationRemaining(agent.session.providerSends)
+        let postsLeft = remainingEffortPosts(agent)
+        let canReplan = not effortBatchReplanned and available > 0 and
+          (agent.config.maxSteps <= 0 or agent.config.maxSteps - steps >= 2) and
+          (sendsLeft < 0 or sendsLeft >= 2) and (postsLeft < 0 or postsLeft >= 2) and
+          agent.journal.indeterminateActions.len == 0
+        effortBatchRefused = not canReplan
         discard agent.session.appendMessage(truncatedContent(response,Role.Assistant))
+        if canReplan:
+          effortBatchReplanned = true
+          effortBatchReplanPending = true
+          discard agent.session.appendMessage(userMsg(
+            "[SDK budget feedback; not a new user request] No calls in the previous batch were executed. " &
+            "At most " & $available & " tool calls remain. Request a smaller, necessary batch " &
+            "within the existing authority and leave room for the final answer. " &
+            "Do not repeat the rejected batch. If you cannot proceed, report the partial evidence and missing work."), runId=runId,actionId=infActId)
         discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,manifestId=lastManifestId,
           attributes= %*{"policy":"nimagent/effort/1","reason":"tool_batch_limit",
-            "requestedCalls":response.toolCalls.len,"remainingTools":available,"step":steps})
+            "requestedCalls":response.toolCalls.len,"remainingTools":available,"step":steps,
+            "revise":canReplan,"reportNext":not canReplan})
         discard saveEndCheckpoint(agent,runId,steps)
         if agent.hooks.onCycleEnd != nil:
           await agent.hooks.onCycleEnd(agent,steps,response.content)
