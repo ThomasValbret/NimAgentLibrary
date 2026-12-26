@@ -388,6 +388,7 @@ proc runReActLoopResult*(
   var repeatedReadTurns = 0
   var effortReads: EffortReadState
   var effortBatchRefused = false
+  var effortBatchReplanned = false
   var effortHadTools = false
   let metaEnabled = agent.hasMetacognition
   var metaState: MetaState
@@ -783,11 +784,29 @@ proc runReActLoopResult*(
       if effortReserve and available >= 0 and response.toolCalls.len > available:
         # Refuse the whole oversized direct batch before any intent or effect;
         # never manufacture replies or arbitrarily execute a subset.
-        effortBatchRefused = true
+        # A recoverable sizing mistake is not a denied authority or an unknown
+        # effect. One fresh decision may resize the batch, but only if both
+        # an action turn and a report turn fit the existing envelope.
+        # Neither the rejected batch nor a subset of it is dispatched.
+        let sendsLeft = finalizationRemaining(agent.session.providerSends)
+        let postsLeft = remainingEffortPosts(agent)
+        let canReplan = not effortBatchReplanned and available > 0 and
+          (agent.config.maxSteps <= 0 or agent.config.maxSteps - steps >= 2) and
+          (sendsLeft < 0 or sendsLeft >= 2) and (postsLeft < 0 or postsLeft >= 2) and
+          agent.journal.indeterminateActions.len == 0
+        effortBatchRefused = not canReplan
         discard agent.session.appendMessage(truncatedContent(response,Role.Assistant))
+        if canReplan:
+          effortBatchReplanned = true
+          discard agent.session.appendMessage(userMsg(
+            "[SDK budget feedback; not a new user request] No calls in the previous batch were executed. " &
+            "At most " & $available & " tool calls remain. Request a smaller, necessary batch " &
+            "within the existing authority and leave room for the final answer. " &
+            "Do not repeat the rejected batch."), runId=runId,actionId=infActId)
         discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,manifestId=lastManifestId,
           attributes= %*{"policy":"nimagent/effort/1","reason":"tool_batch_limit",
-            "requestedCalls":response.toolCalls.len,"remainingTools":available,"step":steps})
+            "requestedCalls":response.toolCalls.len,"remainingTools":available,"step":steps,
+            "revise":canReplan,"reportNext":not canReplan})
         discard saveEndCheckpoint(agent,runId,steps)
         if agent.hooks.onCycleEnd != nil:
           await agent.hooks.onCycleEnd(agent,steps,response.content)

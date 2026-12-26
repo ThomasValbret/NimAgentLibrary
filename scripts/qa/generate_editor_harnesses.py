@@ -32,7 +32,7 @@ def sources():
     ablation = [(a,e,p,r,m) for a,e,(p,r),m in product(("react",), EFFORT_EDITORS, EFFORT_ARMS, EFFORT_MODES[1:-1])]
     focused = [("review",e,p,r,"budget_hints") for e,(p,r) in product(EFFORT_EDITORS, EFFORT_ARMS)]
     inspection = [(a,e,p,r,m) for a,e,(p,r),m in product(EFFORT_ARCHITECTURES,EFFORT_EDITORS,(("omit","stable"),("before_history","recovery_only")),("standard","budget_hints"))]
-    for arch, editor, placement, ranking, mode, shell, delegation, profile in [(*x,False,False,"") for x in base + effort + ablation + focused] + [(*x,True,False,"") for x in inspection] + [(*x,False,True,profile) for x in inspection for profile in ("","guided","roomy")]:
+    for arch, editor, placement, ranking, mode, shell, delegation, profile in [(*x,False,False,"") for x in base + effort + ablation + focused] + [(*x,True,False,"") for x in inspection] + [(*x,False,True,profile) for x in inspection for profile in ("","guided","roomy","extended")]:
         name = harness_source(arch, editor, placement, ranking, mode, shell, delegation, profile)
         effort_setting = ("  cfg.budgetAwareEffort = true\n" if mode == "budget_aware" else
             "  cfg.effortComponents = {" + ", ".join(COMPONENTS[mode]) + "}\n" if mode != "standard" else "")
@@ -42,7 +42,8 @@ def sources():
         inspection_module = ",\n    inspectionShellModule(root)" if shell else ""
         if delegation:
             child_args = (", effortComponents = {ecBudgetHints, ecReserveReport}" if profile == "guided" else
-                ", maxChildInferences = 4, maxChildToolCalls = 3, effortComponents = {ecBudgetHints, ecReserveReport}" if profile == "roomy" else "")
+                ", maxChildInferences = 4, maxChildToolCalls = 3, effortComponents = {ecBudgetHints, ecReserveReport}" if profile == "roomy" else
+                ", maxChildInferences = 8, maxChildToolCalls = 6, timeoutMs = 1_600_000, replyBytes = 2048, effortComponents = {ecBudgetHints, ecReserveReport}" if profile == "extended" else "")
             inspection_module = ',\n    subagentModule("consultWorkspace", "Delegate a focused read-only workspace question.", @["workRead", "workSearch"], cfg.maxProviderPosts' + child_args + ')'
         yield name + ".nim", f"""## Generated independent SDK consumer; task, oracle and credentials are external.
 import nimagent

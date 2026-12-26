@@ -424,9 +424,10 @@ def effective_config(result, job, plan):
         profile = delegation_profile(job["case_id"]) or "legacy"
         descriptor["delegation_profile"] = profile
         descriptor["declared_child_budget"] = {
-            "inferences":4 if profile == "roomy" else 2,
-            "posts":4 if profile == "roomy" else 2,
-            "tools":3 if profile == "roomy" else 1,
+            "inferences":8 if profile == "extended" else 4 if profile == "roomy" else 2,
+            "posts":8 if profile == "extended" else 4 if profile == "roomy" else 2,
+            "tools":6 if profile == "extended" else 3 if profile == "roomy" else 1,
+            **({"timeout_ms":1_600_000,"reply_bytes":2048} if profile == "extended" else {}),
             "effort_components":[] if profile == "legacy" else ["ecBudgetHints","ecReserveReport"]}
 
     graph = configuration_graph(config)
