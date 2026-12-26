@@ -644,11 +644,14 @@ def comparison(plan, records, attempts):
         aggregate.update(normalized_aggregate(pairs))
         progressive_comparisons.append(aggregate)
     from catalogue_effort import compare_effort
-    effort_comparison = compare_effort(cells, plan["settings"]["effort_modes"]) if "effort_modes" in plan["settings"] else None
+    effort_modes = plan["settings"].get("effort_modes", [])
+    # A fixed effort policy is a valid experimental control, not a contrast.
+    effort_comparison = compare_effort(cells, effort_modes) if len(effort_modes) > 1 else None
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
             **({"effort_comparison": effort_comparison} if effort_comparison is not None else {}),
+            **({"fixed_effort_mode": effort_modes[0]} if len(effort_modes) == 1 else {}),
             "configurations": configurations,
             "ranking_pairs": rank_pairs, "ranking_comparisons": ranking_comparisons,
             "reactive_pairs": reactive_pairs, "reactive_comparisons": reactive_comparisons,
@@ -793,7 +796,11 @@ def main(argv=None, *, diagnostics=None):
     # Refuse duplicate panels before any durable state or compilation.
     if len(args.models) != len(set(args.models)):
         raise ValueError("Duplicate model")
-    build_plan(revision, settings, {}, "0" * 64)
+    # Exercise report grouping on the complete scheduled panel before any
+    # compilation, authorization or network use. Not-run cells stay unobserved.
+    diagnostics["code"] = "control_reporting_panel"
+    comparison(build_plan(revision, settings, {}, "0" * 64), [], [])
+    diagnostics.pop("code", None)
     controls = multilingual_controls(settings)
     if args.live and not (output / "plan.json").is_file():
         raise offline.CampaignError("Prepare this exact campaign first; zero model calls")
