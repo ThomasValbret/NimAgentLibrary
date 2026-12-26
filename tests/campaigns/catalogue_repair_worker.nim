@@ -418,7 +418,8 @@ proc scriptedDelegationReceipt*(job: CampaignJob, evidence: WorkerEvidence): Cas
     editorMode: job.editorMode, options: defaultGenerationOptions(),
     lockProvider: true, lockModel: true)
   result = runRepair(job, evidence, provider)
-  doAssert provider.childCalls == 2 and evidence.children.len == 1
+  doAssert provider.childCalls == (if delegationProfile(job.caseId) == "extended": 3 else: 2)
+  doAssert evidence.children.len == 1
   doAssert evidence.children[0]["trace_available"].getBool
   doAssert evidence.children[0]["reply_delivered"].getBool, $evidence.children
   doAssert result.checks["quality_success"].getBool, $result.checks
