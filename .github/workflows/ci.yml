@@ -382,7 +382,7 @@ jobs:
           NIMAGENT_QA_SHARD_INDEX: ${{ matrix.index }}
           NIMAGENT_QA_SHARD_COUNT: ${{ matrix.count }}
           QA_TASK: ${{ matrix.kind }}
-        run: nimble "$QA_TASK"
+        run: python3 tests/local_nimble.py "$QA_TASK"
 
       - name: Compile native example (minimal profile)
         if: matrix.kind == 'examples' && matrix.index == 0
