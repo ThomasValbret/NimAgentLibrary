@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 # Platform defines must live only in utils/platform.nim (config.nims is outside src/).
 # Whitelist emptied in lot L4 after migrating historical callers.
@@ -208,4 +209,7 @@ if __name__ == "__main__":
     for cmd in (*always_commands(), *commands(paths)):
         print(" ".join(cmd), flush=True)
         if not args.list:
-            subprocess.run(cmd, check=True)
+            actual = ([sys.executable, str(Path(__file__).resolve().parents[2] /
+                        "tests/local_nimble.py"), *cmd[1:]]
+                      if cmd[0] == "nimble" else cmd)
+            subprocess.run(actual, check=True)
