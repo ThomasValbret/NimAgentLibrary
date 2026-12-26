@@ -693,6 +693,7 @@ def compact_comparison(report):
             "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
             "total":summarize(cells),
             **({"effort_comparison":report["effort_comparison"]} if "effort_comparison" in report else {}),
+            **({"fixed_effort_mode":report["fixed_effort_mode"]} if "fixed_effort_mode" in report else {}),
             "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
                             for k,v in sorted(groups.items())],
             "by_configuration":[dict(model=k[0],case_id=k[1],architecture=k[2],

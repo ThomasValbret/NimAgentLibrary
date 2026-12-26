@@ -122,6 +122,14 @@ class RepairTests(unittest.TestCase):
         settings.pop("placements")
         plan=campaign.build_plan("a"*40,settings,{},"b"*64)
         self.assertEqual(len(plan["jobs"]),512)
+        # Run the actual report path, not merely plan construction.
+        report = campaign.comparison(plan, [], [])
+        self.assertEqual(report["fixed_effort_mode"], "budget_hints")
+        self.assertNotIn("effort_comparison", report)
+        self.assertEqual(len(report["cells"]), 512)
+        self.assertEqual(len(report["matched_comparisons"]), 256)
+        self.assertTrue(all(c["status"] == "not_run" for c in report["cells"]))
+        self.assertEqual(campaign.proof.compact_comparison(report)["fixed_effort_mode"], "budget_hints")
         self.assertEqual({job["max_posts"] for job in plan["jobs"]}, {24})
         for job in plan["jobs"]:
             profile=multi.delegation_profile(job["case_id"])
