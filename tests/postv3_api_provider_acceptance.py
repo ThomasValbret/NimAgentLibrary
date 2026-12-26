@@ -18,6 +18,8 @@ import tarfile
 import tempfile
 import time
 
+from local_nimble import local_nimble
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -66,7 +68,7 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(unpacked, filter='data')
         nimble = temp / 'packages'
-        code, install_out, install_s = run(['nimble', f'--nimbleDir:{nimble}', '-y', 'install'], unpacked, base_env)
+        code, install_out, install_s = run([*local_nimble(nimble), "-y", "install"], unpacked, base_env)
         assert code == 0, install_out
         proof['package_install_seconds'] = install_s
         installed = next((nimble / 'pkgs2').glob('nimagent-*/nimagent.nim')).parent

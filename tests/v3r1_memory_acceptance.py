@@ -12,6 +12,8 @@ import tarfile
 import tempfile
 import time
 
+from local_nimble import local_nimble
+
 ROOT = Path(__file__).resolve().parents[1]
 CONSUMER = ROOT / "tests/consumers/v3r1_memory"
 
@@ -242,7 +244,7 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
             stream.extractall(package_source, filter="data")
         install_dir = temp / "nimble"
-        run(["nimble", f"--nimbleDir:{install_dir}", "-y", "install"], package_source, env)
+        run([*local_nimble(install_dir), "-y", "install"], package_source, env)
         package_source.rename(temp / "retired-source")
         assert not package_source.exists()
         installed_package = next((install_dir / "pkgs2").glob("nimagent-*/nimagent.nim"))
