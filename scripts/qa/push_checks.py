@@ -91,6 +91,8 @@ def commands(paths):
                       "campaign_catalogue.py", "test_campaign_catalogue.py"} for p in paths):
         yield nim("tests/campaigns/catalogue_worker.nim", "catalogue-worker", ["-d:ssl"], run=False)
         yield ["build/push/catalogue-worker", "--self-test"]
+        yield ["python3", "tests/campaigns/test_catalogue_delegation_receipts.py",
+               "--worker", "build/push/catalogue-worker"]
     if any(p.name in {"catalogue_multilingual_fixtures.py","catalogue_multilingual_fixture.nim",
                       "catalogue_repair_verify.py","catalogue_relations.nim",
                       "language_adapters.nim"} for p in paths):

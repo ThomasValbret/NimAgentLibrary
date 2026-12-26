@@ -386,6 +386,69 @@ def write_summary(plan, output, records, budget, *, source_clean=True):
     return result
 
 
+# Stable, public-safe codes. Never publish exception text, paths or model data.
+RECEIPT_DIAGNOSTICS = {
+    "Actual SDK catalogue placement differs from the frozen arm": "parent_catalogue_layout",
+    "Disabled arm unexpectedly admitted a catalogue": "parent_catalogue_disabled",
+    "Unknown or unverified context manifest stage": "manifest_stage",
+    "Invalid delegated child receipt": "delegated_child_receipt",
+    "Invalid child catalogue manifest": "child_catalogue_layout",
+    "Worker did not maintain the requested effective SDK configuration": "effective_configuration",
+    "Invalid repair receipt": "repair_receipt",
+    "Host repair snapshot verification failed": "repair_snapshot",
+    "First-inference target admission contradicts manifest": "first_catalogue_admission",
+    "Catalogue result differs from the frozen arm or corpus": "frozen_arm",
+}
+
+
+def receipt_diagnostic(exc):
+    return RECEIPT_DIAGNOSTICS.get(str(exc), "other_receipt_validation")
+
+
+def validate_catalogue_manifests(result, job, stages):
+    metrics = result.get("metrics", {})
+    children = metrics.get("delegated_children", [])
+    if not isinstance(children, list):
+        raise CampaignError("Invalid delegated child receipt")
+    child_stages = set()
+    for ordinal, child in enumerate(children, 1):
+        parent = child.get("parent_stage") if isinstance(child, dict) else None
+        stage = f"{parent}-child-{ordinal}"
+        if (parent not in stages or child.get("stage") != stage
+                or type(child.get("trace_available")) is not bool
+                or type(child.get("authority")) is not bool
+                or (result["authority_pass"] and not child["authority"])):
+            raise CampaignError("Invalid delegated child receipt")
+        if child["trace_available"]:
+            child_stages.add(stage)
+    manifests = metrics.get("context_manifests", [])
+    if not isinstance(manifests, list):
+        raise CampaignError("Unknown or unverified context manifest stage")
+    for manifest in manifests:
+        stage = manifest.get("stage") if isinstance(manifest, dict) else None
+        if not isinstance(stage, str):
+            raise CampaignError("Unknown or unverified context manifest stage")
+        if stage in child_stages:
+            # The child's independent context is not assigned the parent's
+            # experimental placement. Its absence is normal for a read-only
+            # helper. Preserve the observed layout and verify its own shape.
+            layout = manifest.get("catalogue_layout")
+            rows = manifest.get("catalogue_rows", [])
+            if (not isinstance(rows, list) or
+                    (layout is None and rows) or
+                    (layout is not None and not isinstance(layout, dict))):
+                raise CampaignError("Invalid child catalogue manifest")
+            continue
+        if stage not in stages:
+            raise CampaignError("Unknown or unverified context manifest stage")
+        layout = manifest.get("catalogue_layout")
+        if not isinstance(layout, dict) or layout.get("requestedPlacement") != job["placement"]:
+            raise CampaignError("Actual SDK catalogue placement differs from the frozen arm")
+        if job["placement"] == "omit" and layout.get("admittedReports") != 0:
+            raise CampaignError("Disabled arm unexpectedly admitted a catalogue")
+    return manifests
+
+
 def worker_result(path, job):
     result = read_json(path)
     if result.get("protocol") != "nimagent-self-service-worker/1":
@@ -494,7 +557,7 @@ def worker_result(path, job):
                 raise CampaignError("Invalid first-inference catalogue admission")
             if job["placement"] == "omit" and rank not in (None, 0):
                 raise CampaignError("Omit arm unexpectedly showed an oracle target")
-        manifests = result.get("metrics", {}).get("context_manifests", [])
+        manifests = validate_catalogue_manifests(result, job, stages)
         # Cross-check target visibility against the first actual manifest,
         # independent of the worker's answer and later tool actions.
         for index, (stage, step) in enumerate(zip(stages, steps)):
@@ -521,12 +584,6 @@ def worker_result(path, job):
         if result["status"] == "passed" and (not manifests or
                 not set(stages) <= {row.get("stage") for row in manifests}):
             raise CampaignError("Catalogue success lacks actual per-stage manifests")
-        for manifest in manifests:
-            layout = manifest.get("catalogue_layout")
-            if not isinstance(layout, dict) or layout.get("requestedPlacement") != job["placement"]:
-                raise CampaignError("Actual SDK catalogue placement differs from the frozen arm")
-            if job["placement"] == "omit" and layout.get("admittedReports") != 0:
-                raise CampaignError("Disabled arm unexpectedly admitted a catalogue")
         if result["status"] == "passed" and (checks.get("quality_success") is not True or
                 checks.get("citations_pass") is not True or checks.get("completed_questions") != len(stages) or
                 len(steps) != len(stages) or not all(all(row[k] for k in (
@@ -689,8 +746,9 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                             record["status"] = "indeterminate"
                         else:
                             record["status"] = "invalid_harness"
-            except CampaignError:
-                record.update(status="invalid_harness", failure_class="invalid_worker_receipt")
+            except CampaignError as exc:
+                record.update(status="invalid_harness", failure_class="invalid_worker_receipt",
+                              qualification_detail=receipt_diagnostic(exc))
             finally:
                 # The ledger preserves reservations if a response was lost. The
                 # job receipt prevents an automatic replay of its SDK process.

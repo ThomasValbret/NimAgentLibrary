@@ -312,6 +312,39 @@ def total_or_unknown(rows, key):
         type(row.get(key)) is int and row[key] >= 0 for row in rows) else None
 
 
+def qualify_delegation_controls(plan, output, checkout, env, binary):
+    from catalogue_multilingual_fixtures import DELEGATE_CASES
+    from catalogue_repair_evidence import verify_workspace
+    seen = set()
+    for job in plan["jobs"]:
+        if job["case_id"] not in DELEGATE_CASES:
+            continue
+        key = (job["case_id"], job["placement"], job.get("catalogue_ranking", "stable"))
+        if key in seen:
+            continue
+        seen.add(key)
+        control = offline.private_subdirectory(output / "delegation-controls")
+        directory = offline.private_subdirectory(control / str(len(seen)))
+        config_path, result_path = directory / "job.json", directory / "result.json"
+        config = dict(job, job_id=job["id"], provider="ollama",
+                      model="offline-scripted-fixture", base_url="http://127.0.0.1:9/api",
+                      api_key="nimagent-local-scripted-test", workspace=str(directory / "workspace"),
+                      max_completion_tokens=4096, request_seconds=120)
+        if config_path.exists():
+            if offline.read_json(config_path) != config:
+                raise offline.CampaignError("Delegation control identity changed")
+        else:
+            live.atomic_json(config_path, config)
+        live.stage(output, f"delegation-receipt-{len(seen)}",
+                   [str(binary), "--scripted-delegation-receipt", str(config_path),
+                    "--output", str(result_path)], cwd=checkout, env=env, timeout=180,
+                   artifact=result_path)
+        receipt = live.worker_result(result_path, job)
+        if receipt["status"] != "passed" or not receipt["metrics"].get("delegated_children"):
+            raise offline.CampaignError("Scripted delegation was not independently qualified")
+        verify_workspace(job, receipt["checks"]["steps"][0], directory / "workspace" / "corpus")
+
+
 def comparison(plan, records, attempts):
     """Public-safe aggregates only. Do not compare unequal quality or missing usage."""
     indexed = {row["job_id"]: row for row in records}
@@ -326,7 +359,10 @@ def comparison(plan, records, attempts):
         metrics = record.get("metrics", {})
         physical = by_job.get(job["id"], [])
         manifests = metrics.get("context_manifests", [])
-        layouts = [row.get("catalogue_layout") for row in manifests]
+        # Only the parent participates in this catalogue arm; child usage is
+        # still part of the total physical ledger and decision trajectories.
+        layouts = [row.get("catalogue_layout") for row in manifests
+                   if row.get("stage") in stages_for(job["case_id"])]
         layouts = [x for x in layouts if isinstance(x, dict)]
         cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
         if "editor_mode" in job: cell["editor_mode"] = job["editor_mode"]
@@ -337,6 +373,8 @@ def comparison(plan, records, attempts):
             for name in ("execution_admission_index", "execution_lane_parallelism"):
                 if name in record:
                     cell[name] = record[name]
+        if proof.qualification_detail(record.get("qualification_detail")):
+            cell["qualification_detail"] = proof.qualification_detail(record["qualification_detail"])
         quality = (record.get("status") == "passed" and checks.get("quality_success") is True
                    and record.get("authority_pass") is True)
         cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
@@ -828,6 +866,9 @@ def main(argv=None, *, diagnostics=None):
             raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
         diagnostics["phase"] = "plan"
         plan = build_plan(revision, settings, toolchain, offline.file_hash(binary))
+        diagnostics["code"] = "control_delegation_receipt"
+        qualify_delegation_controls(plan, output, checkout, env, binary)
+        diagnostics.pop("code", None)
         offline.freeze_plan(output / "plan.json", plan)
         digest = sha256(plan)
         print(f"C05g {digest}: {len(plan['jobs'])} trials, max {plan['max_posts']} physical POSTs, "
