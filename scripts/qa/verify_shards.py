@@ -1,16 +1,26 @@
 """Verify the union of actual Nimble shard commands is exactly the local suite."""
 from collections import Counter
 import os
+from pathlib import Path
 import subprocess
+import sys
+
+
+LOCAL_NIMBLE = Path(__file__).resolve().parents[2] / "tests/local_nimble.py"
 
 
 def inventory(task, index, count):
     env = dict(os.environ, NIMAGENT_QA_LIST="1",
                NIMAGENT_QA_SHARD_INDEX=str(index),
                NIMAGENT_QA_SHARD_COUNT=str(count))
-    result = subprocess.run(["nimble", task], env=env, text=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            check=True)
+    result = subprocess.run([sys.executable, str(LOCAL_NIMBLE), task],
+                            env=env, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT)
+    if result.returncode:
+        # Keep the actual diagnostic in CI; CalledProcessError alone hides it.
+        print(f"Nimble inventory failed: {task}, shard {index}/{count}", file=sys.stderr)
+        print(result.stdout, file=sys.stderr, end="")
+        result.check_returncode()
     commands = [line.removeprefix("QA_COMMAND ") for line in result.stdout.splitlines()
                 if line.startswith("QA_COMMAND ")]
     assert commands, (task, index, count, result.stdout)

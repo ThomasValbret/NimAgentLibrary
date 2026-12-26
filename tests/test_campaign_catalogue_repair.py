@@ -113,7 +113,7 @@ class RepairTests(unittest.TestCase):
             for rep in (1, 2):
                 corpora = [f.repair_files(case, rep, False) for case in (ordinary, legacy, guided, roomy)]
                 self.assertTrue(all(corpus == corpora[0] for corpus in corpora))
-        settings={**self.plan()["settings"],"cases":list(multi.REPORT_CASES+multi.ALL_DELEGATE_CASES),
+        settings={**self.plan()["settings"],"cases":list(multi.REPORT_CASES+multi.DELEGATE_CASES+multi.GUIDED_DELEGATE_CASES+multi.ROOMY_DELEGATE_CASES),
                   "corpus_profile":"standard","models":["deepseek-v4.1-flash:1017","gpt-oss:120b","glm-5.3-flash","mimo-v2.6-pro"],
                   "architectures":["react","review"],"repetitions":2,"max_steps":24,
                   "arms":["omit=stable","before_history=recovery_only"],
@@ -135,6 +135,37 @@ class RepairTests(unittest.TestCase):
             profile=multi.delegation_profile(job["case_id"])
             if profile:
                 self.assertTrue(job["harness_source"].endswith("_delegation_"+profile))
+
+    def test_extended_mission_panel_uses_fewer_longer_trials(self):
+        import catalogue_multilingual_fixtures as multi
+        from generate_editor_harnesses import sources
+        settings = dict(models=["deepseek-v4.1-flash:1017","gpt-oss:120b","glm-5.3-flash","mimo-v2.6-pro"],
+            architectures=["review"], repetitions=2, catalogue_token_cap=2048,
+            context_limit_tokens=131072, budget_usd_micros=20_000_000,
+            max_steps=64, max_completion_tokens=8192, parallelism=10,
+            inference_pool="inference-ollama", inference_wait_seconds=60,
+            cases=list(multi.REPORT_CASES+multi.ROOMY_DELEGATE_CASES+multi.EXTENDED_DELEGATE_CASES),
+            arms=["omit=stable","before_history=recovery_only"],
+            editor_modes=["declared"], effort_modes=["budget_hints"])
+        plan = campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual(len(plan["jobs"]),96)
+        self.assertEqual(plan["max_posts"],6144)
+        self.assertEqual({(j["max_steps"],j["max_posts"],j["max_tool_calls"]) for j in plan["jobs"]},{(64,64,64)})
+        self.assertEqual({l["max_completion_tokens"] for l in plan["lanes"]},{8192})
+        self.assertGreaterEqual(plan["job_seconds"],64*(120+65)+120)
+        generated = dict(sources())
+        for job in plan["jobs"]:
+            self.assertIn(job["harness_source"]+".nim",generated)
+            if job["case_id"] in multi.EXTENDED_DELEGATE_CASES:
+                self.assertIn("maxChildInferences = 8, maxChildToolCalls = 6",
+                              generated[job["harness_source"]+".nim"])
+        for ordinary,roomy,extended in zip(multi.REPORT_CASES,multi.ROOMY_DELEGATE_CASES,multi.EXTENDED_DELEGATE_CASES):
+            for r in (1,2):
+                self.assertEqual(f.repair_files(ordinary,r),f.repair_files(roomy,r))
+                self.assertEqual(f.repair_files(ordinary,r),f.repair_files(extended,r))
+        report=campaign.comparison(plan,[],[])
+        self.assertEqual(len(report["cells"]),96)
+        self.assertEqual(report["fixed_effort_mode"],"budget_hints")
 
     def test_matched_panel(self):
         p = self.plan()

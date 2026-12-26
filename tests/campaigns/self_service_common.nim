@@ -123,7 +123,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
   result.repetition = requireInt(node, "repetition", 1, 100)
   result.maxCompletionTokens = requireInt(node, "max_completion_tokens", 128, 8192)
   result.maxPosts = requireInt(node, "max_posts", 1, 64)
-  result.maxSteps = requireInt(node, "max_steps", 1, 32)
+  result.maxSteps = requireInt(node, "max_steps", 1, 64)
   result.maxToolCalls = requireInt(node, "max_tool_calls", 1, 128)
   result.requestSeconds = requireInt(node, "request_seconds", 1, 300)
   if result.reasoningEffort notin ["", "none", "minimal", "low", "medium", "high"]:

@@ -11,6 +11,7 @@ type FixtureProvider = ref object of LLMProvider
   truncated: bool
   calls: int
   batchSize: int = 1
+  retryBatchSize: int
   captures: seq[string]
   starts: ref seq[string]
 
@@ -24,10 +25,11 @@ method generate(p: FixtureProvider, messages: seq[Message], toolsSchema: JsonNod
   p.captures.add(captured)
   if p.delayMs > 0: await sleepAsync(p.delayMs)
   if p.fail: raise newException(IOError, "fixture provider failed")
-  if p.tool.len > 0 and p.calls == 1:
+  if p.tool.len > 0 and (p.calls == 1 or (p.calls == 2 and p.retryBatchSize > 0)):
     var calls: seq[ToolCall]
-    for i in 0..<p.batchSize:
-      calls.add(ToolCall(id: p.label & "-read-" & $i, name: p.tool,
+    let count = if p.calls == 1: p.batchSize else: p.retryBatchSize
+    for i in 0..<count:
+      calls.add(ToolCall(id: p.label & "-read-" & $p.calls & "-" & $i, name: p.tool,
         arguments: (if p.toolArgs.len > 0: p.toolArgs else: "{}")))
     return assistantMsg("", calls, usage = TokenUsage(totalTokens: 3, isReported: true))
   result = assistantMsg(p.label & " verified", usage = TokenUsage(totalTokens: 3, isReported: true))
@@ -169,6 +171,34 @@ else:
         check p.session.providerSends.reservedCount == 2
         check p.toolCallBudget.reservedCount == 1
         check worker.resume("one").snapshot().children[0].outcome.budgetReport
+
+    test "guided subagent may resize one refused batch and retain its answer slot":
+      for retrySize in [1, 3]:
+        var effects: ref int
+        new(effects)
+        let p = parent(@[readTool("read", effects)], sends = 8, posts = 8)
+        let fixture = provider("resize", "read")
+        fixture.batchSize = 3
+        fixture.retryBatchSize = retrySize
+        var policy = spec("consult", fixture, @["read"], 4)
+        policy.maxToolCalls = 2
+        policy.effortComponents = {ecBudgetHints, ecReserveReport}
+        let worker = newDelegator(p, 3).newSubagent(policy)
+        let reply = waitFor worker.ask("resize", "Inspect the authorized fixture")
+        check fixture.calls == 3
+        check effects[] == (if retrySize == 1: 1 else: 0)
+        check "No calls in the previous batch were executed" in fixture.captures[1]
+        check reply.control == dcStoppedConfirmed
+        check reply.text == "resize verified"
+        if retrySize == 1:
+          check reply.status == rsCompleted
+          check not reply.budgetReport
+        else:
+          check reply.status == rsSuspended
+          check reply.budgetReport
+        check p.session.providerSends.reservedCount == 4
+        check p.session.providerPosts.reservedCount == 4
+        check p.toolCallBudget.reservedCount == 2
 
     test "ordinary suspension cannot masquerade as an explicit evidence report":
       var effects: ref int

@@ -605,31 +605,80 @@ suite "Opt-in budget-aware effort (C04)":
     check p.schemas[1].kind == JNull
     check "shared tool-call allowance is exhausted" in p.contexts[1]
 
-  test "oversized batch is withheld entirely before tool dispatch":
-    var cfg = silentConfig()
-    cfg.budgetAwareEffort = true
-    cfg.maxSteps = 8
-    let batch = assistantMsg("", @[ToolCall(id:"a",name:"effortRead",arguments:"{\"key\":\"A\"}"),
-      ToolCall(id:"b",name:"effortRead",arguments:"{\"key\":\"B\"}")])
-    let p = ScriptedProvider(replies: @[batch,assistantMsg("Not inspected")],
-      options:defaultGenerationOptions())
-    let storage = newMemoryStorageBackend()
-    storage.toolCallBudget = newProviderSendRegistry(1)
-    let a = newAgent("effort-batch",p,config=cfg,storage=storage)
-    var executed: ref int
-    new(executed)
-    a.registerEffortRead(executed)
-    let r = waitFor a.runResult("Read both")
-    check r.status == rsSuspended
-    check r.code == "tool_call_budget_exhausted"
-    check executed[] == 0
-    check storage.toolCallBudget.reservedCount() == 0
-    require p.schemas.len == 2
-    check p.schemas[1].kind == JNull
-    check "was not executed" in p.contexts[1]
-    for entry in a.session.entries:
-      check entry.message.toolCalls.len == 0
-      check entry.message.role != Role.Tool
+  test "oversized batch is withheld; abandonment and insufficient room stay suspended":
+    for limit in [2,8]:
+      var cfg = silentConfig()
+      cfg.budgetAwareEffort = true
+      cfg.maxSteps = limit
+      let batch = assistantMsg("", @[ToolCall(id:"a",name:"effortRead",arguments:"{\"key\":\"A\"}"),
+        ToolCall(id:"b",name:"effortRead",arguments:"{\"key\":\"B\"}")])
+      let p = ScriptedProvider(replies: @[batch,assistantMsg("Not inspected")],
+        options:defaultGenerationOptions())
+      let storage = newMemoryStorageBackend()
+      storage.toolCallBudget = newProviderSendRegistry(1)
+      let a = newAgent("effort-batch",p,config=cfg,storage=storage)
+      var executed: ref int
+      new(executed)
+      a.registerEffortRead(executed)
+      let r = waitFor a.runResult("Read both")
+      check r.status == rsSuspended
+      if limit == 2:
+        check r.code in [RunCodeMaxSteps, "tool_call_budget_exhausted"]
+      else:
+        check r.code == "tool_call_budget_exhausted"
+      check r.budgetReport
+      check r.text == "Not inspected"
+      check executed[] == 0
+      check storage.toolCallBudget.reservedCount() == 0
+      require p.schemas.len == 2
+      if limit == 2:
+        check p.schemas[1].kind == JNull
+        # The step ceiling can take precedence over the batch reason.
+        check "Final budgeted response phase" in p.contexts[1]
+      else:
+        check p.schemas[1].kind == JArray
+        check "No calls in the previous batch were executed" in p.contexts[1]
+      for entry in a.session.entries:
+        check entry.message.toolCalls.len == 0
+        check entry.message.role != Role.Tool
+
+  test "one resized batch can proceed, a repeated oversized batch cannot":
+    for valid in [true,false]:
+      var cfg = silentConfig()
+      cfg.budgetAwareEffort = true
+      cfg.maxSteps = 8
+      let batch = assistantMsg("", @[ToolCall(id:"a",name:"effortRead",arguments:"{\"key\":\"A\"}"),
+        ToolCall(id:"b",name:"effortRead",arguments:"{\"key\":\"B\"}"),
+        ToolCall(id:"c",name:"effortRead",arguments:"{\"key\":\"C\"}")])
+      let second = if valid: effortReadCall("new","A") else: batch
+      let p = ScriptedProvider(replies: @[batch,second,assistantMsg("Evidence report")],
+        options:defaultGenerationOptions())
+      let storage = newMemoryStorageBackend()
+      storage.toolCallBudget = newProviderSendRegistry(2)
+      let a = newAgent("effort-resize",p,config=cfg,storage=storage)
+      var executed: ref int
+      new(executed)
+      a.registerEffortRead(executed)
+      let r = waitFor a.runResult("Inspect the fixture")
+      require p.schemas.len == 3
+      check p.schemas[1].kind == JArray
+      check "No calls in the previous batch were executed" in p.contexts[1]
+      if valid:
+        check r.status == rsCompleted
+        check not r.budgetReport
+        check executed[] == 1
+        check storage.toolCallBudget.reservedCount() == 1
+        check p.schemas[2].kind == JArray
+      else:
+        check r.status == rsSuspended
+        check r.code == "tool_call_budget_exhausted"
+        check r.budgetReport
+        check executed[] == 0
+        check storage.toolCallBudget.reservedCount() == 0
+        check p.schemas[2].kind == JNull
+        for entry in a.session.entries:
+          check entry.message.toolCalls.len == 0
+          check entry.message.role != Role.Tool
 
   test "alternating read results trigger one strategy hint then a final report":
     var cfg = silentConfig()

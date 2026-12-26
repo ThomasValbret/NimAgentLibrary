@@ -327,15 +327,22 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
     forceJson:bool,requestOptions:GenerationOptions): Future[Message] {.async.} =
   if p.caseId in DelegateRepairCases and (toolsSchema == nil or "consultWorkspace" notin $toolsSchema):
     inc p.childCalls
-    if p.childCalls == 1:
+    let profile = delegationProfile(p.caseId)
+    if p.childCalls == 1 or (profile == "extended" and p.childCalls == 2):
       doAssert "workRead" in $toolsSchema and "workEdit" notin $toolsSchema
-      let target = repairTargets(p.caseId,p.repetition)[0]
-      var reads = @[ToolCall(id:"child-read",name:"workRead",
-        arguments: $(%*{"path":repairFixture(p.caseId,p.repetition)[target].name}))]
-      if delegationProfile(p.caseId) == "roomy":
-        let second = repairTargets(p.caseId,p.repetition)[1]
-        reads.add(ToolCall(id:"child-read-2",name:"workRead",
-          arguments: $(%*{"path":repairFixture(p.caseId,p.repetition)[second].name})))
+      let targets = repairTargets(p.caseId,p.repetition)
+      let count = if profile == "extended":
+          (if p.childCalls == 1: 7 else: 2)
+        elif profile == "roomy": 2 else: 1
+      if profile == "extended" and p.childCalls == 2:
+        var feedback = false
+        for message in messages:
+          if "No calls in the previous batch were executed" in message.content: feedback = true
+        doAssert feedback, "Oversized batch must be refused and replanned"
+      var reads: seq[ToolCall]
+      for i in 0..<count:
+        reads.add(ToolCall(id:"child-read-" & $p.childCalls & "-" & $i,name:"workRead",
+          arguments: $(%*{"path":repairFixture(p.caseId,p.repetition)[targets[i mod targets.len]].name})))
       return assistantMsg("", reads)
     return assistantMsg("Inspected the requested file; compare with the governing policy.")
   let delegation = p.caseId in DelegateRepairCases
@@ -411,7 +418,8 @@ proc scriptedDelegationReceipt*(job: CampaignJob, evidence: WorkerEvidence): Cas
     editorMode: job.editorMode, options: defaultGenerationOptions(),
     lockProvider: true, lockModel: true)
   result = runRepair(job, evidence, provider)
-  doAssert provider.childCalls == 2 and evidence.children.len == 1
+  doAssert provider.childCalls == (if delegationProfile(job.caseId) == "extended": 3 else: 2)
+  doAssert evidence.children.len == 1
   doAssert evidence.children[0]["trace_available"].getBool
   doAssert evidence.children[0]["reply_delivered"].getBool, $evidence.children
   doAssert result.checks["quality_success"].getBool, $result.checks
@@ -528,10 +536,11 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
     let shell = outcome.checks["steps"][0]["repair"]["shell"]
     doAssert shell["native"].getInt == 1 and shell["successful"].getInt == 1, $shell
   if caseId in DelegateRepairCases:
-    doAssert provider.childCalls == 2, "Child must perform real independent SDK decisions"
+    let extended = delegationProfile(caseId) == "extended"
+    doAssert provider.childCalls == (if extended: 3 else: 2), "Child must perform real independent SDK decisions"
     doAssert evidence.children.len == 1 and evidence.children[0]["trace_available"].getBool, $evidence.children
-    doAssert evidence.children[0]["inferences"].getInt == 2
-    doAssert evidence.children[0]["tools"].getInt == (if delegationProfile(caseId) == "roomy": 2 else: 1)
+    doAssert evidence.children[0]["inferences"].getInt == (if extended: 3 else: 2)
+    doAssert evidence.children[0]["tools"].getInt == (if delegationProfile(caseId) in ["roomy","extended"]: 2 else: 1)
     doAssert evidence.children[0]["status"].getStr == (if delegationProfile(caseId) == "guided": "rsSuspended" else: "rsCompleted")
     doAssert evidence.children[0]["budget_report"].getBool == (delegationProfile(caseId) == "guided")
     doAssert evidence.children[0]["reply_delivered"].getBool
