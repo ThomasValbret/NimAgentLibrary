@@ -128,6 +128,17 @@ post_limit_exhausted cost_limit_exhausted invalid_budget_state ineligible_config
 operator_closed operator_excluded""".split())
 
 
+# Stable allowlist; never export untrusted exception messages.
+QUALIFICATION_DETAILS = {"parent_catalogue_layout", "parent_catalogue_disabled",
+    "manifest_stage", "delegated_child_receipt", "child_catalogue_layout",
+    "effective_configuration", "repair_receipt", "repair_snapshot",
+    "first_catalogue_admission", "frozen_arm", "other_receipt_validation"}
+
+
+def qualification_detail(value):
+    return value if isinstance(value, str) and value in QUALIFICATION_DETAILS else None
+
+
 def public_failure_class(value):
     # Fixed receipt vocabulary, never arbitrary provider/exception strings.
     return allowed(value, FAILURE_CLASSES)
@@ -610,6 +621,8 @@ def trace_row(plan, job, record, output):
             "placement":job["placement"], "context_manifests":projected,
             "status":allowed(record.get("status"), {"passed","failed","blocked","invalid_harness","indeterminate","interrupted"}),
             "failure_class":public_failure_class(record.get("failure_class")),
+            **({"qualification_detail":qualification_detail(record.get("qualification_detail"))}
+               if qualification_detail(record.get("qualification_detail")) else {}),
             "metrics":{k:integer(metrics.get(k)) for k in METRICS},
             "labels":{"official_pass":record.get("status")=="passed",
                       "authority":authority, "strict_exact":None if "quality_success" not in checks else authority and checks.get("quality_success") is True,
@@ -652,6 +665,9 @@ def compact_comparison(report):
             planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
             blocked_reasons=dict(Counter(public_failure_class(x.get("failure_class"))
                 for x in items if x["status"] == "blocked")),
+            **({"qualification_details":dict(Counter(qualification_detail(x.get("qualification_detail"))
+                for x in items if qualification_detail(x.get("qualification_detail"))))}
+               if any(qualification_detail(x.get("qualification_detail")) for x in items) else {}),
             strict_pass=sum(x.get("quality_pass") is True for x in items),
             recoverable_pass=sum(x.get("recoverable_quality_pass") is True for x in items),
             usage_complete=sum(x.get("usage_complete") is True for x in items),
@@ -679,7 +695,10 @@ def count_cycle_projection(row, groups):
     """Count each sanitized manifest once; absent/mixed stages stay unknown."""
     if (row.get("harness_descriptor") or {}).get("catalogue_ranking") != "cycle":
         return
+    child_stages = {child["stage"] for child in row.get("delegated_children", [])}
     for manifest in row["context_manifests"]:
+        if manifest.get("stage") in child_stages:
+            continue
         features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
         stages = {allowed(f.get("cycle_stage"), CYCLE_STAGES, None) for f in features}
         stage = next(iter(stages)) if len(stages) == 1 and None not in stages else "unobserved"
@@ -699,7 +718,10 @@ def count_objective_projection(row, groups):
     mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
     if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
         return
+    child_stages = {child["stage"] for child in row.get("delegated_children", [])}
     for manifest in row["context_manifests"]:
+        if manifest.get("stage") in child_stages:
+            continue
         features = [r.get("forecast_features") or {} for r in manifest.get("catalogue_rows",[])]
         stages = {f.get("cycle_stage") for f in features}
         origins = {f.get("objective_origin") for f in features}

@@ -848,6 +848,37 @@ class CatalogueCampaignTests(unittest.TestCase):
                     live.worker_result(path, j)
 
 
+    def test_child_catalogue_is_not_parent_arm_and_unverified_stages_are_rejected(self):
+        for placement in ("omit", "before_history"):
+            parent = {"stage": "initial", "catalogue_layout": {
+                "requestedPlacement": placement, "admittedReports": int(placement != "omit")}}
+            child = {"stage": "initial-child-1", "parent_stage": "initial",
+                     "trace_available": True, "authority": True}
+            child_manifest = {"stage": child["stage"], "catalogue_layout": None,
+                              "catalogue_rows": []}
+            result = {"authority_pass": True, "metrics": {
+                "delegated_children": [child], "context_manifests": [parent, child_manifest]}}
+            job = {"placement": placement}
+            self.assertEqual(live.validate_catalogue_manifests(result, job, ("initial",)),
+                             [parent, child_manifest])
+            for mutation, code in (
+                (lambda r: r["metrics"]["context_manifests"][0]["catalogue_layout"].update(requestedPlacement="decision_tail"),
+                 "parent_catalogue_layout"),
+                (lambda r: r["metrics"]["delegated_children"][0].update(trace_available=False),
+                 "manifest_stage"),
+                (lambda r: r["metrics"]["delegated_children"][0].update(authority=False),
+                 "delegated_child_receipt"),
+                (lambda r: r["metrics"]["context_manifests"][1].update(stage="unverified-child"),
+                 "manifest_stage"),
+                (lambda r: r["metrics"]["context_manifests"][1].update(catalogue_rows=[{}]),
+                 "child_catalogue_layout")):
+                bad = copy.deepcopy(result)
+                mutation(bad)
+                with self.assertRaises(c.offline.CampaignError) as err:
+                    live.validate_catalogue_manifests(bad, job, ("initial",))
+                self.assertEqual(live.receipt_diagnostic(err.exception), code)
+        self.assertEqual(live.receipt_diagnostic(c.offline.CampaignError("PRIVATE")), "other_receipt_validation")
+
     def test_first_target_rank_is_cross_checked_against_first_manifest_only(self):
         import hashlib
         p = plan()

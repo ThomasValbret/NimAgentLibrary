@@ -655,7 +655,7 @@ proc main() =
       editorPanelSelfTest(tmp / "declared-review", "declared", "budget_hints", "review", "recovery_only", caseId)
     echo "Multilingual case controls passed"
     return
-  if paramCount() != 4 or paramStr(1) != "--job" or paramStr(3) != "--output":
+  if paramCount() != 4 or paramStr(1) notin ["--job", "--scripted-delegation-receipt"] or paramStr(3) != "--output":
     quit("catalogue-worker --self-test | --job PRIVATE_JSON --output RECEIPT_JSON", 64)
   let output = absolutePath(paramStr(4))
   if fileExists(output) or symlinkExists(output): quit("worker output already exists", 64)
@@ -665,6 +665,10 @@ proc main() =
   job.bindWorkspace()
   let evidence = newEvidence()
   var outcome: CaseOutcome
+  if paramStr(1) == "--scripted-delegation-receipt":
+    outcome = scriptedDelegationReceipt(job, evidence)
+    savePrivate(output, finishReceipt(job, evidence, outcome))
+    return
   try: outcome = execute(job, evidence)
   except CatchableError:
     outcome = defaultOutcome()

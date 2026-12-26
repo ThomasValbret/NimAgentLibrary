@@ -204,6 +204,7 @@ task test, "Run all unit and integration tests":
       qaExec "nim c -d:nimagentProfile=offline --path:src -o:build/tests/offline_retrieval -r tests/consumers/retrieval/ranking.nim"
       qaExec "nim c -d:ssl --path:src -o:build/tests/catalogue-worker tests/campaigns/catalogue_worker.nim"
       qaExec "build/tests/catalogue-worker --self-test"
+      qaExec "python3 tests/campaigns/test_catalogue_delegation_receipts.py --worker build/tests/catalogue-worker"
       qaExec "python3 -m unittest discover -s tests -p test_campaign*.py"
 
 task campaign, "Qualify offline, or --live for the bounded provider comparison":

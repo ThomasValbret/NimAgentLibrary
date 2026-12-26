@@ -398,6 +398,18 @@ method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNo
   else: return assistantMsg("Repair complete.")
   return assistantMsg("",@[ToolCall(id:"repair-" & $step,name:tool,arguments: $args)])
 
+proc scriptedDelegationReceipt*(job: CampaignJob, evidence: WorkerEvidence): CaseOutcome =
+  ## Real SDK execution with a deterministic provider; never opens a gateway.
+  if job.caseId notin DelegateRepairCases:
+    raise newException(ValueError, "Not a delegation control")
+  let provider = RepairScriptProvider(caseId: job.caseId, repetition: job.repetition,
+    editorMode: job.editorMode, options: defaultGenerationOptions(),
+    lockProvider: true, lockModel: true)
+  result = runRepair(job, evidence, provider)
+  doAssert provider.childCalls == 2 and evidence.children.len == 1
+  doAssert evidence.children[0]["trace_available"].getBool
+  doAssert result.checks["quality_success"].getBool, $result.checks
+
 proc repairSelfTest*(tmp: string, multiCase = "") =
   for caseId in RepairCases:
     if (multiCase.len == 0 and caseId in MultiRepairCases) or
