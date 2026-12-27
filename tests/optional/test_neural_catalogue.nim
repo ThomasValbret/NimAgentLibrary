@@ -111,6 +111,17 @@ suite "Explicit NimML delayed mission evidence":
     check r.neuralError[2] < r.priorError[2]
     check reportJson(r) == reportJson(evaluateCredit(data))
     check not reportJson(r)["eligible_for_review"].getBool
+  test "long credit uses the declared 64-step scale and reports errors in inference units":
+    let raw = creditDataset()
+    raw["schema"] = %LongCreditDatasetSchema
+    for t in raw["trials"]:
+      t["samples"][0]["remaining_inferences"] = %(if t["mission_success"].getBool: 0 else: 63)
+    let report = reportJson(evaluateCredit(loadCreditDataset($raw,id)))
+    check report["schema"].getStr == LongCreditReportSchema
+    check report["scored_trials"].getInt == 30
+    check abs(report["remaining_inferences_mse"]["training_prior"].getFloat - 992.25) < 1e-6
+    raw["trials"][0]["samples"][0]["remaining_inferences"] = %64
+    expect ValueError: discard loadCreditDataset($raw,id)
   test "abstention is not a zero loss":
     let r = evaluateCredit(loadCreditDataset($creditDataset(1),id))
     check r.scoredTrials == 0

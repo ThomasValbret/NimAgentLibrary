@@ -156,7 +156,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
       result.effortMode = node{"effort_mode"}.getStr
       if result.editorMode.len == 0 or result.effortMode notin ["standard","budget_hints","read_guidance","reserve_report","guarded_report","budget_aware"]:
         raise newException(ValueError,"invalid effort panel")
-    if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"]: raise newException(ValueError,"invalid catalogue ranking")
+    if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
     result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)

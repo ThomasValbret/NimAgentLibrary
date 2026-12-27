@@ -161,6 +161,28 @@ suite "search-gated catalogue and logical outcome receipts":
     q.cycleStage = ccsSearch
     check not catalogueSuppressed(CatalogueRanking(mode:crmRecoveryOnly),q)
 
+  test "search handoff is a single compact view with the ordinary recovery fallback":
+    let ranking = CatalogueRanking(mode:crmSearchHandoff)
+    var q = catalogueQuery("inspect calibration")
+    for streak in 0..3:
+      q.searchOnlyDecisions = streak
+      for stage in CatalogueCycleStage:
+        q.cycleStage = stage
+        let show = stage == ccsSearch and streak == 2
+        check ranking.catalogueSuppressed(q) == (stage in SuppressibleCatalogueStages and not show)
+        for kind in ["code", "document"]:
+          let f = @[sourceFeatures(q,kind,"unrelated",1),sourceFeatures(q,kind,"calibration",2)]
+          let controls = CatalogueRanking(mode:crmRecoveryOnly)
+          check rankCatalogueSources(f,ranking).indices == rankCatalogueSources(f,controls).indices
+          if show:
+            check catalogueProjectionLimits(ranking.mode,q,f) == (3, if kind == "code": 1 else: 4)
+          elif stage != ccsSearch:
+            check catalogueProjectionLimits(ranking.mode,q,f) == catalogueProjectionLimits(controls.mode,q,f)
+    q.cycleStage = ccsSearch
+    q.searchOnlyDecisions = 2
+    check CatalogueRanking(mode:crmSearchHandoff,silentStages:{ccsSearch}).catalogueSuppressed(q)
+    check not ranking.catalogueSuppressed(catalogueQuery(""))
+
   test "command completion is not logical success and nested text is ignored":
     check observeToolResult("workCommand", """{"status":"ok","exitCode":0,"stdout":"failed"}""") == troSucceeded
     check observeToolResult("workCommand", """{"status":"failed","exitCode":1,"stdout":"ok"}""") == troFailed

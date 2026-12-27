@@ -18,8 +18,9 @@ from catalogue_neural_dataset import profile_id
 from context_policy_learning import read_rows, profile, enriched_forecast_features
 
 SCHEMA = "nimagent.catalogue-credit-dataset/1"
+LONG_SCHEMA = "nimagent.catalogue-credit-dataset/2"
 CASES = SINGLE_MISSION_CASES + REPAIR_CASES
-MODES = {"stable", "lexical", "reactive", "progressive", "cycle", "objective", "objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}
+MODES = {"stable", "lexical", "reactive", "progressive", "cycle", "objective", "objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"}
 MAX_TRIALS = 4096
 MAX_SAMPLES = 65536
 MAX_TRACE_BYTES = 128 * 1024 * 1024
@@ -79,7 +80,7 @@ def source_features(manifest, read, mode):
             *extra, int(f["fully_read"]), min(12, ordinal)]
 
 
-def joined_actions(events):
+def joined_actions(events, max_steps=32):
     if (not isinstance(events, list) or not events or len(events) > 65536
             or any(not isinstance(e, dict) or type(e.get("i")) is not int or e["i"] != i
                    for i, e in enumerate(events))):
@@ -97,7 +98,7 @@ def joined_actions(events):
             target[action] = e
         if kind in {"jekRunCompleted","jekRunFailed","jekTaskSuspended"}:
             terminals.append(e)
-    if len(terminals) != 1 or terminals[0]["kind"] != "jekRunCompleted" or not 1 <= len(inf) <= 32:
+    if len(terminals) != 1 or terminals[0]["kind"] != "jekRunCompleted" or not 1 <= len(inf) <= max_steps:
         return None
     terminal = terminals[0]
     if any(e["i"] >= terminal["i"] for e in inf.values()):
@@ -196,7 +197,7 @@ def mission_reads(stage, joined, mission_success):
 def datasets(rows, metadata=None, excludes=None):
     if excludes is None:
         excludes = Counter()
-    groups, counts = defaultdict(list), Counter()
+    groups, counts, schemas = defaultdict(list), Counter(), {}
     seen = set()
     for row in rows:
         case = row.get("case")
@@ -228,12 +229,19 @@ def datasets(rows, metadata=None, excludes=None):
             excludes["unobserved_terminal"] += 1
             continue
         stage = stages[0]
-        joined = joined_actions(stage.get("events",[]))
-        mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
+        descriptor = row.get("harness_descriptor") or {}
+        steps = descriptor.get("max_steps", 32) if isinstance(descriptor, dict) else None
+        if type(steps) is not int or steps not in (4,8,16,24,32,64):
+            excludes["invalid_step_ceiling"] += 1
+            continue
+        joined = joined_actions(stage.get("events",[]), steps)
+        mode = descriptor.get("catalogue_ranking")
         key = (*profile(row),row.get("sdk_sha"),row.get("placement"),mode)
-        if (joined is None or mode not in MODES or any(not isinstance(v,str) or not v for v in key)
-                or row.get("placement") == "omit"):
+        if joined is None or mode not in MODES or any(not isinstance(v,str) or not v for v in key):
             excludes["unidentifiable_profile_or_trace"] += 1
+            continue
+        if row.get("placement") == "omit":
+            excludes["catalogue_omitted"] += 1
             continue
         reads = repair_reads(stage,joined,success,len(target_indices(case,row["repetition"]))) if case in REPAIR_CASES else mission_reads(stage,joined,success)
         if reads is None:
@@ -266,13 +274,17 @@ def datasets(rows, metadata=None, excludes=None):
             continue
         if len(groups[key]) >= MAX_TRIALS or counts[key]+len(samples)>MAX_SAMPLES:
             raise ValueError("Credit dataset exceeds per-profile bound")
+        # Version by the frozen envelope, never by a future outcome or observed length.
+        schema = LONG_SCHEMA if steps == 64 else SCHEMA
+        if schemas.setdefault(key, schema) != schema:
+            raise ValueError("Mixed credit horizons in one profile")
         counts[key]+=len(samples)
         groups[key].append({"fold":fold,"mission_success":success,"samples":samples})
     if metadata is not None:
         for key in groups:
             metadata[profile_id(key)] = dict(zip(("provider","model","case","architecture",
                 "harness_sha","harness_fingerprint","edition_or_plan","sdk_sha","placement","ranking"),key,strict=True))
-    return {profile_id(key):{"schema":SCHEMA,"profile_id":profile_id(key),"trials":trials}
+    return {profile_id(key):{"schema":schemas[key],"profile_id":profile_id(key),"trials":trials}
             for key,trials in groups.items()}
 
 
@@ -302,7 +314,8 @@ def main():
         if args.profile:
             result = data[args.profile]
         else:
-            result = {"schema":SCHEMA,"profiles":{k:{"profile":meta[k],"trials":len(v["trials"]),
+            schema = LONG_SCHEMA if any(v["schema"] == LONG_SCHEMA for v in data.values()) else SCHEMA
+            result = {"schema":schema,"profiles":{k:{"profile":meta[k],"schema":v["schema"],"trials":len(v["trials"]),
                 "samples":sum(len(t["samples"]) for t in v["trials"]),
                 "folds":sorted({t["fold"] for t in v["trials"]})} for k,v in data.items()},
                 "excluded":dict(excludes)}

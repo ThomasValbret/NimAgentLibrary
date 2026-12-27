@@ -73,7 +73,7 @@ CORPORA = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES
     "multilingual-repair": MULTILINGUAL_REPAIR_CASES}
 RANKINGS = ("stable", "lexical", "reactive", "progressive", "cycle", "objective",
     "objective_adaptive", "relational", "coverage", "handoff", "action_silent",
-    "search_gated", "recovery_only")
+    "search_gated", "recovery_only", "search_handoff")
 
 
 def selected_cases(settings):

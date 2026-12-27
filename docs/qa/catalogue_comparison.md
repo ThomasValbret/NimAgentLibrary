@@ -2087,3 +2087,20 @@ not a provider-side or distributed quota. Other applications and old
 unpooled plans are not counted. A single gateway still serializes its own
 requests. Do not mix unpooled live campaigns with a pooled campaign if a
 single shared physical concurrency ceiling is required.
+
+### C07d search handoff and long trace credit
+
+The [543 protocol and 542 comparison](c07d_search_handoff.md) distinguish
+model decisions from individual search calls. Decision groups include
+`prior_search_decisions` in the range 0–3, with 3 denoting at least three.
+This prefix feature is available in all arms including omission. It
+measures exposure opportunities independently of actual admission.
+
+Credit exports use `nimagent.catalogue-credit-dataset/2` for a declared
+64-step envelope. The optional NimML reader scales the remaining count
+by 63 and restores inference units for evaluation. Version 1 retains its
+31-inference scale. The descriptor selects the version before outcomes
+are considered. Mixed horizons in one profile are rejected. Only joined,
+complete evidence contributes. The transfer observer partitions families
+by task variant, keeping directed repairs, mission reports, shell and
+delegation settings separate.

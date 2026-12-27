@@ -298,3 +298,20 @@ open as before. The equivalent explicit mask is
 `SuppressibleCatalogueStages`. Ranking, projection, fixed placement,
 tool receipts, permissions and mandatory evidence are unchanged. The
 preset is available for code and documentary modules; no default changes.
+
+### One compact catalogue after two searches
+
+Use `catalogueRanking = CatalogueRanking(mode: crmSearchHandoff)` in a
+workspace or documentary module to opt in. The catalogue stays at the
+configured position. Two consecutive model decisions consisting entirely
+of successful search calls make a compact view eligible for the next
+decision. Several calls in one response count once. A third consecutive
+search leaves the following decision silent. A read, edit, mixed response,
+failure or new run breaks the sequence.
+
+The view can show up to three files with one declaration each, or three
+documents with up to four terms each. Existing references, revision checks
+and access controls apply. The model still chooses its next action.
+Recovery and unobserved stages retain the ordinary adaptive view. An
+explicit host mask for the search stage takes precedence. See the
+[paired test protocol](qa/c07d_search_handoff.md).

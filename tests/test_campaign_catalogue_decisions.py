@@ -60,6 +60,31 @@ def renumber(row):
 
 
 class DecisionDiagnosticsTests(unittest.TestCase):
+    def test_search_handoff_counts_completed_decisions_before_exposure(self):
+        row = fixture()
+        events = row["stages"][0]["events"]
+        row["context_manifests"] = [layout(i, "disabled") for i in range(1,6)]
+        for event in events:
+            if "tool" in event:
+                event.update(tool="workSearch", tool_result_observation="succeeded")
+        # Two searches in the same decision count only once.
+        extra = copy.deepcopy(events[3:5])
+        for event in extra:
+            event["action"] = 12
+        events[5:5] = extra
+        renumber(row)
+        obs,_ = samples(row)
+        self.assertEqual([f["prior_search_decisions"] for f,_ in obs], [0,1,2,3,3])
+        self.assertEqual(obs[2][1]["first_tool_workSearch"], 1)
+        self.assertEqual(obs[2][0]["layout_status"], "disabled")
+        for reason in ("failed", "unobserved", None):
+            extra[1]["tool_result_observation"] = reason
+            obs,_ = samples(row)
+            self.assertEqual([f["prior_search_decisions"] for f,_ in obs], [0,0,1,2,3])
+        for event in extra:
+            event.update(tool="workRead", tool_result_observation="succeeded")
+        self.assertEqual(samples(row)[0][2][0]["prior_search_decisions"], 1)
+
     def test_exposure_outcomes_and_previous_batch_are_separate(self):
         observations,coverage=samples(fixture())
         self.assertEqual(len(observations),5)

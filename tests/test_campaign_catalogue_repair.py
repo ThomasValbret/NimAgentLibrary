@@ -167,6 +167,45 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(len(report["cells"]),96)
         self.assertEqual(report["fixed_effort_mode"],"budget_hints")
 
+    def test_search_handoff_panel_and_four_target_threshold_oracle(self):
+        from catalogue_multilingual_fixtures import REPORT_CASES, TRANSFER_REPORT_CASES
+        from generate_editor_harnesses import sources
+        settings = dict(models=["deepseek-v4.1-flash:1017","gpt-oss:120b","glm-5.3-flash","mimo-v2.6-pro"],
+            architectures=["review"], repetitions=6, catalogue_token_cap=2048,
+            context_limit_tokens=131072, budget_usd_micros=15_000_000,
+            max_steps=64, max_completion_tokens=8192, parallelism=10,
+            inference_pool="inference-ollama", inference_wait_seconds=60,
+            cases=list(REPORT_CASES + TRANSFER_REPORT_CASES),
+            arms=["omit=stable","before_history=recovery_only","before_history=search_handoff"],
+            editor_modes=["declared"], effort_modes=["budget_hints"])
+        plan = campaign.build_plan("a"*40,settings,{},"b"*64)
+        self.assertEqual((len(plan["jobs"]),plan["max_posts"]),(216,13824))
+        groups, generated = {}, dict(sources())
+        for job in plan["jobs"]:
+            groups.setdefault(job["block_id"], []).append(job)
+            source = job["harness_source"] + ".nim"
+            self.assertEqual(generated[source],(Path(__file__).parent/"campaigns/editor_harnesses"/source).read_text())
+            self.assertEqual(generated[source].count("import nimagent"), 1)
+            if job["catalogue_ranking"] == "search_handoff":
+                self.assertIn("crmSearchHandoff", generated[source])
+        self.assertEqual(len(groups), 72)
+        for group in groups.values():
+            self.assertEqual({j["placement"]+"="+j["catalogue_ranking"] for j in group}, set(settings["arms"]))
+            self.assertEqual(len({j["initial_corpus_sha256"] for j in group}), 1)
+        self.assertEqual(len(campaign.comparison(plan,[],[])["matched_comparisons"]), 144)
+        case, = TRANSFER_REPORT_CASES
+        for rep in range(1,7):
+            names = sorted(f.SUBJECTS[i] for i in f.target_indices(case,rep))
+            self.assertEqual(len(names), 4)
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                for fixed in (False,True):
+                    for path,body in f.repair_files(case,rep,fixed).items():
+                        (root/path).write_text(body)
+                    if not fixed:
+                        self.assertEqual(oracle.verify(root,case,rep,""),(1,"FAIL "+" ".join(names)))
+                    self.assertEqual(oracle.verify(root,case,rep,"",hidden=True)[0],0 if fixed else 1)
+
     def test_matched_panel(self):
         p = self.plan()
         self.assertEqual(len(p["jobs"]),360)

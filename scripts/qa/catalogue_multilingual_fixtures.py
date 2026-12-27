@@ -12,7 +12,9 @@ GUIDED_DELEGATE_CASES = tuple(case + "-delegate-guided" for case in REPORT_CASES
 ROOMY_DELEGATE_CASES = tuple(case + "-delegate-roomy" for case in REPORT_CASES)
 EXTENDED_DELEGATE_CASES = tuple(case + "-delegate-extended" for case in REPORT_CASES)
 ALL_DELEGATE_CASES = DELEGATE_CASES + GUIDED_DELEGATE_CASES + ROOMY_DELEGATE_CASES + EXTENDED_DELEGATE_CASES
-MISSION_CASES = FIRST_FAILURE_CASES + REPORT_CASES + SHELL_CASES + ALL_DELEGATE_CASES
+# Keep the historical paired shell/delegation sets and their case order frozen.
+TRANSFER_REPORT_CASES = (PREFIX + "python-threshold-mission-report",)
+MISSION_CASES = FIRST_FAILURE_CASES + REPORT_CASES + SHELL_CASES + ALL_DELEGATE_CASES + TRANSFER_REPORT_CASES
 ALL_CASES = CASES + MISSION_CASES
 EXTENSIONS = {"python":".py","typescript":".ts","javascript":".js","rust":".rs","c":".c","sql":".sql"}
 

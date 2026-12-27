@@ -75,6 +75,28 @@ def samples(row):
 
 
 class CreditDatasetTests(unittest.TestCase):
+    def test_declared_long_horizon_preserves_late_decisions_and_old_limits(self):
+        row = trajectory(True, extended=True)
+        events = row["stages"][0]["events"]
+        for i in range(11,65):
+            events.insert(-1,dict(i=len(events)-1,kind="jekInferenceStarted",
+                                  action=1000+i,manifest=i))
+        events[-1]["i"] = len(events)-1
+        self.assertEqual(samples(row), [])
+        row["harness_descriptor"].update(max_steps=64, catalogue_ranking="search_handoff")
+        for manifest in row["context_manifests"]:
+            for entry in manifest["catalogue_rows"]:
+                entry["forecast_features"]["mode"] = "search_handoff"
+        data, = credit.datasets([row]).values()
+        self.assertEqual(data["schema"], credit.LONG_SCHEMA)
+        self.assertEqual(samples(row)[0]["remaining_inferences"], 63)
+        self.assertEqual(next(iter(credit.datasets([trajectory()]).values()))["schema"], credit.SCHEMA)
+        events.insert(-1,dict(i=len(events)-1,kind="jekInferenceStarted",action=1065,manifest=65))
+        events[-1]["i"] = len(events)-1
+        self.assertEqual(samples(row), [])
+        row["harness_descriptor"]["max_steps"] = 65
+        self.assertEqual(samples(row), [])
+
     def test_outcome_is_not_a_prefix_feature(self):
         row = trajectory()
         original = samples(row)

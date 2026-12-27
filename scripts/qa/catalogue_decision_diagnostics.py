@@ -30,7 +30,8 @@ PROFILE_FIELDS = ("provider", "model", "model_digest", "case", "architecture",
 DESCRIPTOR_FIELDS = ("catalogue_ranking", "context_limit_tokens", "catalogue_token_cap",
                      "max_steps", "max_tool_calls")
 FEATURE_GROUP_FIELDS = ("question_stage", "cycle_stage", "layout_status",
-                        "effective_placement", "previous_batch", "previous_outcome")
+                        "effective_placement", "previous_batch", "previous_outcome",
+                        "prior_search_decisions")
 GROUP_FIELDS = PROFILE_FIELDS + DESCRIPTOR_FIELDS + FEATURE_GROUP_FIELDS
 MEASURES = ("catalogue_tokens", "catalogue_rows", "estimated_prompt_tokens",
             "source_tokens", "tool_schema_tokens", "preparation_us")
@@ -174,6 +175,9 @@ def continuation(window, start, receipts, coverage):
         return outcomes, batch, "failed"
     if "terminal_unobserved" in results:
         return outcomes, batch, "unobserved"
+    if sum(e.get("kind") in TOOL_TERMINALS for e in window) != len(requests):
+        coverage["ambiguous_tool_terminals"] += 1
+        return outcomes, batch, "unobserved"
     if all(x == "logical_succeeded" for x in results):
         return outcomes, batch, "succeeded"
     return outcomes, batch, "dispatch_only"
@@ -214,17 +218,24 @@ def decision_observations(row, coverage):
         previous_batch = ("stage_entry" if starts and any(e.get("kind") == "jekRunStarted"
                           for e in events[:starts[0]["i"]]) else "unobserved")
         previous_outcome = "unobserved"
+        # Count whole decisions before this inference, even in the omit
+        # control. Three denotes 3+. Never condition on the next tool.
+        prior_search_decisions = 0
         for i, start in enumerate(starts):
             features = dict(previous_batch=previous_batch, previous_outcome=previous_outcome,
+                prior_search_decisions=prior_search_decisions,
                 question_stage=allowed(stage.get("stage"), set(STAGES) | set(LONG_STAGES)))
             action = start.get("action")
             if not positive(action) or len(aliases[action]) != 1:
                 coverage["ambiguous_inferences"] += 1
                 previous_batch = previous_outcome = "unobserved"
+                prior_search_decisions = 0
                 continue
             end = starts[i+1]["i"] if i+1 < len(starts) else len(events)
             outcomes, previous_batch, previous_outcome = continuation(
                 events[start["i"]+1:end], start, receipts, coverage)
+            prior_search_decisions = (min(3, prior_search_decisions + 1)
+                if (previous_batch, previous_outcome) == ("search", "succeeded") else 0)
             mid = start.get("manifest")
             candidates = manifests.get(mid, []) if positive(mid) else []
             if len(candidates) != 1 or candidates[0].get("stage") != stage.get("stage"):

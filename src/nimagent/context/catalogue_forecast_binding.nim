@@ -1,6 +1,6 @@
 ## Capture bounded pre-inference features from the current ReAct cycle.
 ## No retrieval of artifacts, provider requests, new authority, or persistence.
-import std/[json, os, strutils, sequtils, options]
+import std/[json, os, strutils, sequtils, options, tables]
 import ../utils/digest
 import ../validation/strict_json
 import ../core/runtime
@@ -125,6 +125,53 @@ proc applyObjectiveFeedback(agent: Agent, query: var CatalogueQuery,
       query.noteCatalogueObjectiveEdition(node{"fragmentId"}.getStr,node{"revision"}.getStr,uri)
     else: discard
 
+proc searchDecision(events: openArray[JournalEvent]): bool =
+  ## One inference can dispatch many searches. Require the complete linked
+  ## batch, including successful logical receipts, before counting it once.
+  let start = events[0]
+  if start.actionId.len == 0: return false
+  var answered = false
+  var requests: Table[string, string]
+  var completed = 0
+  for i in 1..<events.len:
+    let e = events[i]
+    if e.sessionId != start.sessionId or e.runId != start.runId: return false
+    case e.kind
+    of jekInferenceCompleted:
+      if answered or e.actionId != start.actionId: return false
+      answered = true
+    of jekInferenceFailed, jekToolFailed, jekToolDenied: return false
+    of jekToolRequested, jekToolCompleted:
+      let tool = e.attributes{"toolName"}.getStr
+      if not answered or e.parentActionId != start.actionId or
+          e.actionId.len == 0 or e.actionId == start.actionId or
+          tool notin ["workSearch", "searchDiscovery", "scopeDiscover", "searchRelevantPassages"]:
+        return false
+      if e.kind == jekToolRequested:
+        if requests.hasKey(e.actionId): return false
+        requests[e.actionId] = tool
+      else:
+        if requests.getOrDefault(e.actionId) != tool or
+            e.attributes{"toolResultObservation"}.getStr != "succeeded": return false
+        requests[e.actionId] = ""
+        inc completed
+    else: discard
+  completed > 0 and completed == requests.len
+
+proc searchStreak(agent: Agent, boundary: int): range[0..3] =
+  ## Inspect at most the last three decisions in the bounded open run.
+  ## No mutable counter: rebuilding one manifest cannot advance the streak.
+  let start = agent.journal.events[boundary]
+  var last = agent.journal.events.high
+  for i in countdown(last, boundary + 1):
+    let e = agent.journal.events[i]
+    if e.kind != jekInferenceStarted: continue
+    if e.runId != start.runId or e.sessionId != start.sessionId or
+        not searchDecision(agent.journal.events.toOpenArray(i, last)): break
+    inc result
+    if result == 3: break
+    last = i - 1
+
 proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
     mode = crmStable): CatalogueQuery =
   if agent == nil or agent.session == nil: return
@@ -228,6 +275,8 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
   result.cycleStage = if cycleBatchUncertain and cycleStage != ccsRecovery: ccsUnobserved else: cycleStage
   if mission.len > 0: result.setCatalogueMission(mission)
   if mode.objectiveRanking and objectiveBoundary >= 0 and objectiveRun.len > 0:
+    if mode == crmSearchHandoff and result.cycleStage == ccsSearch:
+      result.searchOnlyDecisions = agent.searchStreak(objectiveBoundary)
     if agent.session.advancingGoal:
       # Goal advancement binds the immutable requested objective to working
       # memory. Its decorated prompt also contains plans and observations.

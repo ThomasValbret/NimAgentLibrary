@@ -249,6 +249,8 @@ proc reportJson*(r: NeuralCatalogueReport): JsonNode =
 const
   CreditDatasetSchema* = "nimagent.catalogue-credit-dataset/1"
   CreditReportSchema* = "nimagent.catalogue-credit-shadow/1"
+  LongCreditDatasetSchema* = "nimagent.catalogue-credit-dataset/2"
+  LongCreditReportSchema* = "nimagent.catalogue-credit-shadow/2"
   CreditFeatureCount = EnrichedFeatureCount + 2
   CreditHeads = 3
 
@@ -264,9 +266,11 @@ type
     samples: seq[CreditSample]
   CreditDataset* = object
     profileId: string
+    remainingLimit: int
     trials: seq[CreditTrial]
   CreditReport* = object
     profileId*: string
+    remainingLimit: int
     observedTrials*, observedSamples*, scoredTrials*, scoredSamples*, folds*: int
     neuralError*, priorError*: array[CreditHeads,float64]
 
@@ -280,8 +284,11 @@ proc loadCreditDataset*(raw, expectedProfile: string): CreditDataset =
       not expectedProfile.allCharsInSet({'a'..'f','0'..'9'}):
     raise newException(ValueError,"Invalid credit dataset identity or size")
   let node = parseStrictObject(raw)
-  if node{"schema"}.getStr != CreditDatasetSchema or
-      node{"profile_id"}.getStr != expectedProfile or node{"trials"} == nil or
+  result.remainingLimit = case node{"schema"}.getStr
+    of CreditDatasetSchema: 31
+    of LongCreditDatasetSchema: 63
+    else: raise newException(ValueError,"Invalid credit dataset schema")
+  if node{"profile_id"}.getStr != expectedProfile or node{"trials"} == nil or
       node["trials"].kind != JArray or node["trials"].len notin 1..MaxGroups:
     raise newException(ValueError,"Invalid credit dataset schema/profile")
   result.profileId = expectedProfile
@@ -305,7 +312,7 @@ proc loadCreditDataset*(raw, expectedProfile: string): CreditDataset =
       let item = CreditSample(feature:parseChoiceFeature(prefix,true),
         covered:boundedInt(f[12],0,1), displayBucket:boundedInt(f[13],0,12),
         directCredit:requiredBool(sample{"direct_credit"}),
-        remaining:boundedInt(sample{"remaining_inferences"},0,31))
+        remaining:boundedInt(sample{"remaining_inferences"},0,result.remainingLimit))
       if item.directCredit and not trial.success:
         raise newException(ValueError,"Credit contradicts mission outcome")
       trial.samples.add(item)
@@ -323,8 +330,8 @@ proc creditInput(trials: seq[CreditTrial]): Tensor =
       result[i,17] = float32(s.displayBucket)/12'f32
       inc i
 
-proc targets(t: CreditTrial, s: CreditSample): array[CreditHeads,float64] =
-  [float64(ord(t.success)),float64(ord(s.directCredit)),float64(s.remaining)/31.0]
+proc targets(t: CreditTrial, s: CreditSample, remainingLimit: int): array[CreditHeads,float64] =
+  [float64(ord(t.success)),float64(ord(s.directCredit)),float64(s.remaining)/float64(remainingLimit)]
 
 proc probability(x: float32): float64 =
   if classify(x) in {fcNan,fcInf,fcNegInf}:
@@ -334,7 +341,7 @@ proc probability(x: float32): float64 =
     let e = exp(float64(x))
     e/(1.0+e)
 
-proc trainCredit(trials: seq[CreditTrial], epochs: int): Network =
+proc trainCredit(trials: seq[CreditTrial], epochs, remainingLimit: int): Network =
   let x = creditInput(trials)
   result = Network(hidden:dense(CreditFeatureCount,HiddenCount),
     activation:activationLayer("tanh"),output:dense(HiddenCount,CreditHeads),enriched:true)
@@ -354,7 +361,7 @@ proc trainCredit(trials: seq[CreditTrial], epochs: int): Network =
     for t in trials:
       let weight = 1.0/(float64(trials.len)*float64(t.samples.len))
       for s in t.samples:
-        let target = targets(t,s)
+        let target = targets(t,s,remainingLimit)
         for j in 0..<CreditHeads:
           let p = probability(y[i,j])
           # Binary log loss on the first two outputs, bounded regression
@@ -374,6 +381,7 @@ proc evaluateCredit*(data: CreditDataset, epochs = 80): CreditReport =
   if data.trials.len == 0 or epochs notin 1..300:
     raise newException(ValueError,"Invalid credit evaluation")
   result.profileId = data.profileId
+  result.remainingLimit = data.remainingLimit
   result.observedTrials = data.trials.len
   for t in data.trials: result.observedSamples += t.samples.len
   for fold in 0..4:
@@ -391,7 +399,7 @@ proc evaluateCredit*(data: CreditDataset, epochs = 80): CreditReport =
           if not seen.hasKey(s.feature.base):
             support.mgetOrPut(s.feature.base,0) += 1
             seen[s.feature.base] = true
-          let y = targets(t,s)
+          let y = targets(t,s,data.remainingLimit)
           for j in 0..<CreditHeads: prior[j] += y[j]/float64(t.samples.len)
     if training.len < 5 or successes in [0,training.len]: continue
     for j in 0..<CreditHeads: prior[j] /= float64(training.len)
@@ -402,7 +410,7 @@ proc evaluateCredit*(data: CreditDataset, epochs = 80): CreditReport =
         if support.getOrDefault(s.feature.base) < 3: valid = false
       if valid: supported.add(t)
     if supported.len == 0: continue
-    let network = trainCredit(training,epochs)
+    let network = trainCredit(training,epochs,data.remainingLimit)
     let x = creditInput(supported)
     let h = forwardCtx(network.hidden,x).y
     let a = forwardCtx(network.activation,h).y
@@ -413,7 +421,7 @@ proc evaluateCredit*(data: CreditDataset, epochs = 80): CreditReport =
       inc result.scoredTrials
       result.scoredSamples += t.samples.len
       for s in t.samples:
-        let target = targets(t,s)
+        let target = targets(t,s,data.remainingLimit)
         for j in 0..<CreditHeads:
           let p = probability(y[i,j])
           result.neuralError[j] += (p-target[j])^2/float64(t.samples.len)
@@ -425,7 +433,8 @@ proc evaluateCredit*(data: CreditDataset, epochs = 80): CreditReport =
       result.priorError[j] /= float64(result.scoredTrials)
 
 proc reportJson*(r: CreditReport): JsonNode =
-  result = %*{"schema":CreditReportSchema,"profile_id":r.profileId,
+  let schema = if r.remainingLimit == 63: LongCreditReportSchema else: CreditReportSchema
+  result = %*{"schema":schema,"profile_id":r.profileId,
     "deployment":"shadow_only","eligible_for_review":false,
     "feature_count":CreditFeatureCount,"observed_trials":r.observedTrials,
     "observed_samples":r.observedSamples,"scored_trials":r.scoredTrials,
@@ -435,6 +444,6 @@ proc reportJson*(r: CreditReport): JsonNode =
     "interpretation":"observed_read_outcomes_not_causal"}
   const names = ["mission_success_brier","direct_credit_brier","remaining_inferences_mse"]
   for j,name in names:
-    let scale = if j == 2: 31.0^2 else: 1.0
+    let scale = if j == 2: float64(r.remainingLimit)^2 else: 1.0
     result[name] = if r.scoredTrials == 0: newJNull() else:
       %*{"neural":r.neuralError[j]*scale,"training_prior":r.priorError[j]*scale}

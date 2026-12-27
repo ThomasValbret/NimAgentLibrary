@@ -319,12 +319,34 @@ type RepairScriptProvider = ref object of LLMProvider
   caseId, editorMode: string
   repetition, calls, childCalls: int
   skipVerify: bool
+  probeSearch: bool
+  searchBatches: int
 
 method resolvedModel(p: RepairScriptProvider): string = "catalogue-repair-scripted"
 method modelSelectionId(p: RepairScriptProvider): string = "fixture:catalogue-repair-scripted"
 method knownContextTokens(p: RepairScriptProvider): int = 32768
 method generate(p: RepairScriptProvider,messages:seq[Message],toolsSchema:JsonNode,
     forceJson:bool,requestOptions:GenerationOptions): Future[Message] {.async.} =
+  if p.probeSearch:
+    var sections = 0
+    for msg in messages:
+      if "[HOST CATALOGUE" in msg.content:
+        inc sections
+        if p.searchBatches == 2:
+          doAssert "workRead(path=relative header)" in msg.content
+          doAssert "signature=" in msg.content and "anchors=" in msg.content
+    if p.calls == 0:
+      doAssert sections == ord(p.searchBatches == 2)
+    if p.searchBatches < 3:
+      var searches: seq[ToolCall]
+      # The first decision issues two calls. The handoff belongs only
+      # between decisions two and three, even if a third search follows.
+      for i in 0..ord(p.searchBatches == 0):
+        let subject = Subjects[2*p.searchBatches+i]
+        searches.add(ToolCall(id:"locate-" & subject, name:"searchDiscovery",
+          arguments: $(%*{"mode":"symbol", "query":subject & "Dispatch"})))
+      inc p.searchBatches
+      return assistantMsg("", searches)
   if p.caseId in DelegateRepairCases and (toolsSchema == nil or "consultWorkspace" notin $toolsSchema):
     inc p.childCalls
     let profile = delegationProfile(p.caseId)
@@ -517,10 +539,24 @@ proc editorPanelSelfTest*(tmp, mode: string, effort = "", architecture = "react"
   let job = parseJob(raw)
   job.bindWorkspace()
   let provider = RepairScriptProvider(caseId:caseId,repetition:4,editorMode:mode,
+    probeSearch:rank == "search_handoff",
     options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
   let evidence = newEvidence()
   let outcome = runRepair(job,evidence,provider)
   let graph = evidence.before[0]["harness_graph"]
+  if rank == "search_handoff":
+    let manifests = evidence.contextManifests
+    doAssert provider.searchBatches == 3 and manifests.len > 5
+    for i in [0,1,3,5]:
+      doAssert manifests[i]["catalogue_layout"]["status"].getStr == "stage_suppressed"
+    doAssert manifests[2]["catalogue_layout"]["effectivePlacement"].getStr == placement
+    doAssert manifests[2]["catalogue_rows"].len in 1..3
+    for row in manifests[2]["catalogue_rows"]:
+      doAssert row["forecast_features"]["mode"].getStr == rank
+      doAssert row["forecast_features"]["cycle_stage"].getStr == "after_search"
+    # A failed verification still receives ordinary, wider recovery.
+    doAssert manifests[4]["catalogue_rows"].len > 3
+    doAssert manifests[4]["catalogue_rows"][0]["forecast_features"]["cycle_stage"].getStr == "recovery"
   doAssert graph["settings"]["editor_contract"].getStr == mode, $graph
   doAssert graph == evidence.after[0]["harness_graph"], "Unexpected topology change in scripted control"
   if rank == "action_silent" and effort.len > 0:
