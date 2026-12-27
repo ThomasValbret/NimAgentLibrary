@@ -67,6 +67,8 @@ def question_diagnostics(q):
     # receipts retain the original two-target contract.
     raw_count = repair.get("target_count", q.get("repair_target_count"))
     target_count = raw_count if type(raw_count) is int and raw_count in (2,4) else 2
+    changed = repair.get("changed_files", q.get("repair_changed_files"))
+    changed = changed if type(changed) is int and 0 <= changed <= 64 else None
     # Only bounded counts, never model-written source. Older receipts stay absent.
     keys = ("exact", "missing_final_lf_only", "other")
     target_diag = (dict(target_diag) if isinstance(target_diag, dict) and set(target_diag) == set(keys)
@@ -79,12 +81,13 @@ def question_diagnostics(q):
                    shell["successful"] <= shell["native"] <= shell["completed"] and
                    shell["native"] + shell["denied"] <= shell["completed"])
     return {**({"repair_shell": dict(shell)} if valid_shell else {}),
+            **({"repair_changed_files": changed} if changed is not None else {}),
             **({"repair_target_count": target_count} if raw_count == target_count else {}),
             **({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),
             **{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
             "repair_hidden_pass": repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool else None,
             "repair_agent_verified_final": repair.get("agent_verified_final") if type(repair.get("agent_verified_final")) is bool else None,
-            "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=target_count else None,
+            "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=(target_count if changed is None else changed) else None,
             "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
             "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
             "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None),
@@ -693,6 +696,7 @@ def compact_comparison(report):
     result = {"schema":"nimagent.catalogue-compact-summary/1",
             "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
             "total":summarize(cells),
+            **({"click_panel": report["click_panel"]} if "click_panel" in report else {}),
             **({"effort_comparison":report["effort_comparison"]} if "effort_comparison" in report else {}),
             **({"fixed_effort_mode":report["fixed_effort_mode"]} if "fixed_effort_mode" in report else {}),
             "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))

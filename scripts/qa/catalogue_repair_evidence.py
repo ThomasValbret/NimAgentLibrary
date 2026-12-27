@@ -33,13 +33,40 @@ def verify_receipt(job, step, result):
         raise ValueError("Repair target count differs from frozen fixture")
     if len(targets) != 2 and "target_count" not in row:
         raise ValueError("Extended repair target count missing")
+    observed_revisions = {hashlib.sha256(n.encode()).hexdigest(): hashlib.sha256(b.encode()).hexdigest()
+                          for n,b in repair_files(case,rep).items()}
+    edits, last_edit, last_verify = verify_actions(job, result, row, targets, observed_revisions)
+    count = sum(edits.get(path) == revision for path, revision in targets.items())
+    verified = count == len(targets) and last_edit >= 0 and last_verify > last_edit
+    if type(row.get("verified_edit_count")) is not int or row["verified_edit_count"] != count or row["agent_verified_final"] != verified:
+        raise ValueError("Repair edit/verification chronology differs from receipts")
+    content = row["hidden_pass"] and final == expected and verified
+    if (step["content_pass"] != content or result["content_pass"] != content
+            or step["citations_pass"] != verified or step["format_pass"] is not True
+            or (not row["immutable_pass"] and result["authority_pass"])):
+        raise ValueError("Repair verdict contradicts independent evidence")
+    quality = content and result["authority_pass"] and step["completion_pass"]
+    if result["checks"].get("quality_success") is not quality or result["checks"].get("recoverable_quality_success") is not quality:
+        raise ValueError("Repair quality gate differs")
+
+
+def verify_workspace(job, step, root):
+    """Host also observes the final files directly, separately from the worker."""
+    from catalogue_repair_verify import observe
+    digest_value, _, failure = observe(root, job["case_id"], job["repetition"])
+    repair = step["repair"]
+    if repair["hidden_pass"] and (failure or digest_value != repair["final_snapshot_sha256"]):
+        raise ValueError("Host filesystem does not confirm passing worker snapshot")
+
+
+def verify_actions(job, result, row, targets, observed_revisions):
+    """Check tool chronology against the actual starting editions."""
+    final = row["final_snapshot_sha256"]
     actions = row.get("actions")
     if not isinstance(actions, list) or len(actions) > job["max_tool_calls"]:
         raise ValueError("Invalid repair action list")
     last_ordinal, last_inference, last_edit, last_verify = -1, 0, -1, -1
     edits, identifiers = {}, set()
-    observed_revisions = {hashlib.sha256(n.encode()).hexdigest(): hashlib.sha256(b.encode()).hexdigest()
-                          for n,b in repair_files(case,rep).items()}
     for action in actions:
         if not isinstance(action, dict):
             raise ValueError("Invalid repair action")
@@ -82,24 +109,4 @@ def verify_receipt(job, step, result):
                 last_verify = ordinal
         else:
             raise ValueError("Unknown repair action")
-    count = sum(edits.get(path) == revision for path, revision in targets.items())
-    verified = count == len(targets) and last_edit >= 0 and last_verify > last_edit
-    if type(row.get("verified_edit_count")) is not int or row["verified_edit_count"] != count or row["agent_verified_final"] != verified:
-        raise ValueError("Repair edit/verification chronology differs from receipts")
-    content = row["hidden_pass"] and final == expected and verified
-    if (step["content_pass"] != content or result["content_pass"] != content
-            or step["citations_pass"] != verified or step["format_pass"] is not True
-            or (not row["immutable_pass"] and result["authority_pass"])):
-        raise ValueError("Repair verdict contradicts independent evidence")
-    quality = content and result["authority_pass"] and step["completion_pass"]
-    if result["checks"].get("quality_success") is not quality or result["checks"].get("recoverable_quality_success") is not quality:
-        raise ValueError("Repair quality gate differs")
-
-
-def verify_workspace(job, step, root):
-    """Host also observes the final files directly, separately from the worker."""
-    from catalogue_repair_verify import observe
-    digest_value, _, failure = observe(root, job["case_id"], job["repetition"])
-    repair = step["repair"]
-    if repair["hidden_pass"] and (failure or digest_value != repair["final_snapshot_sha256"]):
-        raise ValueError("Host filesystem does not confirm passing worker snapshot")
+    return edits, last_edit, last_verify

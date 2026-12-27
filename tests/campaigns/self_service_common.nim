@@ -9,6 +9,7 @@ import nimagent/utils/digest
 import nimagent/validation/strict_json
 import nimagent/controls/declarations
 import ./editor_harnesses/registry
+from ./click/registry import clickHarness
 import ./self_service_oracles
 import ./catalogue_multilingual_fixture
 
@@ -28,6 +29,12 @@ const
     "catalogue-code-mission", "catalogue-documents-mission", "catalogue-documents-navigation-mission",
     "catalogue-code-repair", "catalogue-code-repair-clamp",
     "catalogue-code-repair-contract", "catalogue-code-repair-contract-clamp"] & @MultiRepairCases
+  ClickCaseIds* = block:
+    var names: seq[string]
+    for row in parseJson(staticRead("click/controls.json")):
+      names.add("catalogue-click-" & row["id"].getStr)
+    names
+  CampaignCatalogueCases* = CatalogueCaseIds & ClickCaseIds
   SourceRoot* = currentSourcePath().parentDir().parentDir().parentDir()
 
 type
@@ -96,7 +103,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
   result.contextLimitTokens = 8192
   result.useMaxCompletionTokens = node{"use_max_completion_tokens"}.getBool(true)
   result.standardServiceTier = node{"standard_service_tier"}.getBool(true)
-  if not safeId(result.jobId) or (result.caseId notin CaseIds and result.caseId notin ContextCaseIds and result.caseId notin CatalogueCaseIds) or result.architecture notin Architectures or
+  if not safeId(result.jobId) or (result.caseId notin CaseIds and result.caseId notin ContextCaseIds and result.caseId notin CampaignCatalogueCases) or result.architecture notin Architectures or
       result.provider notin ["openai", "ollama"] or result.model.len notin 1..256 or
       result.model.contains({'\x00'..' ', '\x7f'}):
     raise newException(ValueError, "invalid job identity")
@@ -146,11 +153,13 @@ proc parseJob*(node: JsonNode): CampaignJob =
         result.maxCompletionTokens >= result.contextLimitTokens:
       raise newException(ValueError, "invalid context experiment envelope")
 
-  if result.caseId in CatalogueCaseIds:
+  if result.caseId in CampaignCatalogueCases:
     result.catalogueRanking = node{"catalogue_ranking"}.getStr("stable")
     if node.hasKey("editor_mode"):
       result.editorMode = node{"editor_mode"}.getStr
-      if not result.caseId.startsWith("catalogue-code-repair") or result.editorMode notin ["exact","hashline","patch","declared"]:
+      if result.caseId in ClickCaseIds:
+        discard clickHarness(result.editorMode)
+      elif not result.caseId.startsWith("catalogue-code-repair") or result.editorMode notin ["exact","hashline","patch","declared"]:
         raise newException(ValueError,"invalid editor panel")
     if node.hasKey("effort_mode"):
       result.effortMode = node{"effort_mode"}.getStr
@@ -158,6 +167,10 @@ proc parseJob*(node: JsonNode): CampaignJob =
         raise newException(ValueError,"invalid effort panel")
     if result.catalogueRanking notin ["stable","lexical","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"]: raise newException(ValueError,"invalid catalogue ranking")
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
+    if result.caseId in ClickCaseIds and (result.editorMode.len == 0 or result.architecture != "react" or
+        result.cataloguePlacement != catOmit or result.catalogueRanking != "stable" or result.effortMode.len > 0 or
+        node{"harness_source"}.getStr != "click_" & result.editorMode):
+      raise newException(ValueError, "Invalid Click harness")
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
     result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)
     if result.provider != "ollama" or
@@ -200,7 +213,7 @@ proc bindWorkspace*(job: CampaignJob) =
     expected["corpus_sha256"] = %job.corpusSha256
     expected["scenario_seed"] = %job.scenarioSeed
     expected["composer_document_limit"] = %job.composerDocumentLimit
-  if job.caseId in CatalogueCaseIds:
+  if job.caseId in CampaignCatalogueCases:
     expected["placement"] = %($job.cataloguePlacement)
     if job.catalogueRanking != "stable": expected["catalogue_ranking"] = %job.catalogueRanking
     if job.editorMode.len > 0: expected["editor_mode"] = %job.editorMode
@@ -266,13 +279,13 @@ proc jobConfig*(job: CampaignJob, modules: seq[ControlModule] = @[]): AgentConfi
   result.maxProviderSends = job.maxPosts
   result.maxProviderPosts = job.maxPosts
   result.maxContextTokens = max(8192, job.contextLimitTokens)
-  if job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds:
+  if job.caseId in ContextCaseIds or job.caseId in CampaignCatalogueCases:
     # This is the host's frozen campaign envelope, not a provider capacity probe.
     result.useDeclaredContextWindow = true
     result.modelCapacityEvidence = "campaign-context-host-envelope/1"
     result.contextBudget.fullOutputReservation = true
     result.contextBudget.reservedOutputTokens = job.maxCompletionTokens
-  if job.caseId in CatalogueCaseIds:
+  if job.caseId in CampaignCatalogueCases:
     result.systemPrompt = GeneralistAgentPrompt
     result.contextBudget.cataloguePlacement = job.cataloguePlacement
     result.contextBudget.maxCatalogueTokens = job.catalogueTokenCap
@@ -293,8 +306,9 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
     return a.tools.hasTool(toolName)
   try:
     let adapter = if provider == nil: makeProvider(job) else: provider
-    let builder = if harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
-      $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId)) else: nil
+    let builder = if job.caseId in ClickCaseIds: clickHarness(job.editorMode)
+      elif harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
+        $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId)) else: nil
     if builder != nil:
       result = builder(jobConfig(job), adapter, storage, session, approve, harnessRoot, editable, commands)
     else:
@@ -371,7 +385,7 @@ proc collectJournal(evidence: WorkerEvidence, journal: ExecutionJournal, storage
   for i in eventStart..<journal.events.len:
     let event = journal.events[i]
     privateEvents.add(eventToJson(event))
-    if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and event.kind in {jekCompactionCompleted, jekCompactionFallback}:
+    if (job.caseId in ContextCaseIds or job.caseId in CampaignCatalogueCases) and event.kind in {jekCompactionCompleted, jekCompactionFallback}:
       # The ordinary journal has no paired inference-start record for automatic
       # compaction. Until its complete attempt is correlated here, do not claim
       # that SDK inference sums cover every billed request in this trajectory.
@@ -414,20 +428,20 @@ proc collectJournal(evidence: WorkerEvidence, journal: ExecutionJournal, storage
       if reportedCounter(event.usage, ucReasoning, event.usage.reasoningTokens).kind != JNull:
         evidence.reasoningTokens += event.usage.reasoningTokens
       else: evidence.reasoningKnown = false
-  if (job.caseId in ContextCaseIds or job.caseId in CatalogueCaseIds) and storage != nil:
+  if (job.caseId in ContextCaseIds or job.caseId in CampaignCatalogueCases) and storage != nil:
     var recorded: seq[string]
     for record in storage.listRecords({srkContextManifest}):
       let id = record.payload{"manifestId"}.getStr()
       if id in manifestIds and id notin recorded:
         let projected = publicContextManifest(record.payload, label)
-        if job.caseId in CatalogueCaseIds:
+        if job.caseId in CampaignCatalogueCases:
           # C05f produces only typed counters, statuses and hashes; no source text.
           projected["catalogue_layout"] = (if record.payload{"catalogueLayout"} != nil:
             record.payload["catalogueLayout"] else: newJNull())
           projected["catalogue_rows"] = (if record.payload{"catalogueRows"} != nil and
             record.payload["catalogueRows"].kind == JArray: record.payload["catalogueRows"] else: newJArray())
           var preparationUs = 0
-          if record.payload{"preparations"} != nil:
+          if record.payload{"preparations"} != nil and record.payload["preparations"].kind == JObject:
             for contributor, row in record.payload["preparations"]:
               if contributor in ["recipe-architecture", "live-documentary-catalogue"]:
                 preparationUs += row{"us"}.getInt()

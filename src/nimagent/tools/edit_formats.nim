@@ -7,6 +7,8 @@ export lineAnchor
 type
   EditStrategy* = enum
     esExact, esPatch, esHashline, esDeclared
+  EditPresentation* = enum
+    epStandard, epCompactHashline, epSeparateEditors
   InvalidEdit* = object of ValueError
     line*: int
 
@@ -50,6 +52,22 @@ proc editSchema*(strategy: EditStrategy): JsonNode =
       for key, value in fields:
         if key notin ["path","expectedRevision"]:
           result["properties"][key] = value
+
+proc compactHashlineSchema*(): JsonNode =
+  result = editSchema(esHashline)
+  let item = result["properties"]["edits"]["items"]
+  item["required"] = %*["first","text"]
+  item["properties"]["op"]["description"] = %"Defaults to replace."
+  item["properties"]["last"]["description"] = %"Inclusive end anchor. Defaults to first."
+
+proc expandHashline*(args: JsonNode): JsonNode =
+  ## Only absent fields have defaults. Explicit invalid values stay invalid.
+  if validateToolArguments(args, compactHashlineSchema()).len > 0:
+    raise newException(InvalidEdit, "Invalid compact Hashline fields")
+  result = args.copy
+  for edit in result["edits"].items:
+    if not edit.hasKey("op"): edit["op"] = %"replace"
+    if not edit.hasKey("last"): edit["last"] = edit["first"]
 
 proc declaredEditStrategy*(args: JsonNode): EditStrategy =
   case args{"strategy"}.getStr

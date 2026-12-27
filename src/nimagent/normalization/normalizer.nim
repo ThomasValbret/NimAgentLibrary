@@ -134,7 +134,8 @@ proc normalizeRepresentation(rules: NormalizationRules, call: ToolCall, schema: 
       for rule in rules.ordered:
         if rule.kind != layer: continue
         if finalObject and (rule.kind != envelope or rule.tool.len != 0): continue
-        if rule.tool.len > 0 and rule.tool != call.name: continue
+        if rule.tool.len > 0 and rule.tool != call.name and not
+            (rule.kind == patchTerminator and rule.tool == "workEdit" and call.name == "workEditPatch" and supportsGuardedPatch): continue
         let before = result.arguments
         var next = before
         var pendingInteger = false

@@ -17,6 +17,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import campaign as offline
+import click_panel
 import campaign_live as live
 import campaign_trace_evidence as proof
 from campaign_budget import Ledger, validate_plan
@@ -67,7 +68,7 @@ POSTS = 12
 MAX_REPETITIONS = 30
 REQUEST_SECONDS = 120
 JOB_SECONDS = 1800
-CORPORA = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES,
+CORPORA = {"click": tuple(click_panel.CASES), "standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES,
     "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES,
     "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES,
     "multilingual-repair": MULTILINGUAL_REPAIR_CASES}
@@ -135,7 +136,10 @@ def build_plan(revision, settings, toolchain, worker_sha):
         raise ValueError("Model placements must assign each selected model one non-omit selected placement")
     cases = selected_cases(settings)
     editor_modes = settings.get("editor_modes", ["exact"])
-    if ("editor_modes" in settings and (
+    click = settings.get("corpus_profile") == "click"
+    if click:
+        click_panel.check_settings(settings)
+    if (not click and "editor_modes" in settings and (
             not isinstance(editor_modes, list) or not editor_modes
             or any(not isinstance(mode,str) or mode not in EDITOR_MODES for mode in editor_modes)
             or len(editor_modes) != len(set(editor_modes))
@@ -220,7 +224,9 @@ def build_plan(revision, settings, toolchain, worker_sha):
     arms = [(placement, mode) for placement in selected_placements
             for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
                          else (("stable",) if ranking in paired_modes else (ranking,)))]
-    if custom_arms is not None:
+    if click:
+        arms = [("omit", "stable")]
+    elif custom_arms is not None:
         arms = custom_arms
     paired = custom_arms is not None or ranking in paired_modes
     if editor_rounds or "effort_modes" in settings:
@@ -244,7 +250,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
         # Mixed panels rotate both case and lane order before later budget
         # censoring can concentrate on a single model/case. Keep old plans exact.
         indices = list(range(len(cases)))
-        if "cases" in settings:
+        if click or "cases" in settings:
             offset = ((repetition - 1) * max(1, len(cases)//2)) % len(cases)
             indices = indices[offset:] + indices[:offset]
         for case_index in indices:
@@ -252,7 +258,7 @@ def build_plan(revision, settings, toolchain, worker_sha):
             initial_digest = corpus_digest(case, repetition)
             updated_digest = corpus_digest(case, repetition, True)
             lane_indices = list(range(len(lanes)))
-            if "cases" in settings:
+            if click or "cases" in settings:
                 offset = (repetition - 1 + case_index) % len(lanes)
                 lane_indices = lane_indices[offset:] + lane_indices[:offset]
             for model_index in lane_indices:
@@ -283,6 +289,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                     updated_corpus_sha256=updated_digest,
                                     max_posts=case_posts[case], max_steps=case_steps[case], max_tool_calls=case_posts[case]))
                                 if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
+                                if click:
+                                    jobs[-1].update(harness_source="click_" + editor, position=editor_index + 1)
                                 if effort: jobs[-1]["effort_mode"] = effort
                                 if editor_rounds or effort:
                                     jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if case in SHELL_CASES else "") + ("_delegation" if case in ALL_DELEGATE_CASES else "") + ("_" + delegation_profile(case) if delegation_profile(case) else "")
@@ -317,13 +325,17 @@ def qualify_delegation_controls(plan, output, checkout, env, binary):
     from catalogue_repair_evidence import verify_workspace
     seen = set()
     for job in plan["jobs"]:
-        if job["case_id"] not in ALL_DELEGATE_CASES:
+        if job["case_id"] == "catalogue-click-C22D77D":
+            kind, key = "click", job["editor_mode"]
+        elif job["case_id"] in ALL_DELEGATE_CASES:
+            kind = "delegation"
+            key = (job["case_id"], job["placement"], job.get("catalogue_ranking", "stable"))
+        else:
             continue
-        key = (job["case_id"], job["placement"], job.get("catalogue_ranking", "stable"))
         if key in seen:
             continue
         seen.add(key)
-        control = offline.private_subdirectory(output / "delegation-controls")
+        control = offline.private_subdirectory(output / (kind + "-controls"))
         directory = offline.private_subdirectory(control / str(len(seen)))
         config_path, result_path = directory / "job.json", directory / "result.json"
         config = dict(job, job_id=job["id"], provider="ollama",
@@ -335,11 +347,16 @@ def qualify_delegation_controls(plan, output, checkout, env, binary):
                 raise offline.CampaignError("Delegation control identity changed")
         else:
             live.atomic_json(config_path, config)
-        live.stage(output, f"delegation-receipt-{len(seen)}",
-                   [str(binary), "--scripted-delegation-receipt", str(config_path),
+        live.stage(output, f"{kind}-receipt-{len(seen)}",
+                   [str(binary), f"--scripted-{kind}-receipt", str(config_path),
                     "--output", str(result_path)], cwd=checkout, env=env, timeout=180,
                    artifact=result_path)
         receipt = live.worker_result(result_path, job)
+        if kind == "click":
+            if receipt["status"] != "passed":
+                raise offline.CampaignError("Scripted Click repair did not pass")
+            click_panel.verify_workspace(job, receipt, directory / "workspace" / "corpus", output / "click-assets")
+            continue
         if receipt["status"] != "passed" or not receipt["metrics"].get("delegated_children"):
             raise offline.CampaignError("Scripted delegation was not independently qualified")
         verify_workspace(job, receipt["checks"]["steps"][0], directory / "workspace" / "corpus")
@@ -430,6 +447,12 @@ def comparison(plan, records, attempts):
                     if type(a.get("anchor_count")) is int and a["anchor_count"] >= 0),
                 "edit_strategies":dict(Counter(a["strategy"] for a in actions
                     if a.get("kind") == "edit" and a.get("strategy") in ("exact","patch","hashline")))}
+        if job["case_id"] in click_panel.CASES:
+            cell["removed_lines"] = click_panel.CASES[job["case_id"]]["stratum"]
+            cell["edit_requests"] = proof.integer(checks.get("edit_requests"))
+            cell["edit_argument_bytes"] = proof.integer(checks.get("edit_argument_bytes"))
+            cell["initial_tool_schema_tokens"] = (proof.integer(manifests[0].get("tool_schema_tokens"))
+                                                 if manifests else None)
         cells.append(cell)
     baselines = {x["block_id"]: x for x in cells if x["placement"] == "omit"}
     matched = []
@@ -650,6 +673,7 @@ def comparison(plan, records, attempts):
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
+            **({"click_panel": click_panel.compare(cells)} if plan["settings"].get("corpus_profile") == "click" else {}),
             **({"effort_comparison": effort_comparison} if effort_comparison is not None else {}),
             **({"fixed_effort_mode": effort_modes[0]} if len(effort_modes) == 1 else {}),
             "configurations": configurations,
@@ -707,7 +731,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
-    parser.add_argument("--editor-modes", nargs="+", choices=EDITOR_MODES, help="Explicit repair editor panel")
+    parser.add_argument("--editor-modes", nargs="+", choices=click_panel.EDITORS, help="Explicit repair editor panel")
     from catalogue_effort import MODES as ALL_EFFORT_MODES
     parser.add_argument("--effort-modes", nargs="+", choices=ALL_EFFORT_MODES)
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",
@@ -811,6 +835,17 @@ def main(argv=None, *, diagnostics=None):
         checkout = offline.prepare_checkout(repo, revision, output, env)
         toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
                      for name in ("nim", "nimble")}
+        click = settings.get("corpus_profile") == "click"
+        if click:
+            import click_oracle
+            diagnostics["code"] = "click_assets"
+            assets = offline.private_subdirectory(output / "click-assets")
+            toolchain.update(click_oracle.prepare(assets, acquire_assets=args.prepare))
+            diagnostics["code"] = "click_tests"
+            live.stage(output, "click-controls",
+                       [sys.executable, "-I", "-B", str(checkout / "scripts/qa/click_oracle.py"),
+                        "qualify", str(assets)], cwd=checkout, env=env, timeout=600)
+            diagnostics.pop("code", None)
         if controls:
             from catalogue_multilingual_fixtures import variant
             languages = {variant(case)[0] for case in controls}
@@ -839,12 +874,15 @@ def main(argv=None, *, diagnostics=None):
              "--nimcache:" + str(cache / "worker"), "-o:" + str(binary),
              str(checkout / "tests/campaigns/catalogue_worker.nim")],
             cwd=checkout, env=env, timeout=300, artifact=binary)
-        live.stage(output, "catalogue-scripted-controls", [str(binary), "--self-test"],
-                   cwd=checkout, env=env, timeout=300)
-        for editor in settings.get("editor_modes", []):
-            diagnostics["code"] = "control_editor_" + editor
-            live.stage(output, "editor-"+editor, [str(binary),"--self-test-editor",editor],
-                       cwd=checkout,env=env,timeout=180)
+        # Click has no synthetic navigation fixtures. Its regression controls
+        # and six independent SDK receipts run before the same approval gate.
+        if not click:
+            live.stage(output, "catalogue-scripted-controls", [str(binary), "--self-test"],
+                       cwd=checkout, env=env, timeout=300)
+            for editor in settings.get("editor_modes", []):
+                diagnostics["code"] = "control_editor_" + editor
+                live.stage(output, "editor-"+editor, [str(binary),"--self-test-editor",editor],
+                           cwd=checkout,env=env,timeout=180)
         for effort in settings.get("effort_modes", []):
             for editor in settings["editor_modes"]:
                 diagnostics["code"] = "control_effort_" + effort + "_" + editor
@@ -865,15 +903,16 @@ def main(argv=None, *, diagnostics=None):
                 live.stage(output, "multilingual-"+case, [str(binary),"--self-test-repair-case",case],
                            cwd=checkout,env=env,timeout=180)
             diagnostics.pop("code",None)
-        observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
-        expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
-                         updated_corpus_sha256=corpus_digest(case, rep, True))
-                    for case in ALL_CASES for rep in range(1, MAX_REPETITIONS + 1)]
-        if observed != expected:
-            raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
+        if not click:
+            observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
+            expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
+                             updated_corpus_sha256=corpus_digest(case, rep, True))
+                        for case in ALL_CASES for rep in range(1, MAX_REPETITIONS + 1)]
+            if observed != expected:
+                raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
         diagnostics["phase"] = "plan"
         plan = build_plan(revision, settings, toolchain, offline.file_hash(binary))
-        diagnostics["code"] = "control_delegation_receipt"
+        diagnostics["code"] = "control_click_receipt" if click else "control_delegation_receipt"
         qualify_delegation_controls(plan, output, checkout, env, binary)
         diagnostics.pop("code", None)
         offline.freeze_plan(output / "plan.json", plan)
@@ -1012,7 +1051,8 @@ def main(argv=None, *, diagnostics=None):
                           "complete": summary["complete"], "qualified": summary["qualified"],
                           "quality_by_placement": report["quality_by_placement"],
                           "quality_by_rank_and_placement": report["quality_by_rank_and_placement"],
-                          "configurations": report["configurations"],
+                          **({"click_panel": report["click_panel"]} if "click_panel" in report
+                             else {"configurations": report["configurations"]}),
                           "ranking_comparisons": report["ranking_comparisons"],
                           "reactive_comparisons": report["reactive_comparisons"],
                           "progressive_comparisons": report["progressive_comparisons"],

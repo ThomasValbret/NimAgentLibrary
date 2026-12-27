@@ -442,6 +442,12 @@ def validate_catalogue_manifests(result, job, stages):
         if stage not in stages:
             raise CampaignError("Unknown or unverified context manifest stage")
         layout = manifest.get("catalogue_layout")
+        if job.get("case_id", "").startswith("catalogue-click-"):
+            # No workspace/catalogue module is installed for Click.
+            if (job["placement"] != "omit" or layout is not None
+                    or manifest.get("catalogue_rows") != []):
+                raise CampaignError("Disabled arm unexpectedly admitted a catalogue")
+            continue
         if not isinstance(layout, dict) or layout.get("requestedPlacement") != job["placement"]:
             raise CampaignError("Actual SDK catalogue placement differs from the frozen arm")
         if job["placement"] == "omit" and layout.get("admittedReports") != 0:
@@ -719,6 +725,12 @@ def execute_jobs(plan, output, checkout, env, worker, oracle, keys, ledger, gate
                     interrupted_now = record["status"] == "interrupted"
                     if record["status"] == "passed":
                         parsed = worker_result(result_path, job)
+                        if job["case_id"].startswith("catalogue-click-"):
+                            from click_panel import verify_workspace
+                            try:
+                                verify_workspace(job, parsed, job_dir / "workspace" / "corpus", output / "click-assets")
+                            except (OSError, ValueError) as exc:
+                                raise CampaignError("Host Click snapshot verification failed") from exc
                         if job["case_id"] in REPAIR_CASES:
                             from catalogue_repair_evidence import verify_workspace
                             try:

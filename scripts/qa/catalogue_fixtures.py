@@ -5,6 +5,7 @@ canonical digests remain stable. Varied cases rotate both subject targets and
 source filenames; a subject family remains in a single held-out fold.
 """
 import hashlib
+from click_panel import CASES as CLICK_CASES
 import catalogue_multilingual_fixtures as multi
 
 ORACLE = "catalogue-navigation/1"
@@ -28,12 +29,12 @@ STAGES = ("initial", "reuse", "update")
 LONG_STAGES = ("initial", "reuse", "explore_2", "explore_3", "update", "revisit_1", "revisit_2", "revisit_updated")
 
 def stages_for(case):
-    return ("initial",) if case in SINGLE_MISSION_CASES + REPAIR_CASES else LONG_STAGES if case in LONG_CASES else STAGES
+    return ("initial",) if case in CLICK_CASES or case in SINGLE_MISSION_CASES + REPAIR_CASES else LONG_STAGES if case in LONG_CASES else STAGES
 
 def update_index(case):
     # Mission runs have no orchestrated update. Keep an unused alternate
     # edition digest for the existing immutable two-edition plan contract.
-    return 1 if case in SINGLE_MISSION_CASES + REPAIR_CASES else stages_for(case).index("update")
+    return 1 if case in CLICK_CASES or case in SINGLE_MISSION_CASES + REPAIR_CASES else stages_for(case).index("update")
 PRESSURE_DECOYS = 48
 SUBJECTS = ("amber", "birch", "cobalt", "dune", "elm", "frost",
             "garnet", "harbor", "iris", "juniper", "kite", "linden")
@@ -68,6 +69,8 @@ def target_name(case, repetition, stage):
 
 def corpus_digest(case, repetition, updated=False):
     """Canonical sequence is task slots then distractor slots, not filename order."""
+    if case in CLICK_CASES:
+        return CLICK_CASES[case]["target" if updated else "initial"]
     if case in REPAIR_CASES:
         return hashlib.sha256("".join(name + "\n" + body for name, body in repair_files(case, repetition, updated).items()).encode()).hexdigest()
     rows = []

@@ -8,7 +8,7 @@ type ToolResultObservation* = enum
   troUnobserved = "unobserved", troSucceeded = "succeeded", troFailed = "failed"
 
 proc observesToolResult*(tool: string): bool =
-  tool in ["workRead", "workEdit", "workCommand", "workSearch",
+  tool in ["workRead", "workEdit", "workEditExact", "workEditHashline", "workEditPatch", "workCommand", "workSearch",
     "scopeReadFile", "scopeDiscover", "read_context_fragment",
     "searchDiscovery", "searchRelevantPassages"]
 
