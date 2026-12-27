@@ -73,12 +73,12 @@ proc observedDigest(root: string, rows: seq[tuple[name,body:string]]): string =
     data.add(row.name & "\n" & readFile(path))
   sha256Hex(data)
 
-proc gitChecked(root: string, args: openArray[string]) =
+proc gitChecked*(root: string, args: openArray[string]) =
   let response = runGit(root,args)
   if response.launchFailed or response.timedOut or response.exitCode != 0:
     raise newException(IOError,"Cannot prepare private repair fixture repository")
 
-proc missionReceipts(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode =
+proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode =
   ## Join settled event, durable action, and actual committed tool message.
   ## The model cannot claim to have called tests by writing a final assertion.
   result = newJArray()
@@ -88,7 +88,7 @@ proc missionReceipts(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode =
     if ev.kind == jekInferenceStarted: inc inference
     if ev.kind != jekToolCompleted or not agent.journal.actions.hasKey(ev.actionId): continue
     let action = agent.journal.actions[ev.actionId]
-    if action.toolName notin ["workRead","workEdit","workCommand"] or action.state != asCompleted or
+    if action.toolName notin ["workRead","workEdit","workEditExact","workEditHashline","workEditPatch","workCommand"] or action.state != asCompleted or
         action.runId != ev.runId or action.sessionId != agent.session.sessionId: continue
     for entry in agent.session.entries:
       if entry.actionId != ev.actionId or entry.runId != ev.runId or
@@ -105,12 +105,15 @@ proc missionReceipts(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode =
             "revision":reply{"revision"}.getStr,"start_line":first,"end_line":first+count-1})
           if editorMode.len > 0:
             result[result.len-1]["anchor_count"] = %(if reply.hasKey("anchors"): reply["anchors"].len else: 0)
-        elif action.toolName == "workEdit" and reply{"status"}.getStr == "ok" and reply{"applied"}.getBool:
+        elif action.toolName.startsWith("workEdit") and reply{"status"}.getStr == "ok" and reply{"applied"}.getBool:
           result.add(%*{"kind":"edit", "ordinal":i-mark.event, "inference":inference,
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr})
           if editorMode.len > 0:
-            result[result.len-1]["strategy"] = %reply{"strategy"}.getStr(editorMode)
+            let strategy = if editorMode == "compact": "hashline"
+              elif editorMode == "separate": action.toolName["workEdit".len..^1].toLowerAscii
+              else: reply{"strategy"}.getStr(editorMode)
+            result[result.len-1]["strategy"] = %strategy
         elif action.toolName == "workCommand" and reply{"commandId"}.getStr == "verify":
           let stdout = reply{"stdout"}.getStr.strip
           let passed = reply{"status"}.getStr == "ok" and reply{"exitCode"}.getInt(-1) == 0 and

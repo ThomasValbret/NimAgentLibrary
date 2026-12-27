@@ -16,7 +16,7 @@ import ../workspace/[types, fingerprint, patch_guard, runner, access, native_edi
 import ./builtin/workspace_tools
 
 export project_policy
-export EditStrategy
+export EditStrategy, EditPresentation
 export WorkspaceMandate, ApprovedCommandSpec, ApprovedCommandRole
 import ../utils/platform
 
@@ -24,6 +24,7 @@ const
   WorkReadToolName* = "workRead"
   WorkSearchToolName* = "workSearch"
   WorkEditToolName* = "workEdit"
+  SeparateEditNames* = ["workEditExact", "workEditHashline", "workEditPatch"]
   WorkCommandToolName* = "workCommand"
 
 type
@@ -42,6 +43,7 @@ type
   EditActions = tuple[read, edit, guardedPatch: ToolAction, prepare: EffectPrepare]
 
   WorkEditor* = ref object
+    presentation: EditPresentation
     pinned: Option[EditStrategy]
     strategy: EditStrategy
     session: Session
@@ -63,7 +65,11 @@ type
     sequence: int
     runId: string
 
-proc newWorkEditor*(strategy = esExact): WorkEditor = WorkEditor(strategy: strategy)
+proc newWorkEditor*(strategy = esExact, presentation = epStandard): WorkEditor =
+  if (presentation == epCompactHashline and strategy != esHashline) or
+      (presentation == epSeparateEditors and strategy != esDeclared):
+    raise newException(ValueError, "Incompatible work editor strategy and presentation")
+  WorkEditor(strategy: strategy, presentation: presentation)
 
 proc activeStrategy*(editor: WorkEditor): EditStrategy = editor.strategy
 
@@ -78,7 +84,7 @@ proc readDescription(): string =
 
 proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy, pin: bool) =
   agent.requireIdleEditor()
-  if editor == nil or editor.session != agent.session or not agent.tools.hasTool(WorkEditToolName) or
+  if editor == nil or editor.presentation != epStandard or editor.session != agent.session or not agent.tools.hasTool(WorkEditToolName) or
       not agent.tools.hasTool(WorkReadToolName):
     raise newException(ValueError, "Strategy switch requires the idle bound agent")
   if agent.behavior == nil and agent.session.getFact(BehaviorFact).len > 0:
@@ -751,7 +757,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
   # Re-register only references previously published by these tools in this session's history.
   for entry in session.entries:
     if entry.message.role != Role.Tool or entry.message.toolName notin
-        [WorkCommandToolName, WorkEditToolName, "workCreate", "workDelete", "workMove", "workShell"]: continue
+        [WorkCommandToolName, WorkEditToolName, "workEditExact", "workEditHashline", "workEditPatch", "workCreate", "workDelete", "workMove", "workShell"]: continue
     try:
       let published = parseJson(session.getFullEntryContent(entry))
       for key in ["artifactId", "intentArtifactId"]:
@@ -800,13 +806,16 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
         if actual == w{"before"}.getStr:
           return EffectProbeResult(state: epsAbsent, evidence: "Original file revision observed: " & actual)
     except CatchableError: discard
+  let presentation = if editor == nil: epStandard else: editor.presentation
+  proc concreteArgs(args: JsonNode): JsonNode =
+    if presentation == epCompactHashline: expandHashline(args) else: args
   proc actionsFor(strategy: EditStrategy): EditActions =
     result.prepare = proc(args: JsonNode, guardedPatch: bool): EffectPreparation =
       # The same public worktree lock is required during both preflight and
       # publication. Refusal here is known to precede every native invocation.
       try:
         withWorktreeExclusiveLock(state.workspaceLock):
-          let plan = state.editResult(args, strategy, repaired = guardedPatch, prepareOnly = true)
+          let plan = state.editResult(concreteArgs(args), strategy, repaired = guardedPatch, prepareOnly = true)
           if plan.hasKey("effectWitness"): return EffectPreparation(witness: plan["effectWitness"])
           return EffectPreparation(skip: true, output: $plan)
       except WorktreeLockError as err:
@@ -816,7 +825,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
           response["applicable"] = newJNull()
         return EffectPreparation(skip: true, output: $response)
     result.read = guarded(proc(args: JsonNode): JsonNode = state.readResult(args))
-    result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy), exclusive = true)
+    result.edit = guarded(proc(args: JsonNode): JsonNode = state.editResult(concreteArgs(args), strategy), exclusive = true)
     if strategy in {esPatch,esDeclared}:
       result.guardedPatch = guarded(proc(args: JsonNode): JsonNode = state.editResult(args, strategy, true), exclusive = true)
 
@@ -847,6 +856,28 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": commandProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
+
+  if presentation != epStandard:
+    # Reuse the same mandate, probe, revision check and publication path.
+    let index = result.mapIt(it.name).find(WorkEditToolName)
+    let original = result[index]
+    if presentation == epCompactHashline:
+      result[index].description.add(" Omit op for replace and last for a single anchor.")
+      result[index].schema = compactHashlineSchema()
+      result[index].effectContractId = "work-edit-v1:compact"
+    else:
+      result.delete(index)
+      for i, concrete in [esExact, esHashline, esPatch]:
+        let actions = actionsFor(concrete)
+        var tool = original
+        tool.name = SeparateEditNames[i]
+        tool.description = editDescription(concrete)
+        tool.schema = editSchema(concrete)
+        tool.action = actions.edit
+        tool.guardedPatchAction = actions.guardedPatch
+        tool.effectPrepare = actions.prepare
+        tool.effectContractId = "work-edit-v1:" & $concrete
+        result.add(tool)
 
   if project:
     result = result.filterIt(it.name != WorkCommandToolName and (it.name != WorkEditToolName or pfEdit in permissions))
@@ -980,7 +1011,7 @@ proc newProjectTools*(root: string, session: Session, permissions: set[ProjectPe
 proc bindWorkTools*(agent: Agent, root: string, modifiableFiles: seq[string],
     strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],
     readableFiles: seq[string] = @[], readablePrefixes = @["."],
-    limits = defaultWorkToolLimits(), stateDir = ""): WorkEditor {.discardable.} =
+    limits = defaultWorkToolLimits(), stateDir = "", presentation = epStandard): WorkEditor {.discardable.} =
   ## Attach a host mandate to an existing agent without replacing its validators,
   ## registry, confirmation policy or other tools.
   agent.requireIdleEditor()
@@ -988,6 +1019,9 @@ proc bindWorkTools*(agent: Agent, root: string, modifiableFiles: seq[string],
     raise newException(ValueError, "Provider lacks tool calling")
   for name in [WorkReadToolName, WorkSearchToolName, WorkEditToolName, WorkCommandToolName]:
     if agent.tools.hasTool(name): raise newException(ValueError, "Tool already registered: " & name)
-  result = newWorkEditor(strategy)
+  if presentation == epSeparateEditors:
+    for name in SeparateEditNames:
+      if agent.tools.hasTool(name): raise newException(ValueError, "Tool already registered: " & name)
+  result = newWorkEditor(strategy, presentation)
   agent.tools.registerAll(newWorkTools(root, agent.session, modifiableFiles, readableFiles,
     readablePrefixes, commands, stateDir, limits, result))

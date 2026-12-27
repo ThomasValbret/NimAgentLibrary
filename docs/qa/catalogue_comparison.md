@@ -2104,3 +2104,10 @@ are considered. Mixed horizons in one profile are rejected. Only joined,
 complete evidence contributes. The transfer observer partitions families
 by task variant, keeping directed repairs, mission reports, shell and
 delegation settings separate.
+
+### C07e Click editor panel
+
+[Campaign 544](c07e_click_editors.md) uses six separate SDK consumers on
+historical Python checkouts, with no catalogue module. It reports editor
+choices, argument lengths, strict and functional outcomes, matched token
+deltas and the cost of unsuccessful attempts.

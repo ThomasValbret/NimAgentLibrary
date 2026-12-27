@@ -36,7 +36,7 @@ RELATIONS = {"uses", "backed_by", "facade_of", "dispatches", "registered",
 ENUMS = {
     "execution": {"emReAct","emDirect","emPlanAndExecute","emStructured","emStream"},
     "runtime": {"rtOneShot","rtInteractive","rtDaemon"},
-    "editor_contract": {"none","exact","hashline","patch","declared","opaque"},
+    "editor_contract": {"none","exact","hashline","patch","declared","compact","separate","opaque"},
     "normalization_level": {"nlValidate","nlWhitespace","nlEnvelope"},
 }
 FLAGS = {"normalization", "parallel_tools", "security", "verified_effects"}

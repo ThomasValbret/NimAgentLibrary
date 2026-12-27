@@ -1,0 +1,279 @@
+[
+  {
+    "id": "C07B86A",
+    "start": "d959898db264aaf07e70ad4eafa254286f9a5185",
+    "reference": "7c99ebe23b931f27562d926814423cce85fd9766",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_formatting.py"
+    ],
+    "initial": "df4c7283e3a60bc7df912c4eeb13678065cf377310905fb5762313ff24b82e05",
+    "target": "3e0e126d9c6877028e3c129881786756c51ba902d3d0a134666ec7b0142c8292"
+  },
+  {
+    "id": "C124DBA",
+    "start": "bc36cd1a2b3bc18f401a98476154dbc5a2d212c9",
+    "reference": "c3535905c77a29afc84861b29d3ad366ce5451bd",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_shell_completion.py"
+    ],
+    "initial": "0eb4279d1022dcbfab837466a1eca5530b3e29d5d2cf597f43f0a3747cfceef4",
+    "target": "7321f30c3588781e3fbe0a7b0f0ceeb50bf5cc148c9a82c51dc4d53612b77ae5"
+  },
+  {
+    "id": "C262682",
+    "start": "b6afbf05ea6dbc8a4e7cdd448dd345c783973137",
+    "reference": "ae46cfd6bc997804893adc799589248eadcdbc29",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_stream_lifecycle.py"
+    ],
+    "initial": "469bb78c650bdbf3021e551a43c120991375fd73f2dd74bb9576f5a9cead8abf",
+    "target": "f10d5d276c5d84876c35b0177582e3a288ffd127bb2c6a33ebe1c98582a3a7c0"
+  },
+  {
+    "id": "C22D77D",
+    "start": "8d3449517a97b6fd457a025bd9c3d2acfd301fa4",
+    "reference": "0cd28d6548f92e46396e0ffdd19ec5ea75b4b5e4",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_formatting.py"
+    ],
+    "initial": "e6ad5c224de9208e5289afacada48044a21a0edfa7c4cc08f6d96453325f62d1",
+    "target": "4133c5c4851c41eddadaa691321efed2146daaf9faf8f606fa4ca74d5e92b7dd"
+  },
+  {
+    "id": "C1DAEF1",
+    "start": "19fd4d6e18bc9fce451f92f422696b11169faa57",
+    "reference": "831c8f0948af519e45b90801d7430ff25451f972",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_commands.py",
+      "tests/test_options.py"
+    ],
+    "initial": "9f8644b3ccc37b50899a166fc5149a56b74f7f2a706e4ac4c00af4816b2cd37e",
+    "target": "3f2a0ef870284181ed0e33179a09d669018538fb76c9bccc2ebc868499eebd42"
+  },
+  {
+    "id": "C4626CA",
+    "start": "8a47580a00f3404e7071b9ecfec3692a1e18309f",
+    "reference": "4ece17a107d7b2e8bc3bd14356c2b53038fe41cf",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_basic.py",
+      "tests/test_formatting.py",
+      "tests/test_info_dict.py",
+      "tests/test_normalization.py",
+      "tests/test_types.py"
+    ],
+    "initial": "8600df65cef0fc2bb531e600b5ac552b5caf42526b3281d98ae71795e14b64a4",
+    "target": "f24e8414f7a4df2652dc16517a217ba59a89c7841f862cd53b032c20ef3a15d1"
+  },
+  {
+    "id": "C338818",
+    "start": "8b44edfff7d9a6c895fa804148c16b3a0bc9efb5",
+    "reference": "150d1071d69c5cdad7de78590013ffe56cf9e3bb",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_termui.py"
+    ],
+    "initial": "476c4ee94cc5744b04f9f7e0712a1341069a6ec5972dd2c0bbf680bc730128a0",
+    "target": "ceeb46eae6d3788d8b03715d8fc8a05157a1c2d87dbbf6af6dfc2c30496a9e2f"
+  },
+  {
+    "id": "C5B60D2",
+    "start": "2103e157683c5e4cadc8ee1838df526a54bde9a4",
+    "reference": "e1fd5946ab26aaf372009eaff1acf947140b40fb",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_termui.py"
+    ],
+    "initial": "6eaba84c34960364cad826dda2d69195411cf780dce73bda2ddd7d80fa42ebe0",
+    "target": "da025484450b36bf65f4c6f4540936efcca513ab76a3f75906d25937fdad4b9d"
+  },
+  {
+    "id": "C4D75E4",
+    "start": "d8763b93021c416549b5f8b4b5497234619410db",
+    "reference": "0ef55fda47bb3d0dece21197d81d8d72a4250e73",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_shell_completion.py"
+    ],
+    "initial": "158099dfe6b3ce916f65e67c5f1836aab45b8f7f701b8cb5c14e0d4ec1e1579c",
+    "target": "d2a5aacf1cae95988f0f5dd5756052db87f62ea5e44d2e60f2fc550fa86df291"
+  },
+  {
+    "id": "C3551FA",
+    "start": "dd149eb3129d887a22202c3fafa5ceb0e0d7018d",
+    "reference": "fdb65f4809719580436acb067410cec64433e5de",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_termui.py",
+      "tests/test_testing.py"
+    ],
+    "initial": "ce607d963895b2e7032b10243e290fd938e06f62024e93ab159f8e926fb2be82",
+    "target": "9e3487192a17089ae492600033fb24cfabb926260aeff4dae34b03b7887ceb0d"
+  },
+  {
+    "id": "C7387F9",
+    "start": "61b69e967e525bd502f5bf42def4d551e761fe0e",
+    "reference": "2103e157683c5e4cadc8ee1838df526a54bde9a4",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_termui.py"
+    ],
+    "initial": "86fe6c44c984791c02c5a50882ff639bfd3439ef08f5fce674482888823f030f",
+    "target": "6eaba84c34960364cad826dda2d69195411cf780dce73bda2ddd7d80fa42ebe0"
+  },
+  {
+    "id": "C630C01",
+    "start": "0bf333e1b77b4ae0e85d387531b38930fc657f12",
+    "reference": "c9f7d9d8a02f0cf9b24db6210b083e687a5cf020",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_options.py"
+    ],
+    "initial": "f24e8414f7a4df2652dc16517a217ba59a89c7841f862cd53b032c20ef3a15d1",
+    "target": "7ee9bd380c39b0664c0e0d325cc8c685dec7ed5313b8e6bb38630db030d12479"
+  },
+  {
+    "id": "C83CAE8",
+    "start": "8a2b48901a08b3d2ec3a9bbd151948a9765368c6",
+    "reference": "c8da1fcc2cb4523c1fb5bef7f0ca82394dde1efd",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_defaults.py"
+    ],
+    "initial": "b275f86f4ba8d941eeb3249d6eb69d010bd8dc44a12641c60598b23212c6b7a9",
+    "target": "ab96f455628b07c355f3c7d80452c68652b2b92a5f98275c1c4161849e85ab7b"
+  },
+  {
+    "id": "C7F063D",
+    "start": "8dd4d60eb5ad4532abdd9b2809a7d9e2aa679b87",
+    "reference": "8a4ce842564ae94ab050062db8525196ad476c19",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_utils/test_style.py"
+    ],
+    "initial": "9098d33bc6d38e72542bbd1420c2b9bd3579b37d2dc33b188cbff4c2f191aed2",
+    "target": "b949956a612720f702900c7367c6c74d06c999ef21ad5aa4ae1004941b214185"
+  },
+  {
+    "id": "C7A0E6E",
+    "start": "948d7a707a0abda8ce0a1b39ba87390f11ffcd5e",
+    "reference": "0e0c00324a5af35f8995c7ff88df67b0f5594a58",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_termui.py",
+      "tests/test_testing.py"
+    ],
+    "initial": "baa798bc129b5782f220a8f634db0b48c03d936f064d67722420d7b65e0bd5f8",
+    "target": "c2a0da6df21c8238a6ba7ee7af0126f305f3bb18f5f85c55e273001e05a275c9"
+  },
+  {
+    "id": "CA943BC",
+    "start": "8a4ce842564ae94ab050062db8525196ad476c19",
+    "reference": "8c1a0a7abbc1c36f70d1f65f3604acc46c5ce6ab",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_compat.py",
+      "tests/test_formatting.py",
+      "tests/test_utils/test_style.py"
+    ],
+    "initial": "b949956a612720f702900c7367c6c74d06c999ef21ad5aa4ae1004941b214185",
+    "target": "725a4fde3833714eae9478ac70e66bfd67f38d2ca77858dc1fe09c5037da36a1"
+  },
+  {
+    "id": "C9FF31D",
+    "start": "ddede2147c9370ab8275f81db4826b6895d2e7dc",
+    "reference": "2468b70997a6ec27ced4b4867954c90da3f92075",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_utils.py"
+    ],
+    "initial": "1cb2df22f2ce57fc758e108f912702ab671ec71fae3f5bc9c209aafd15dffb66",
+    "target": "4adb793be9081ab5b6ef4926ff36880e37c68a7c45c932bb495c1cca54000209"
+  },
+  {
+    "id": "C7B51C5",
+    "start": "ba745ac64037b7d4cdd0abce10446c0a2861935f",
+    "reference": "d959898db264aaf07e70ad4eafa254286f9a5185",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_testing.py"
+    ],
+    "initial": "9b9494872c9564ec8187e9f1aa24bc4c7beee553abc4b1e1393ffa63eed06bfc",
+    "target": "df4c7283e3a60bc7df912c4eeb13678065cf377310905fb5762313ff24b82e05"
+  },
+  {
+    "id": "CD7653F",
+    "start": "63274a79d08fdc5c19220696144489f7144a8547",
+    "reference": "3bb230dcd5d751f8605b46e9df5a541639d5fd4e",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_formatting.py"
+    ],
+    "initial": "4ef72785d7cba4a55de1791be312378f6d81fb62d8c101a2d871140df8c7e00a",
+    "target": "2066af1cc5ddcac9eb2e1711da693183a215456f1fa121b83deb8563efbcd9a5"
+  },
+  {
+    "id": "CA145A5",
+    "start": "3619563d9bf8763360d3f0d95eb76e43f26dea5e",
+    "reference": "ec8226954e2657324e7a25fec6657e4fbde33bcb",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_options.py"
+    ],
+    "initial": "d5b7106e0598f365816da5ff541c9ac490464c3c89b4ef4be9fba3fd84de59d9",
+    "target": "096d10bbb362525e7742b4bc712833e9be65695666ef63f3ddf602b9b18d73ff"
+  },
+  {
+    "id": "CC87CA9",
+    "start": "cbd7a4109da16ce58f54c2a618b4c986e3041fcf",
+    "reference": "f36d58bbd7f188178de2d4fe1d0292c510375ca7",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_termui.py",
+      "tests/test_utils/test_echo_via_pager.py"
+    ],
+    "initial": "e04e176bdd79a832820a1e6096ba90e16a938b721fe9ef3e3d72fedf091f6c27",
+    "target": "454cc0b9ca0f08450177eb4b589b6fd6edaeb6538d771793931e91d9c7dce21d"
+  },
+  {
+    "id": "CE75F39",
+    "start": "8c1a0a7abbc1c36f70d1f65f3604acc46c5ce6ab",
+    "reference": "b67832c2167e5b0ff6764a8c04a0a9087e697b5a",
+    "stratum": "0-2",
+    "tests": [
+      "tests/test_basic.py",
+      "tests/test_info_dict.py",
+      "tests/test_options.py"
+    ],
+    "initial": "725a4fde3833714eae9478ac70e66bfd67f38d2ca77858dc1fe09c5037da36a1",
+    "target": "9f104dbd8586951ad5a3d26cf2f35639dcad9a831d0ee7bccffb79285ba24501"
+  },
+  {
+    "id": "CCFAD96",
+    "start": "5b9630f50fde938b72ad8c99542efe3a6f5717e2",
+    "reference": "fc6c7c47edd6110b6bd5a1a5297b2035214b0cd1",
+    "stratum": "3-9",
+    "tests": [
+      "tests/test_types.py"
+    ],
+    "initial": "410c5252e14cc7b89e26440bdc5ffa9110b0bdb01abb1125b9b961b379806d41",
+    "target": "625f5e30dc8b5e394120a8c78108d5a1f2c2e132737578c19f27c04edc4053c4"
+  },
+  {
+    "id": "CFC71C5",
+    "start": "8abb77a8432e03ed14a95f972b44f905279415a7",
+    "reference": "a46a95c733d0ed72f63cd2915f2bc4a09a7179f9",
+    "stratum": "10+",
+    "tests": [
+      "tests/test_compat.py",
+      "tests/test_formatting.py"
+    ],
+    "initial": "a1466c6978acd223b7285052067a0cc45f9db95c319e66bb4e0ac69fb1610693",
+    "target": "a66255c825c9e94235c1d92e32d1fbaff5bf701fc24d9130d1d31111e5f53663"
+  }
+]

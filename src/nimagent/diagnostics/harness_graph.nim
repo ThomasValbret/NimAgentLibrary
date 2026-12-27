@@ -82,10 +82,14 @@ proc inspectHarnessGraph*(agent: Agent): JsonNode =
         case tool.name
         of "workRead": group = "work_read"
         of "workSearch": group = "work_search"
+        of "workEditExact", "workEditHashline", "workEditPatch":
+          group = "work_edit"
+          editContract = "separate"
         of "workEdit":
           group = "work_edit"
           editContract = case tool.effectContractId
             of "work-edit-v1:esExact": "exact"
+            of "work-edit-v1:compact": "compact"
             of "work-edit-v1:esHashline": "hashline"
             of "work-edit-v1:esPatch": "patch"
             of "work-edit-v1:esDeclared": "declared"

@@ -3,6 +3,7 @@ import std/[json, options, os, strutils, tempfiles]
 import ./self_service_common
 import ./catalogue_observation
 import ./catalogue_repair_worker
+import ./click_worker
 import nimagent/memory
 import nimagent/validation/strict_json
 import nimagent/normalization/normalizer
@@ -185,6 +186,7 @@ proc corpusDigests(): JsonNode =
         "updated_corpus_sha256": fixtureDigest(caseId, repetition, true)})
 
 proc execute(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider = nil): CaseOutcome =
+  if job.caseId in ClickCaseIds: return runClick(job,evidence)
   if job.caseId in RepairCases: return runRepair(job,evidence,provider)
   result = defaultOutcome()
   result.oracleVersion = OracleVersion
@@ -657,16 +659,20 @@ proc main() =
       editorPanelSelfTest(tmp / "declared-review", "declared", "budget_hints", "review", "recovery_only", caseId)
     echo "Multilingual case controls passed"
     return
-  if paramCount() != 4 or paramStr(1) notin ["--job", "--scripted-delegation-receipt"] or paramStr(3) != "--output":
+  if paramCount() != 4 or paramStr(1) notin ["--job", "--scripted-delegation-receipt", "--scripted-click-receipt"] or paramStr(3) != "--output":
     quit("catalogue-worker --self-test | --job PRIVATE_JSON --output RECEIPT_JSON", 64)
   let output = absolutePath(paramStr(4))
   if fileExists(output) or symlinkExists(output): quit("worker output already exists", 64)
   let job = parseJob(parseFile(paramStr(2)))
-  if job.caseId notin CatalogueCaseIds: quit("invalid catalogue case", 64)
+  if job.caseId notin CampaignCatalogueCases: quit("invalid catalogue case", 64)
   if job.repetition notin 1..MaxRepetitions: quit("invalid catalogue repetition", 64)
   job.bindWorkspace()
   let evidence = newEvidence()
   var outcome: CaseOutcome
+  if paramStr(1) == "--scripted-click-receipt":
+    outcome = scriptedClickReceipt(job, evidence)
+    savePrivate(output, finishReceipt(job, evidence, outcome))
+    return
   if paramStr(1) == "--scripted-delegation-receipt":
     outcome = scriptedDelegationReceipt(job, evidence)
     savePrivate(output, finishReceipt(job, evidence, outcome))

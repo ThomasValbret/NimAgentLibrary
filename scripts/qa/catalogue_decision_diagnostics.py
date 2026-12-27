@@ -15,6 +15,7 @@ TOOL_FAMILIES = {
     "scopeDiscover": "search", "searchDiscovery": "search",
     "searchRelevantPassages": "search", "workSearch": "search",
     "scopeReadFile": "read", "read_context_fragment": "read", "workRead": "read",
+    "workEditExact": "edit", "workEditHashline": "edit", "workEditPatch": "edit",
     "workEdit": "edit", "workCommand": "command", "workShell": "command", "consultWorkspace": "delegate",
     "cognitiveCompute": "compute", "artifactRead": "artifact",
 }
@@ -161,7 +162,7 @@ def continuation(window, start, receipts, coverage):
         matches = receipts.get(request["action"], [])
         if len(matches) == 1:
             receipt = matches[0]
-            if tool == "workEdit" and receipt.get("kind") == "edit" and result in {"logical_succeeded","dispatch_only"}:
+            if TOOL_FAMILIES.get(tool) == "edit" and receipt.get("kind") == "edit" and result in {"logical_succeeded","dispatch_only"}:
                 outcomes["verified_edit_receipts"] += 1
             if (tool == "workCommand" and receipt.get("kind") == "verify" and
                     result in {"logical_succeeded","logical_failed","dispatch_only"} and type(receipt.get("passed")) is bool):

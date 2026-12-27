@@ -637,3 +637,43 @@ suite "Hashline replacement boundary":
     let anchor = lineAnchor(1,"old")
     expect ValueError:
       discard hashlineText(source,%*[{"op":"replace","first":anchor,"last":anchor,"text":"new"}],3)
+
+suite "Optional editor presentations":
+  test "compact defaults preserve explicit ranges, revisions and line endings":
+    expect ValueError: discard newWorkEditor(esExact, epCompactHashline)
+    expect ValueError: discard newWorkEditor(esPatch, epSeparateEditors)
+    let target = repo / "sample.txt"
+    writeFile(target, "one\ntwo\nthree\nfour\n")
+    let a = newAgent(offline=true, config=AgentConfig(enableTracing:false))
+    let editor = a.bindWorkTools(repo, @["sample.txt"], esHashline, presentation=epCompactHashline)
+    expect ValueError: editor.selectEditStrategy(a, esExact)
+    let args = %*{"path":"sample.txt","expectedRevision":sha256Hex(readFile(target)),
+      "edits":[{"first":lineAnchor(1,"one"),"text":"first"},
+               {"first":lineAnchor(2,"two"),"last":lineAnchor(3,"three"),"text":"middle"}]}
+    let schema = a.tools.getTool("workEdit").schema
+    check schema["properties"]["edits"]["items"]["required"] == %*["first","text"]
+    for i in 1..2:
+      let call = waitFor a.dispatchToolCall(ToolCall(id:"compact-" & $i,
+        name:"workEdit",arguments: $args), "compact", a.journal.newRunId())
+      require call.state == asCompleted
+      check parseJson(call.rawOutput)["status"].getStr == (if i == 1: "ok" else: "stale_revision")
+    check readFile(target) == "first\nmiddle\nfour\n"
+    check not args["edits"][0].hasKey("op")
+  test "three named editors share one checked worktree without a fourth selector":
+    let target = repo / "sample.txt"
+    writeFile(target, "one\ntwo\nthree\n")
+    let a = newAgent(offline=true, config=AgentConfig(enableTracing:false))
+    let editor = a.bindWorkTools(repo, @["sample.txt"], esDeclared, presentation=epSeparateEditors)
+    check not a.tools.hasTool("workEdit")
+    expect ValueError: editor.selectEditStrategy(a, esPatch)
+    proc apply(name: string, args: JsonNode) =
+      args["path"] = %"sample.txt"
+      args["expectedRevision"] = %sha256Hex(readFile(target))
+      let call = waitFor a.dispatchToolCall(ToolCall(id:"named-" & name,
+        name:name,arguments: $args), "separate", a.journal.newRunId())
+      doAssert call.state == asCompleted and parseJson(call.rawOutput)["applied"].getBool, call.rawOutput
+    apply("workEditExact", %*{"oldText":"one","newText":"first"})
+    apply("workEditHashline", %*{"edits":[{"op":"replace","first":lineAnchor(2,"two"),
+      "last":lineAnchor(2,"two"),"text":"second"}]})
+    apply("workEditPatch", %*{"patch":"diff --git a/sample.txt b/sample.txt\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1,3 +1,3 @@\n first\n second\n-three\n+third\n"})
+    check readFile(target) == "first\nsecond\nthird\n"

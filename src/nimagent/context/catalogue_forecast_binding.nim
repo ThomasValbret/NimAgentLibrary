@@ -228,7 +228,7 @@ proc currentCatalogueQuery*(agent: Agent, workspaceRoot = "",
             let stage =
               if event.kind != jekToolCompleted or receipt == "failed": ccsRecovery
               elif tool == "workCommand": ccsCommand
-              elif tool == "workEdit": ccsEdit
+              elif tool in ["workEdit","workEditHashline","workEditExact","workEditPatch"]: ccsEdit
               elif tool in ["scopeReadFile","read_context_fragment","workRead"]: ccsRead
               elif tool in ["scopeDiscover","searchDiscovery","searchRelevantPassages","workSearch"]: ccsSearch
               else: ccsUnobserved
