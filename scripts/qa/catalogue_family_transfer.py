@@ -13,7 +13,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from catalogue_multilingual_fixtures import CASES, variant
+from catalogue_multilingual_fixtures import ALL_CASES, PREFIX, variant
 from context_policy_placement import ARMS, RANKS, USAGE_FIELDS, MIN_BLOCKS, arm_order, arm_definition, digest
 
 SCHEMA = "nimagent.catalogue-family-transfer/1"
@@ -153,18 +153,22 @@ def evaluate(source, plan):
         seen.add(identity)
         sum_blocks += r["blocks"]
         case = identity[2]
-        if case not in CASES:
+        if case not in ALL_CASES:
             counts["excluded_non_multilingual_blocks"] += r["blocks"]
             continue
-        # ONLY case changes. Exact model edition (or frozen plan fallback),
-        # lane, architecture, neutral descriptor, harness and arm set stay.
-        cohorts[(identity[:2]+identity[3:], r["arms"])][variant(case)[1]].append(r)
+        # Keep the exact task contract separate, including the public oracle,
+        # shell and child profile. A matching tool graph alone does not say
+        # whether verification listed one failure or every failing routine.
+        language, family = variant(case)
+        suffix = case.removeprefix(PREFIX + language + "-" + family)
+        task = suffix.removeprefix("-") or "directed"
+        cohorts[(identity[:2]+identity[3:], r["arms"], task)][family].append(r)
         counts["eligible_blocks"] += r["blocks"]
     if sum_blocks != source["complete_blocks"]:
         raise ValueError("Profile coverage contradicts complete block total")
     result = []
     total_usage, total_both = usage_empty(), usage_empty()
-    for (profile, arms), families in sorted(cohorts.items()):
+    for (profile, arms, task), families in sorted(cohorts.items()):
         omit = next(a for a in arms if a[0] == "omit")
         folds = []
         for heldout, test in sorted(families.items()):
@@ -201,7 +205,8 @@ def evaluate(source, plan):
             if fold["status"] == "abstained":
                 counts.update(abstained_folds=1, abstained_blocks=n_test)
             folds.append(fold)
-        result.append(dict(profile=list(profile), arms=[arm_definition(a) for a in arms], folds=folds))
+        result.append(dict(profile=list(profile), task_variant=task,
+                           arms=[arm_definition(a) for a in arms], folds=folds))
     return {**dict(counts), "incomplete_blocks":source["planned_blocks"]-source["complete_blocks"],
             "all_attempt_delta_vs_omit":usage_json(total_usage),
             "both_success_delta_vs_omit":usage_json(total_both), "profiles":result}

@@ -12,12 +12,13 @@ ARMS = {
     ("before_history", "handoff"): ("catBeforeHistory", "crmHandoff"),
     ("before_history", "action_silent"): ("catBeforeHistory", "crmActionSilent"),
     ("before_history", "recovery_only"): ("catBeforeHistory", "crmRecoveryOnly"),
+    ("before_history", "search_handoff"): ("catBeforeHistory", "crmSearchHandoff"),
     ("before_decision", "progressive"): ("catBeforeDecision", "crmProgressive"),
 }
 
 EFFORT_ARCHITECTURES = ("react", "review")
 EFFORT_EDITORS = ("hashline", "declared")
-EFFORT_ARMS = (("omit", "stable"), ("before_history", "handoff"), ("before_history", "recovery_only"), ("before_history", "action_silent"))
+EFFORT_ARMS = (("omit", "stable"), ("before_history", "handoff"), ("before_history", "recovery_only"), ("before_history", "action_silent"), ("before_history", "search_handoff"))
 
 
 def harness_source(arch,editor,placement,ranking,effort="", inspection=False, delegation=False, delegation_profile=""):

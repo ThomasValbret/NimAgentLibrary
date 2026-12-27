@@ -26,7 +26,8 @@ type
     crmObjective = "objective", crmObjectiveAdaptive = "objective_adaptive",
     crmRelational = "relational", crmCoverage = "coverage",
     crmHandoff = "handoff", crmActionSilent = "action_silent",
-    crmSearchGated = "search_gated", crmRecoveryOnly = "recovery_only"
+    crmSearchGated = "search_gated", crmRecoveryOnly = "recovery_only",
+    crmSearchHandoff = "search_handoff"
   CatalogueObjectiveOrigin* = enum
     cooNone = "none", cooRead = "read", cooSearch = "search",
     cooStrategy = "strategy"
@@ -46,6 +47,7 @@ type
     readPages: seq[ReadPage]
     phase*: CataloguePhase
     cycleStage*: CatalogueCycleStage
+    searchOnlyDecisions*: range[0..3] ## Consecutive completed search batches, 3 means three or more.
     available*: bool
   CatalogueSourceFeatures* = object
     kind*: string
@@ -105,17 +107,20 @@ proc terms(text: string): HashSet[string] =
     if result.len >= MaxTerms: break
   if consumed <= MaxQueryBytes: finish()
 
-proc progressiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmProgressive, crmCycle, crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly}
+const AdaptiveObjectiveModes* = {crmObjectiveAdaptive, crmRelational, crmCoverage,
+  crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly, crmSearchHandoff}
 
 proc objectiveRanking*(mode: CatalogueRankingMode): bool =
-  mode in {crmObjective, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly}
+  mode == crmObjective or mode in AdaptiveObjectiveModes
+
+proc progressiveRanking*(mode: CatalogueRankingMode): bool =
+  mode in {crmProgressive, crmCycle} or mode.objectiveRanking
 
 proc feedbackRanking*(mode: CatalogueRankingMode): bool =
   mode == crmReactive or mode.progressiveRanking
 
 proc adaptiveProjection*(mode: CatalogueRankingMode): bool =
-  mode in {crmCycle, crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly}
+  mode == crmCycle or mode in AdaptiveObjectiveModes
 
 const SuppressibleCatalogueStages* = {ccsExplore, ccsSearch, ccsRead, ccsEdit, ccsCommand}
 const ActionSilentStages* = {ccsRead, ccsEdit, ccsCommand}
@@ -129,6 +134,10 @@ proc catalogueSuppressed*(ranking: CatalogueRanking, query: CatalogueQuery): boo
      of crmActionSilent: ActionSilentStages
      of crmSearchGated: SearchGatedStages
      of crmRecoveryOnly: SuppressibleCatalogueStages
+     of crmSearchHandoff:
+       # Show a single short handoff per search streak. A host mask still wins.
+       if query.searchOnlyDecisions == 2: SuppressibleCatalogueStages - {ccsSearch}
+       else: SuppressibleCatalogueStages
      else: {})
   query.available and query.cycleStage in (mask * SuppressibleCatalogueStages)
 
@@ -148,7 +157,7 @@ proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
   if mode == crmCycle: return cycleProjectionLimits(stage)
   # Objective-only is an ablation: unchanged progressive ceilings. Adaptive
   # keeps room for other outstanding targets after an edit or command.
-  if mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly}:
+  if mode in AdaptiveObjectiveModes:
     case stage
     of ccsRead: return (8, 4)
     of ccsEdit, ccsCommand: return (12, 4)
@@ -160,6 +169,9 @@ proc catalogueProjectionLimits*(mode: CatalogueRankingMode,
   ## The handoff arm changes only the visible working set. A read without
   ## an exact-edition objective retains the adaptive view. Recovery and
   ## unknown stages retain the original ceilings.
+  if mode == crmSearchHandoff and query.available and query.cycleStage == ccsSearch:
+    # One declaration per file or up to four terms per document.
+    return (3, if features.len > 0 and features[0].kind == "document": 4 else: 1)
   if mode == crmHandoff and query.available:
     case query.cycleStage
     of ccsRead:
@@ -530,7 +542,7 @@ proc rankCatalogueSources*(features: openArray[CatalogueSourceFeatures],
             f.objectiveOverlap notin 0..min(4,f.objectiveTermCount) or
             f.inventoryObjectiveOverlap notin 0..min(4,f.objectiveTermCount): return
         local = objectiveBoost(f)
-        if ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly}: local += verificationBoost(f)
+        if ranking.mode in AdaptiveObjectiveModes: local += verificationBoost(f)
         if ranking.mode == crmRelational:
           if f.signatureRelations notin 0..4 or f.verificationRelations notin 0..4 or
               (f.verificationRelations > 0 and f.resourceKind != crkVerification) or

@@ -192,7 +192,7 @@ def forecast_features(value, expected_kind):
     if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
         return None
     phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
-    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive","cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"},None)
     overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
     if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
             terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
@@ -215,11 +215,11 @@ def forecast_features(value, expected_kind):
             0 <= inventory <= min(4,terms) and inventory_mission is not None and
             0 <= inventory_mission <= min(4,result["mission_terms"])):
         result.update(inventory_overlap=inventory,inventory_mission_overlap=inventory_mission)
-    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
+    if mode in {"cycle","objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"}:
         cycle_stage = allowed(value.get("cycle_stage"), CYCLE_STAGES, None)
         if cycle_stage is not None:
             result["cycle_stage"] = cycle_stage
-    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
+    if mode in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"}:
         origin = allowed(value.get("objective_origin"), {"none","read","search","strategy"}, None)
         resource = allowed(value.get("resource_kind"), {"source","verification"}, None)
         local_terms, local_overlap = (integer(value.get(k)) for k in ("objective_terms","objective_overlap"))
@@ -732,7 +732,7 @@ def count_cycle_projection(row, groups):
 
 def count_objective_projection(row, groups):
     mode = (row.get("harness_descriptor") or {}).get("catalogue_ranking")
-    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only"}:
+    if mode not in {"objective","objective_adaptive","relational","coverage","handoff","action_silent","search_gated","recovery_only","search_handoff"}:
         return
     child_stages = {child["stage"] for child in row.get("delegated_children", [])}
     for manifest in row["context_manifests"]:

@@ -82,6 +82,18 @@ late catalogue generation/live checking. Provider serializers, actual
 reported cache tokens, model quality and total inference/tool/preparation
 cost remain separate qualifications.
 
+### Optional search handoff (C07d)
+
+`crmSearchHandoff` extends the recovery-only projection at the search
+stage. Before assembly, the binding inspects up to three preceding
+inferences within the same open run and 512-event window. Only two
+consecutive complete, successful search-only batches enable a compact
+projection. The third saturates the count. Requests and terminal receipts
+must agree on their parent, action and tool. An incomplete batch cannot
+enable the projection. Rebuilding the same manifest has no side effects.
+Host suppression, existing placement, fallback, evidence and budget rules
+still apply. No text is copied to session history. The mode is opt-in.
+
 ### Optional reactive catalogue ranking (C05q)
 
 For code reports in the reactive arm, the mission signal also orders

@@ -47,6 +47,23 @@ def fold(result, family, model="model", arch="review"):
 
 
 class TransferTests(unittest.TestCase):
+    def test_autonomous_reports_transfer_only_with_the_same_task_contract(self):
+        rows = (blocks("python","clamp-mission-report",[(0,1,0)]*6) +
+                blocks("javascript","affine-mission-report",[(0,1,0)]*6) +
+                blocks("python","threshold-mission-report",[(1,0,0)]*6) +
+                blocks("python","clamp",[(1,0,0)]*6) +
+                blocks("python","clamp-mission",[(1,0,0)]*6) +
+                blocks("python","clamp-mission-report-delegate-roomy",[(1,0,0)]*6))
+        strict = f.transfer(report(rows))["strict_exact"]
+        self.assertEqual(strict["eligible_blocks"], 36)
+        self.assertEqual(strict["scored_blocks"], 18)
+        self.assertEqual(strict["abstained_blocks"], 18)
+        profiles = {p["task_variant"]:p for p in strict["profiles"]}
+        self.assertEqual(set(profiles), {"directed","mission","mission-report","mission-report-delegate-roomy"})
+        test = next(x for x in profiles["mission-report"]["folds"] if x["held_out_family"]=="threshold")
+        self.assertEqual(test["selected"], f.arm_definition(HANDOFF))
+        self.assertEqual(test["training_families"], {"clamp":6,"affine":6})
+
     def fixture(self):
         return (blocks("python","affine",[(1,0,0)]*3)+
                 blocks("typescript","affine",[(1,0,0)]*3)+

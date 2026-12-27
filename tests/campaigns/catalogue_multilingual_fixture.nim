@@ -20,7 +20,8 @@ const MultiRepairCases* = [
   "catalogue-code-repair-python-clamp-mission-report-delegate-roomy",
   "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy",
   "catalogue-code-repair-python-clamp-mission-report-delegate-extended",
-  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended"]
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended",
+  "catalogue-code-repair-python-threshold-mission-report"]
 const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
   "catalogue-code-repair-javascript-affine-mission",
   "catalogue-code-repair-python-clamp-mission-report",
@@ -34,7 +35,8 @@ const MissionRepairCases* = ["catalogue-code-repair-python-clamp-mission",
   "catalogue-code-repair-python-clamp-mission-report-delegate-roomy",
   "catalogue-code-repair-javascript-affine-mission-report-delegate-roomy",
   "catalogue-code-repair-python-clamp-mission-report-delegate-extended",
-  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended"]
+  "catalogue-code-repair-javascript-affine-mission-report-delegate-extended",
+  "catalogue-code-repair-python-threshold-mission-report"]
 const ShellRepairCases* = ["catalogue-code-repair-python-clamp-mission-report-shell",
   "catalogue-code-repair-javascript-affine-mission-report-shell"]
 const DelegateRepairCases* = ["catalogue-code-repair-python-clamp-mission-report-delegate",

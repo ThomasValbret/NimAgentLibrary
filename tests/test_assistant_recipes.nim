@@ -98,6 +98,28 @@ method generate(p: CycleFixture, messages: seq[Message], toolsSchema: JsonNode,
       arguments: """{"fragmentId":"not-used","startLine":0,"maxLines":"invalid"}""")])
   else: return assistantMsg("Done")
 
+type SearchSequence = ref object of LLMProvider
+  calls: int
+  visible: seq[bool]
+method resolvedModel(p: SearchSequence): string = "fixture-search-sequence"
+method knownContextTokens(p: SearchSequence): int = 32768
+method generate(p: SearchSequence, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  p.visible.add(messages.anyIt("[HOST CATALOGUE" in it.content))
+  inc p.calls
+  if p.calls in [7,9]: return assistantMsg("Done")
+  let search = ToolCall(id:"locate-" & $p.calls,name:"searchDiscovery",
+    arguments: """{"mode":"symbol","query":"calibrateTurbine"}""")
+  if p.calls == 2:
+    let response = messages.filterIt(it.role == Role.Tool and it.toolName == "searchDiscovery")[0]
+    let handle = parseJson(response.content)["hits"][0]["readRef"].getStr
+    let read = ToolCall(id:"read",name:"read_context_fragment",
+      arguments: $(%*{"fragmentId":handle,"startLine":1,"maxLines":1}))
+    return assistantMsg("", @[read,search])
+  if p.calls == 5:
+    return assistantMsg("", @[ToolCall(id:"bad",name:"searchDiscovery",arguments:"{}")])
+  return assistantMsg("", @[search])
+
 type StrategyFixture = ref object of LLMProvider
   active: Agent
   goalId: string
@@ -520,6 +542,25 @@ suite "Generic assistants and role composition":
         for entry in a.session.entries:
           check "[HOST CATALOGUE" notin entry.message.content
         p.active = nil
+
+  when NimAgentPlatformLinux:
+    test "a mixed decision, refusal and new mission each reset the search streak":
+      let root = createTempDir("nimagent-search-handoff-", "")
+      defer: removeDir(root)
+      writeFile(root / "turbine.nim","proc calibrateTurbine*(value: int): int = value\n")
+      let p = SearchSequence(options:defaultGenerationOptions())
+      let cfg = roleConfig(RoleProfile(id:"researcher",instructions:"Inspect project."),
+        config=assistantConfig(), modules=[workspaceModule(root,
+          catalogueRanking=CatalogueRanking(mode:crmSearchHandoff))])
+      let a = newAgent(provider=p, config=cfg)
+      check a.runSync("Inspect turbine calibration").status == rsCompleted
+      # Search, mixed, search, search, denied search, search, done.
+      # Only the handoff and recovery views can appear.
+      check p.visible == @[false,false,false,false,true,true,false]
+      check a.runSync("Inspect turbine again").status == rsCompleted
+      check p.visible[7..^1] == @[false,false]
+      for entry in a.session.entries:
+        check "[HOST CATALOGUE" notin entry.message.content
 
   when NimAgentPlatformLinux:
     test "stage-silent catalogue is truly absent after a read and resumes at fixed placement":

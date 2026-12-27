@@ -123,8 +123,12 @@ proc generateArchitectureReport*(
   if catalogue != nil:
     const hint = "\nFile headers are relative paths; read_context_fragment: fragmentId=ref; startLine=L; maxLines=20. Page for bodies."
     if hint.len <= bodyBudget - result.markdown.len: result.markdown.add(hint)
-    if opts.workNavigation and ranking.mode in {crmObjectiveAdaptive, crmRelational, crmCoverage, crmHandoff, crmActionSilent, crmSearchGated, crmRecoveryOnly}:
+    if opts.workNavigation and ranking.mode in AdaptiveObjectiveModes:
       let stageHint = case query.cycleStage
+        of ccsSearch:
+          if order.mode == crmSearchHandoff:
+            "\nAfter consecutive searches, inspect a relevant candidate with workRead(path=relative header) if evidence is missing. Use its current revision for edits."
+          else: "\nLocate candidates via searchDiscovery; workRead uses the relative header, not ref."
         of ccsRead:
           if order.mode == crmHandoff and projection.sources == 3:
             "\nUse the completed read result to decide the next action. For an edit, use its exact workRead revision; read again if evidence or a current revision is missing."
@@ -203,7 +207,7 @@ proc generateArchitectureReport*(
           continue
         header = "\n\n## " & $(%path) & "\nref=" & $(%handle)
         if includeAnchors: header.add(" rev=" & $(%first.meta.revision))
-    if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff,crmActionSilent, crmSearchGated, crmRecoveryOnly} and features[index].resourceKind == crkVerification and
+    if order.mode in AdaptiveObjectiveModes and features[index].resourceKind == crkVerification and
         query.cycleStage in {ccsEdit,ccsCommand}:
       header.add(" [verification candidate]")
     var shown = 0
@@ -232,7 +236,8 @@ proc generateArchitectureReport*(
             anchorsShown = 2
       # The working-set projection exposes a bounded, already prepared
       # declaration signature rather than another broad list of names.
-      if order.mode in {crmObjectiveAdaptive,crmRelational,crmCoverage,crmHandoff,crmActionSilent, crmSearchGated, crmRecoveryOnly} and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}:
+      if (order.mode in AdaptiveObjectiveModes and query.cycleStage in {ccsRead,ccsEdit,ccsCommand}) or
+          (order.mode == crmSearchHandoff and query.cycleStage == ccsSearch):
         let signature = sym.passageText.split('\n',maxsplit=1)[0].strip()
         if signature.len in 1..160:
           let detail = " signature=" & $(%signature)

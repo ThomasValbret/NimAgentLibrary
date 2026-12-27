@@ -613,6 +613,8 @@ proc selfTest() =
           if row["forecast_features"]{"search_rank"}.getInt > 0: observedSearch = true
       doAssert observedSearch, "committed metadata search should guide subsequent catalogue"
   repairSelfTest(tmp)
+  editorPanelSelfTest(tmp / "search-handoff", "declared", "budget_hints", "review",
+    "search_handoff", "catalogue-code-repair-python-threshold-mission-report")
   echo "C05g controls passed: real SDK assembly, scripted provider, zero cloud requests."
 
 proc main() =
