@@ -151,6 +151,8 @@ The checked example expects tool output 42. A final response does not itself pro
 
 **A final response is not evidence that an effect succeeded.** Tool permissions are not OS isolation. A green CI is not a universal sandbox certification. Read [Security](SECURITY.md), [platform support](docs/reference/platforms.md) and [qualification](docs/qa/README.md) before deploying untrusted workloads.
 
+<img src="https://raw.githubusercontent.com/ThomasValbret/ThomasValbret/4230ac3aebfb220a2c186a7b709fa870a9024b19/nimagent.webp" width="100%" alt="Mechanical raven choosing a tool">
+
 ## Documentation
 
 - [Documentation home](docs/README.md) and [French home](docs/README.fr.md)
