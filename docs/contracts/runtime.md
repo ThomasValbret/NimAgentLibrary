@@ -13,6 +13,24 @@
 | Persistence | Durable recovery uses the owning session/backend and record identities; no automatic replay of ambiguous effects |
 | Publication | Exact verified candidate and authorized destination ref are necessary; publication itself has independent durable recovery |
 
+### Final schema admission (development branch)
+
+The SDK checks the effective response schema before planning or inference in
+Direct, ReAct and PlanAndExecute, including progressive transmission. The same
+structural subset governs final presentation. Every schema node needs an
+explicit type. Supported keywords are `type`, `enum`, `title`, `description`,
+`properties`, `required`, boolean `additionalProperties` and schema-valued
+`items`. Type alternatives, required names and enum members must be distinct.
+A closed object cannot require undeclared properties. Root depth is zero,
+maximum depth 48. This is a local subset check, not a provider compatibility
+test or a general satisfiability proof.
+
+For an unsupported contract, ordinary result APIs return `rsBlocked` with
+`unsupported_final_schema` and no model reply. Explicit structured calls
+reject an invalid schema with `ValueError`. No answer-only retry can repair a
+schema. A valid contract with an invalid *answer* keeps the existing response
+and retry semantics. This change does not apply to tool argument schemas.
+
 Source: [registry](../../src/nimagent/tools/registry.nim), [execution](../../src/nimagent/core/execution.nim), [RunResult](../../src/nimagent/core/run_result.nim), [journal](../../src/nimagent/runtime/journal.nim), [storage](../../src/nimagent/storage/backend.nim). See [explicit execution](../explicit_execution.md), [candidate](candidate.md), [durable scheduler](durable_scheduler.md) and [security](../../SECURITY.md). Qualification: [QA index](../qa/README.md).
 
 The host supplies truthful oracles, trusted executables and policies. Neither a model assertion nor a returned zero exit code proves the business effect. The SDK cannot protect against a hostile host process or a malicious provider beyond the explicit contract boundary.

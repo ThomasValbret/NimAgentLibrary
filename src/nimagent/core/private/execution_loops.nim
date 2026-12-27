@@ -1,3 +1,14 @@
+proc finalSchemaRefusal(schema: JsonNode): Option[RunResult] =
+  if schema != nil:
+    try:
+      requireStructuralSchema(schema)
+    except ValueError as err:
+      var refused = blockedRun("run_0", "unsupported_final_schema", err.msg)
+      refused.finalObject.status = fosRefused
+      refused.finalObject.code = refused.code
+      return some(refused)
+  none(RunResult)
+
 proc runDirectResult*(
   agent: Agent,
   prompt: string,
@@ -40,6 +51,10 @@ proc runDirectResult*(
     await agent.ensureSessionStarted(lockOwner)
   except SessionHookError as err:
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
+  let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
+                else: makeAgentRequestOptions(agent)
+  let refusal = finalSchemaRefusal(reqOpts.responseSchema)
+  if refusal.isSome: return refusal.get
   if agent.provider == nil:
     var missing = failedRun(
       RunCodeProviderMissing,
@@ -58,8 +73,6 @@ proc runDirectResult*(
     when not NimAgentNoNetwork:
       setProviderCaptureRunId("")
       setProviderCaptureSessionId("")
-  let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
-                else: makeAgentRequestOptions(agent)
   let forceJson = forceJsonOverride or agent.forceJson or reqOpts.responseSchema != nil
 
   if agent.journal != nil:
@@ -332,6 +345,8 @@ proc runReActLoopResult*(
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
+  let refusal = finalSchemaRefusal(reqOpts.responseSchema)
+  if refusal.isSome: return refusal.get
   let forceJson = forceJsonOverride or agent.forceJson or reqOpts.responseSchema != nil
   if agent.provider == nil:
     return failedRun(

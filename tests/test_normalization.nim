@@ -135,6 +135,60 @@ suite "Bounded structural normalization":
     check r.finalObject.status == fosNotRequested
     check r.presentedText == framed
 
+  test "schema preflight blocks before planning, sending or retrying and releases the session":
+    for mode in [emDirect, emReAct, emPlanAndExecute, emStructured, emStream]:
+      let p = Script(turns: @[assistantMsg("""{"x":"ok"}""")])
+      let a = newAgent(p, executionMode = mode)
+      a.config.structuredResponseRetries = 2
+      a.config.responseSchema = %*{"type":"array","items":{"type":"object",
+        "properties":{"x":{"type":"string","pattern":"private-expression"}}}}
+      let r = a.runSync("External task")
+      check r.status == rsBlocked
+      check r.code == "unsupported_final_schema"
+      check r.finalObject.status == fosRefused
+      check "items" in r.message and "pattern" in r.message
+      check "private-expression" notin r.message
+      check p.seen.len == 0 and p.requestedSchemas.len == 0
+      a.config.responseSchema = shape
+      let recovered = waitFor a.runDirectResult("Valid task")
+      check recovered.status == rsCompleted
+      check p.seen.len == 1
+
+  test "schema preflight uses the effective request and preserves provider defaults":
+    let p = Script(turns: @[assistantMsg("""{"x":"ok"}""")])
+    let a = newAgent(p, executionMode = emDirect)
+    a.config.normalize = false
+    p.options.responseSchema = %*{"type":"object", "required":[1]}
+    check (waitFor a.runDirectResult("bad default")).code == "unsupported_final_schema"
+    a.config.responseSchema = shape
+    var opts = defaultGenerationOptions()
+    opts.responseSchema = %*{"type":"object", "properties":{"x":{}}}
+    check (waitFor a.runReActLoopResult("bad override", @[], false, nil, requestOptions = opts,
+      hasRequestOptions = true)).code == "unsupported_final_schema"
+    check (waitFor a.runPlanAndExecuteResult("bad plan", requestOptions = opts,
+      hasRequestOptions = true)).code == "unsupported_final_schema"
+    check p.seen.len == 0
+    check a.runSync("config overrides default").status == rsCompleted
+    check p.requestedSchemas == @[shape]
+    check p.options.responseSchema{"required"}[0].getInt == 1
+
+  test "schema preflight rejects malformed raw contracts without any provider call":
+    let p = Script(turns: @[assistantMsg("""{"x":"ok"}""")])
+    let a = newAgent(p, executionMode = emPlanAndExecute)
+    for bad in [newJNull(), %*{}, %*{"type":[]}, %*{"type":["string","string"]},
+        %*{"type":"object","properties":{"a":{"$ref":"#/missing"}}},
+        %*{"type":"object","required":["a","a"]},
+        %*{"type":"object","required":["a"],"additionalProperties":false},
+        %*{"type":"array","items":{"type":"number","enum":[1,1]}},
+        %*{"type":"string","enum":[]}, %*{"type":"integer","items":{}},
+        %*{"type":"object","additionalProperties":{"type":"string"}}]:
+      expect ValueError: discard waitFor a.runStructuredRaw("bad", bad)
+    expect ValueError: discard waitFor a.runStructuredRaw("nil", nil)
+    var deep = %*{"type":"string"}
+    for i in 0..48: deep = %*{"type":"array","items":deep}
+    expect ValueError: discard waitFor a.runStructuredRaw("too deep", deep)
+    check p.seen.len == 0 and p.requestedSchemas.len == 0
+
   test "final schema refuses unsupported constraints and final refusals are not accepted":
     for schema in [%*{"type":"object","properties":{"x":{"type":"string","pattern":"^a"}}},
                    %*{"type":"object","properties":{"x":{}}}]:
@@ -208,6 +262,10 @@ suite "Bounded structural normalization":
       let p = Script(turns: @[reply],countPhysicalPosts: configCase == "posts")
       let a = newAgent(p,config=cfg,executionMode=(if configCase == "direct": emDirect else: emReAct))
       let r = a.runSync("External task")
+      if configCase == "schema":
+        check p.seen.len == 0 and r.status == rsBlocked
+        check r.code == "unsupported_final_schema"
+        continue
       check p.seen.len == 1
       if configCase == "partial": check r.status == rsPartial
       else: check r.finalObjectRefused

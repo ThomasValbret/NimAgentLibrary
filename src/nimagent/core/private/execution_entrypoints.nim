@@ -45,9 +45,11 @@ proc runPlanAndExecuteResult*(
     await agent.ensureSessionStarted(lockOwner)
   except SessionHookError as err:
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
-  # Clear structured final schema for every planning origin (provider defaults + overrides).
   let execOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                  else: makeAgentRequestOptions(agent)
+  let refusal = finalSchemaRefusal(execOpts.responseSchema)
+  if refusal.isSome: return refusal.get
+  # Clear structured final schema for every planning origin (provider defaults + overrides).
   var planOpts = snapshotGenerationOptions(execOpts)
   planOpts.responseSchema = nil
   planOpts.schemaName = ""
@@ -453,7 +455,7 @@ proc runStructuredResult(
   onChunk: StreamCallback = nil,
   validate: proc(text: string) {.closure.} = nil
 ): Future[string] {.async.} =
-  raiseIfUnsupportedSchema(targetSchema)
+  requireStructuralSchema(targetSchema)
   let normalizationPolicy = agent.config.normalizationSettings
   let runStartMs = nowUnixMs()
   let lockOwner = newProviderSendId("structured")
@@ -573,6 +575,7 @@ proc runStructuredRaw*(
   onChunk: StreamCallback = nil
 ): Future[string] {.async.} =
   ## Runs the agent's configured work organization with a structured result form.
+  ## An invalid contract raises ValueError before planning or inference.
   ## Progressive transmission is optional via `onChunk`. Emits a terminal journal
   ## event for the outcome (including structural assessment) but returns the
   ## raw received text, even when the structure was refused. Prefer

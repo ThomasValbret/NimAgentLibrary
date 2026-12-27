@@ -230,6 +230,14 @@ is required. If the application has a fixed result shape for ordinary
 argument or TUI tasks, it may set `agent.config.responseSchema =
 schemaForType[Answer]()` (or use an existing provider response schema).
 Only this application-specific contract needs declaration.
+
+On development main, check for `rsBlocked` with code
+`unsupported_final_schema` before using the reply. Correct the schema at the
+reported path and try again. For example, an untyped property or a `pattern`
+constraint is outside the [supported subset](contracts/runtime.md#final-schema-admission-development-branch).
+`runStructuredRaw` raises `ValueError` for invalid contracts before sending.
+Disabling normalization does not disable this check.
+
 The default `nlEnvelope` level tolerates exact JSON envelopes and outer
 whitespace; guarded tool patch terminators still require the existing effect
 validation. For explicitly declared read-only tool integer properties (such
