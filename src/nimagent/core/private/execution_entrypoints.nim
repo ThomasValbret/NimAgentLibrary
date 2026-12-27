@@ -47,11 +47,12 @@ proc runPlanAndExecuteResult*(
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   let execOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                  else: makeAgentRequestOptions(agent)
-  let refusal = finalSchemaRefusal(execOpts.responseSchema)
+  let refusal = schemaRoute(agent.provider, execOpts, streaming).refusal
   if refusal.isSome: return refusal.get
   # Clear structured final schema for every planning origin (provider defaults + overrides).
   var planOpts = snapshotGenerationOptions(execOpts)
   planOpts.responseSchema = nil
+  planOpts.schemaPolicy = spAdapterDefault
   planOpts.schemaName = ""
   if agent.provider == nil:
     return failedRun(
@@ -453,6 +454,7 @@ proc runStructuredResult(
   targetSchema: JsonNode,
   images: seq[string] = @[],
   onChunk: StreamCallback = nil,
+  schemaPolicy: SchemaPolicy = spAdapterDefault,
   validate: proc(text: string) {.closure.} = nil
 ): Future[string] {.async.} =
   requireStructuralSchema(targetSchema)
@@ -465,12 +467,13 @@ proc runStructuredResult(
     emitTerminalRunEvent(agent, busy, runStartMs)
     raise newException(ValueError, busy.message)
   defer: releaseSessionRun(agent.session, lockOwner)
-  let reqOpts = makeAgentRequestOptions(
+  var reqOpts = makeAgentRequestOptions(
     agent, responseSchema = targetSchema, schemaName = "structured_output")
+  if schemaPolicy != spAdapterDefault: reqOpts.schemaPolicy = schemaPolicy
   let mode = agent.executionMode
   let org = workOrganization(mode)
   let dims = resolveRunDimensions(mode, onChunk, forceJson = true)
-  let jsonInstruction =
+  let jsonInstruction = if reqOpts.schemaPolicy != spAdapterDefault: "" else:
     "\n\nRespond strictly with valid JSON matching this schema:\n" & $targetSchema
   let structuredPrompt = prompt & jsonInstruction
   let usageBefore = agent.totalUsage
@@ -572,7 +575,8 @@ proc runStructuredRaw*(
   prompt: string,
   targetSchema: JsonNode,
   images: seq[string] = @[],
-  onChunk: StreamCallback = nil
+  onChunk: StreamCallback = nil,
+  schemaPolicy: SchemaPolicy = spAdapterDefault
 ): Future[string] {.async.} =
   ## Runs the agent's configured work organization with a structured result form.
   ## An invalid contract raises ValueError before planning or inference.
@@ -580,13 +584,14 @@ proc runStructuredRaw*(
   ## event for the outcome (including structural assessment) but returns the
   ## raw received text, even when the structure was refused. Prefer
   ## `runStructured[T]` for validated, deserialized values.
-  return await runStructuredResult(agent, prompt, targetSchema, images, onChunk)
+  return await runStructuredResult(agent, prompt, targetSchema, images, onChunk, schemaPolicy)
 
 proc runStructured*[T](
   agent: Agent,
   prompt: string,
   images: seq[string] = @[],
-  onChunk: StreamCallback = nil
+  onChunk: StreamCallback = nil,
+  schemaPolicy: SchemaPolicy = spAdapterDefault
 ): Future[T] =
   ## Executes with a compile-time JSON Schema for `T`, validating and deserializing
   ## into a real Nim value. Honours `agent.executionMode` and optional progressive
@@ -598,7 +603,7 @@ proc runStructured*[T](
   raiseIfUnsupportedSchema(targetSchema)
   proc stepImpl(): Future[T] {.async.} =
     var value: T
-    discard await runStructuredResult(agent, prompt, targetSchema, images, onChunk,
+    discard await runStructuredResult(agent, prompt, targetSchema, images, onChunk, schemaPolicy,
       validate = proc(text: string) =
         # No second permissive fence stripper: the selected normalization level
         # and strict parser have already accepted this exact representation.
@@ -611,7 +616,8 @@ proc runStructured*[T](
   targetType: typedesc[T],
   prompt: string,
   images: seq[string] = @[],
-  onChunk: StreamCallback = nil
+  onChunk: StreamCallback = nil,
+  schemaPolicy: SchemaPolicy = spAdapterDefault
 ): Future[T] =
   ## UFCS-friendly overload (`await agent.runStructured(MyType, prompt)`), mirroring `std/json.to(T)`.
-  return runStructured[T](agent, prompt, images, onChunk)
+  return runStructured[T](agent, prompt, images, onChunk, schemaPolicy)

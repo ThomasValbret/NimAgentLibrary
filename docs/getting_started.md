@@ -238,6 +238,16 @@ constraint is outside the [supported subset](contracts/runtime.md#final-schema-a
 `runStructuredRaw` raises `ValueError` for invalid contracts before sending.
 Disabling normalization does not disable this check.
 
+For automatic selection on a typed call, use
+`await agent.runStructured(Answer, prompt, schemaPolicy = spPreferNative)`.
+This permits a JSON instruction when the adapter cannot encode the schema.
+For example, an optional field may prevent strict OpenAI encoding. Choose
+`spRequireNative` to refuse that call before planning or `spPromptOnly` to
+always use a text instruction. For ordinary calls with a configured response
+schema, set `provider.options.schemaPolicy` before sharing the provider.
+The default preserves existing behavior. See [schema transport selection](contracts/runtime.md#schema-transport-selection-development-branch)
+for the supported subset and persistence of instructions in history.
+
 The default `nlEnvelope` level tolerates exact JSON envelopes and outer
 whitespace; guarded tool patch terminators still require the existing effect
 validation. For explicitly declared read-only tool integer properties (such

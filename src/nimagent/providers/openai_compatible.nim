@@ -467,6 +467,32 @@ method resolvedModel*(provider: OpenAIProvider): string =
 
 method reasoningEfforts*(provider: OpenAIProvider): seq[string] = @["low", "medium", "high"]
 
+method nativeSchemaIssue*(provider: OpenAIProvider, schema: JsonNode, streaming = false): string =
+  if schema{"type"}.getStr != "object": return "strict_object_root_required"
+  proc check(node: JsonNode): string =
+    let kind = node{"type"}
+    var objectType = kind.getStr == "object"
+    var arrayType = kind.getStr == "array"
+    if kind.kind == JArray:
+      for t in kind:
+        objectType = objectType or t.getStr == "object"
+        arrayType = arrayType or t.getStr == "array"
+    if objectType:
+      let props = node{"properties"}
+      if props == nil or node{"additionalProperties"}.getBool(true):
+        return "strict_closed_object_required"
+      let required = node{"required"}
+      # Structural preflight already proves uniqueness and membership.
+      if required == nil or props.len != required.len:
+        return "strict_all_properties_required"
+      for _, child in props:
+        let issue = check(child)
+        if issue.len > 0: return issue
+    if arrayType:
+      if node{"items"} == nil: return "strict_items_required"
+      return check(node["items"])
+  check(schema)
+
 method providerKind*(provider: OpenAIProvider): string =
   if provider.allModelsRoute != nil: "AllModels" else: "OpenAICompatible"
 
