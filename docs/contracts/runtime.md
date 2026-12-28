@@ -31,6 +31,43 @@ reject an invalid schema with `ValueError`. No answer-only retry can repair a
 schema. A valid contract with an invalid *answer* keeps the existing response
 and retry semantics. This change does not apply to tool argument schemas.
 
+### Schema transport selection (development branch)
+
+After structural admission, the agent evaluates `GenerationOptions.schemaPolicy`.
+`runStructured` and `runStructuredRaw` also accept a trailing `schemaPolicy`.
+The default argument inherits the provider policy, initially `spAdapterDefault`.
+Other arguments override it on one request. No schema means no negotiation.
+
+| Policy | When native encoding is available | Otherwise |
+|---|---|---|
+| `spAdapterDefault` | Historical behavior | Historical behavior |
+| `spRequireNative` | Pass the schema to the adapter | Block with `native_schema_unavailable` before planning |
+| `spPreferNative` | Pass the schema to the adapter | Use a JSON instruction |
+| `spPromptOnly` | Use a JSON instruction | Use a JSON instruction |
+
+The optional adapter method `nativeSchemaIssue(schema, streaming)` is a pure,
+deterministic local check on the admitted schema. Return an empty string for
+support or a fixed, non-sensitive reason code for incompatibility. No network
+probe is allowed. A positive result describes the wire encoding only. Model
+support and server acceptance remain unverified. Low-level provider calls do
+not independently negotiate this policy.
+
+- OpenAI-compatible strict mode requires an object root, closed objects with
+  every property required, and explicit array items, including nested nodes.
+- Ollama uses its format field for complete responses and the OpenAI-compatible
+  checks for streams. Gemini conservatively declines unions, null types,
+  non-string enum members and the additionalProperties keyword.
+- Anthropic's instruction-based implementation and undeclared adapters
+  (including the dynamic router) have no declared native schema support.
+
+Prompt transport adds the schema to the execution user message and therefore
+to history. Only the outgoing options lose their schema and JSON-mode flag.
+The local response contract, budget and answer-only retry policy stay in
+force. Planning carries no final schema. Invalid contracts cannot fall back.
+Transport errors do not trigger renegotiation. Opt-in decisions use journal
+policy `nimagent/schema_transport/1` with requested and selected modes and a
+reason code. The policy event itself contains no schema or prompt.
+
 Source: [registry](../../src/nimagent/tools/registry.nim), [execution](../../src/nimagent/core/execution.nim), [RunResult](../../src/nimagent/core/run_result.nim), [journal](../../src/nimagent/runtime/journal.nim), [storage](../../src/nimagent/storage/backend.nim). See [explicit execution](../explicit_execution.md), [candidate](candidate.md), [durable scheduler](durable_scheduler.md) and [security](../../SECURITY.md). Qualification: [QA index](../qa/README.md).
 
 The host supplies truthful oracles, trusted executables and policies. Neither a model assertion nor a returned zero exit code proves the business effect. The SDK cannot protect against a hostile host process or a malicious provider beyond the explicit contract boundary.

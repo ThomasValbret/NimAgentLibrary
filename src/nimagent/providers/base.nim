@@ -25,7 +25,14 @@ else:
   type StreamCallback* = proc(chunk: string): Future[void] {.closure.}
 
 type
+  SchemaPolicy* = enum
+    spAdapterDefault  ## Preserve the existing adapter behavior.
+    spRequireNative   ## Refuse locally if the adapter cannot encode this schema.
+    spPreferNative    ## Allow a JSON instruction when native encoding is unavailable.
+    spPromptOnly      ## Never request a native schema or JSON mode.
+
   GenerationOptions* = object
+    schemaPolicy*: SchemaPolicy ## Evaluated by the agent, not by low-level HTTP calls.
     cancellation*: RunCancellation ## Per-request interruption, never serialized.
     attemptObserver*: AttemptObserver ## Per-request transport metadata; never receives bodies.
     sendRegistry*: ProviderSendRegistry ## Per-request session budget; never attach it to a shared provider
@@ -96,6 +103,11 @@ proc snapshotGenerationOptions*(opts: GenerationOptions): GenerationOptions =
   else:
     result.responseSchema = nil
 
+method nativeSchemaIssue*(provider: LLMProvider, schema: JsonNode, streaming = false): string {.base.} =
+  ## Pure local check on an already validated schema. Empty means the adapter
+  ## can encode it, not that any particular remote model will accept it.
+  "native_schema_undeclared"
+
 method reasoningEfforts*(provider: LLMProvider): seq[string] {.base.} = @[]
 
 method resolvedModel*(provider: LLMProvider): string {.base.} =
@@ -151,6 +163,10 @@ method generate*(
   ## and otherwise fall back to the classic `generate` entry.
   if requestOptions.sendRegistry != nil and requestOptions.sendRegistry.maxPosts > 0:
     raise newException(RequestOptionsUnsupportedError, "Historical provider cannot enforce a per-session HTTP POST ceiling; implement the requestOptions overload and forward sendRegistry.")
+  if requestOptions.schemaPolicy in {spPromptOnly, spPreferNative} and
+      provider.options.responseSchema != nil:
+    raise newException(RequestOptionsUnsupportedError,
+      "Historical adapter cannot suppress its shared response schema.")
   if requestOptions.responseSchema != nil or
      requestOptions.reasoningEffort.len > 0 or
      requestOptions.openAIToolReasoningEffort.len > 0 or
@@ -181,6 +197,10 @@ method generateStream*(
 ): Future[Message] {.base, async.} =
   if requestOptions.sendRegistry != nil and requestOptions.sendRegistry.maxPosts > 0:
     raise newException(RequestOptionsUnsupportedError, "Historical provider cannot enforce a per-session HTTP POST ceiling; implement the requestOptions overload and forward sendRegistry.")
+  if requestOptions.schemaPolicy in {spPromptOnly, spPreferNative} and
+      provider.options.responseSchema != nil:
+    raise newException(RequestOptionsUnsupportedError,
+      "Historical adapter cannot suppress its shared response schema.")
   if requestOptions.responseSchema != nil or
      requestOptions.reasoningEffort.len > 0 or
      requestOptions.useMaxCompletionTokens:
@@ -197,6 +217,8 @@ method behaviorSettings*(provider: LLMProvider): JsonNode {.base.} =
      "stop": opts.stop, "timeoutMs":opts.timeoutMs, "retries":opts.maxRetries,
      "reasoning":opts.reasoningEffort, "completionLimit":opts.useMaxCompletionTokens,
      "schemaName":opts.schemaName, "schema":(if opts.responseSchema == nil: newJNull() else: opts.responseSchema)}
+  if opts.schemaPolicy != spAdapterDefault:
+    result["schemaPolicy"] = %($opts.schemaPolicy)
   if opts.openAIToolReasoningEffort.len>0:
     result["openAIToolReasoningEffort"] = %opts.openAIToolReasoningEffort
 

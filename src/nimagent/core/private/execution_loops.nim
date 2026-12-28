@@ -9,6 +9,45 @@ proc finalSchemaRefusal(schema: JsonNode): Option[RunResult] =
       return some(refused)
   none(RunResult)
 
+type SchemaRoute = object
+  refusal: Option[RunResult]
+  promptOnly: bool
+  reason: string
+
+proc schemaRoute(provider: LLMProvider, opts: GenerationOptions, streaming: bool): SchemaRoute =
+  result.refusal = finalSchemaRefusal(opts.responseSchema)
+  if result.refusal.isSome or opts.responseSchema == nil or provider == nil: return
+  case opts.schemaPolicy
+  of spAdapterDefault: discard
+  of spPromptOnly:
+    result.promptOnly = true
+    result.reason = "explicit_prompt"
+  of spRequireNative, spPreferNative:
+    result.reason = provider.nativeSchemaIssue(opts.responseSchema, streaming)
+    if result.reason.len > 0:
+      if opts.schemaPolicy == spRequireNative:
+        result.refusal = some(blockedRun("run_0", "native_schema_unavailable", result.reason))
+      else:
+        result.promptOnly = true
+
+proc transportOptions(opts: GenerationOptions, route: SchemaRoute): GenerationOptions =
+  # Never clear the local contract used by validation and answer-only retries.
+  result = opts
+  if route.promptOnly:
+    result.responseSchema = nil
+    result.schemaName = ""
+
+proc executionMessage(prompt: string, opts: GenerationOptions, route: SchemaRoute): string =
+  if route.promptOnly:
+    return prompt & "\n\nRespond strictly with valid JSON matching this schema:\n" & $opts.responseSchema
+  prompt
+
+proc recordSchemaRoute(agent: Agent, runId: string, opts: GenerationOptions, route: SchemaRoute) =
+  if agent.journal != nil and opts.responseSchema != nil and opts.schemaPolicy != spAdapterDefault:
+    discard agent.journal.emitEvent(jekPolicyDecision, runId = runId,
+      attributes = %*{"policy":"nimagent/schema_transport/1", "requested": $opts.schemaPolicy,
+        "selected": (if route.promptOnly: "prompt" else: "native"), "reason":route.reason})
+
 proc runDirectResult*(
   agent: Agent,
   prompt: string,
@@ -53,8 +92,8 @@ proc runDirectResult*(
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
-  let refusal = finalSchemaRefusal(reqOpts.responseSchema)
-  if refusal.isSome: return refusal.get
+  let route = schemaRoute(agent.provider, reqOpts, streaming)
+  if route.refusal.isSome: return route.refusal.get
   if agent.provider == nil:
     var missing = failedRun(
       RunCodeProviderMissing,
@@ -87,8 +126,9 @@ proc runDirectResult*(
       }
     )
 
+  recordSchemaRoute(agent, runId, reqOpts, route)
   let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId)
-  discard agent.session.appendMessage(userMsg(prompt, images))
+  discard agent.session.appendMessage(userMsg(executionMessage(prompt, reqOpts, route), images))
 
   let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
     agent, runId, step = 1, toolsSchema = nil,
@@ -143,15 +183,15 @@ proc runDirectResult*(
         built.messages,
         onChunk = onChunk,
         toolsSchema = preparedToolsSchema,
-        forceJson = forceJson,
-        requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
+        forceJson = forceJson and not route.promptOnly,
+        requestOptions = agent.observedOptions(transportOptions(reqOpts, route), runId, infActId, "inference", agent.provider)
       )
     else:
       response = await agent.provider.generate(
         built.messages,
         toolsSchema = preparedToolsSchema,
-        forceJson = forceJson,
-        requestOptions = agent.observedOptions(reqOpts, runId, infActId, "inference", agent.provider)
+        forceJson = forceJson and not route.promptOnly,
+        requestOptions = agent.observedOptions(transportOptions(reqOpts, route), runId, infActId, "inference", agent.provider)
       )
     agent.totalUsage += response.usage
     runUsage += response.usage
@@ -345,8 +385,8 @@ proc runReActLoopResult*(
     return blockedRun(runId = "run_0", code = RunCodeSessionHookFailed, message = err.msg)
   let reqOpts = if hasRequestOptions: agent.sessionRequestOptions(requestOptions)
                 else: makeAgentRequestOptions(agent)
-  let refusal = finalSchemaRefusal(reqOpts.responseSchema)
-  if refusal.isSome: return refusal.get
+  let route = schemaRoute(agent.provider, reqOpts, streaming)
+  if route.refusal.isSome: return route.refusal.get
   let forceJson = forceJsonOverride or agent.forceJson or reqOpts.responseSchema != nil
   if agent.provider == nil:
     return failedRun(
@@ -388,9 +428,10 @@ proc runReActLoopResult*(
   let effortReserve = ecReserveReport in effort
   let effortReadTracking = ecReadHints in effort or ecStagnationReport in effort
   let effortPreserve = effortReserve or ecStagnationReport in effort
+  recordSchemaRoute(agent, runId, reqOpts, route)
   let (vectorQuery, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt, runId,
     preserveEffortResponse=effortPreserve)
-  discard agent.session.appendMessage(userMsg(prompt, images))
+  discard agent.session.appendMessage(userMsg(executionMessage(prompt, reqOpts, route), images))
 
   var isDone = false
   var steps = 0
@@ -591,15 +632,15 @@ proc runReActLoopResult*(
           built.messages,
           onChunk = onChunk,
           toolsSchema = toolsSchema,
-          forceJson = forceJson,
-          requestOptions = agent.observedOptions(turnOpts, runId, infActId, "inference", agent.provider)
+          forceJson = forceJson and not route.promptOnly,
+          requestOptions = agent.observedOptions(transportOptions(turnOpts, route), runId, infActId, "inference", agent.provider)
         )
       else:
         response = await agent.provider.generate(
           built.messages,
           toolsSchema = toolsSchema,
-          forceJson = forceJson,
-          requestOptions = agent.observedOptions(turnOpts, runId, infActId, "inference", agent.provider)
+          forceJson = forceJson and not route.promptOnly,
+          requestOptions = agent.observedOptions(transportOptions(turnOpts, route), runId, infActId, "inference", agent.provider)
         )
       agent.totalUsage += response.usage
       runUsage += response.usage

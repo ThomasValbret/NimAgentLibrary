@@ -244,6 +244,11 @@ method resolvedModel*(provider: OllamaProvider): string =
 
 method reasoningEfforts*(provider: OllamaProvider): seq[string] = @["none"]
 
+method nativeSchemaIssue*(provider: OllamaProvider, schema: JsonNode, streaming = false): string =
+  # Streaming goes through the OpenAI-compatible chat endpoint.
+  if streaming: return procCall nativeSchemaIssue(OpenAIProvider(provider), schema, true)
+  ""
+
 method providerKind*(provider: OllamaProvider): string =
   "Ollama"
 

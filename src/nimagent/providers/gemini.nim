@@ -202,6 +202,21 @@ proc geminiHeaders(provider: GeminiProvider): seq[(string, string)] =
 method resolvedModel*(provider: GeminiProvider): string =
   provider.model
 
+method nativeSchemaIssue*(provider: GeminiProvider, schema: JsonNode, streaming = false): string =
+  # Conservative subset of the responseSchema encoding used by this adapter.
+  if schema{"type"}.kind != JString or schema{"type"}.getStr == "null":
+    return "gemini_single_type_required"
+  if schema.hasKey("additionalProperties"): return "gemini_closed_schema_unsupported"
+  if schema.hasKey("enum"):
+    for member in schema["enum"]:
+      if member.kind != JString: return "gemini_string_enum_required"
+  if schema.hasKey("properties"):
+    for _, child in schema["properties"]:
+      let issue = provider.nativeSchemaIssue(child)
+      if issue.len > 0: return issue
+  if schema.hasKey("items"): return provider.nativeSchemaIssue(schema["items"])
+  ""
+
 method providerKind*(provider: GeminiProvider): string =
   "Gemini"
 

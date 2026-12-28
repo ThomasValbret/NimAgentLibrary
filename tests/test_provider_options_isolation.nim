@@ -258,6 +258,16 @@ suite "Provider options isolation":
     check msg.content == "hist-ok"
     check hist.calls == 1
 
+  test "prompt fallback refuses a legacy adapter with a shared native schema":
+    let hist = HistoricalOnlyProvider(options: defaultGenerationOptions())
+    hist.options.responseSchema = %*{"type":"object"}
+    var opts = defaultGenerationOptions()
+    opts.schemaPolicy = spPromptOnly
+    expect RequestOptionsUnsupportedError:
+      discard waitFor hist.generate(@[userMsg("task")], nil, false, opts)
+    check hist.calls == 0
+    check hist.options.responseSchema != nil
+
 suite "Session busy guard":
   test "tryAcquireSessionRun refuses a second owner on the same Session":
     let sess = newSession("unit-busy")

@@ -4,7 +4,7 @@ import nimagent/context/presentation
 import nimagent/normalization/[normalizer, regex]
 import nimagent/tools/work_tools
 import nimagent/adaptation/presets
-import nimagent/providers/[anthropic, ollama, openai_compatible]
+import nimagent/providers/[anthropic, ollama, openai_compatible, gemini]
 import nimagent/adaptation/editing
 import nimagent/workspace/fingerprint
 import nimagent/utils/provider_send_registry
@@ -16,9 +16,15 @@ type Script = ref object of LLMProvider
   requestedSchemas: seq[JsonNode]
   retryCaps: seq[int]
   countPhysicalPosts: bool
+  native: bool
+  flags: seq[bool]
+
+method nativeSchemaIssue(p: Script, schema: JsonNode, streaming = false): string =
+  if p.native: "" else: "native_schema_undeclared"
 
 method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode = nil,
     forceJson = false): Future[Message] {.async.} =
+  p.flags.add(forceJson)
   p.schemas.add(toolsSchema)
   p.seen.add(messages)
   doAssert p.seen.len <= p.turns.len
@@ -31,6 +37,12 @@ method generate(p: Script, messages: seq[Message], toolsSchema: JsonNode,
   if p.countPhysicalPosts:
     requestOptions.sendRegistry.raiseIfNotReservable(newProviderSendId("structured-fixture"))
   return await p.generate(messages, toolsSchema, forceJson)
+
+method generateStream(p: Script, messages: seq[Message], onChunk: StreamCallback,
+    toolsSchema: JsonNode, forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  let reply = await p.generate(messages, toolsSchema, forceJson, requestOptions)
+  if onChunk != nil: await onChunk(reply.content)
+  return reply
 
 static:
   # The public view cannot mutate the active inference schema or callbacks.
@@ -134,6 +146,93 @@ suite "Bounded structural normalization":
     let r = a.runSync("External task")
     check r.finalObject.status == fosNotRequested
     check r.presentedText == framed
+
+  test "schema transport uses explicit adapter capabilities, including nested strict objects":
+    let openai = newOpenAIProvider(apiKey="fixture")
+    check openai.nativeSchemaIssue(shape) == ""
+    check openai.nativeSchemaIssue(%*{"type":"integer"}) == "strict_object_root_required"
+    let deep = %*{"type":"object","properties":{"a":{"type":"array","items":{
+      "type":["object","null"],"properties":{"optional":{"type":"string"}},
+      "additionalProperties":false,"required":[]}}},"required":["a"],"additionalProperties":false}
+    check openai.nativeSchemaIssue(deep) == "strict_all_properties_required"
+    let local = newOllamaProvider()
+    check local.nativeSchemaIssue(deep) == ""
+    check local.nativeSchemaIssue(deep, true) == "strict_all_properties_required"
+    check local.nativeSchemaIssue(shape, true) == ""
+    check newGeminiProvider(apiKey="fixture").nativeSchemaIssue(shape).len > 0
+    check newGeminiProvider(apiKey="fixture").nativeSchemaIssue(%*{"type":"string"}) == ""
+    check newAnthropicProvider(apiKey="fixture").nativeSchemaIssue(shape).len > 0
+
+  test "schema transport refuses unsupported native before planning, never probing":
+    let p = Script()
+    let a = newAgent(p, executionMode=emPlanAndExecute)
+    expect ValueError:
+      discard waitFor a.runStructuredRaw("task", shape, schemaPolicy=spRequireNative)
+    a.config.responseSchema = shape
+    p.options.schemaPolicy = spRequireNative
+    let r = a.runSync("task")
+    check r.status == rsBlocked and r.code == "native_schema_unavailable"
+    check p.seen.len == 0
+    expect ValueError:
+      discard waitFor a.runStructuredRaw("task", %*{"type":"string","pattern":"x"},
+        schemaPolicy=spPreferNative)
+    check p.seen.len == 0
+
+  test "schema transport falls back only on execution and retains strict local validation":
+    type Answer = object
+      x: string
+    let p = Script(turns: @[assistantMsg("Plan"), assistantMsg("""{"x":"ok"}""")])
+    let a = newAgent(p, executionMode=emPlanAndExecute)
+    let answer = waitFor a.runStructured(Answer, "task", schemaPolicy=spPreferNative)
+    check answer.x == "ok"
+    require p.seen.len == 2
+    check p.requestedSchemas == @[JsonNode(nil), JsonNode(nil)]
+    check p.flags == @[false, false]
+    check "matching this schema" notin p.seen[0][^1].content
+    check p.seen[1][^1].content.count("matching this schema") == 1
+    check p.options.schemaPolicy == spAdapterDefault
+    var traced = false
+    for ev in a.journal.events:
+      if ev.kind == jekPolicyDecision and ev.attributes{"policy"}.getStr == "nimagent/schema_transport/1":
+        traced = ev.attributes{"selected"}.getStr == "prompt" and
+          ev.attributes{"reason"}.getStr == "native_schema_undeclared"
+    check traced
+    let bad = Script(turns: @[assistantMsg("""{"x":42}""")])
+    let direct = newAgent(bad, executionMode=emDirect)
+    expect ValueError:
+      discard waitFor runStructured[Answer](direct, "task", schemaPolicy=spPromptOnly)
+    check bad.seen.len == 1 and not bad.flags[0]
+
+  test "schema transport preserves streamed fragments and never requests JSON mode on fallback":
+    for mode in [emDirect, emReAct, emPlanAndExecute]:
+      let reply = assistantMsg("""{"x":"ok"}""")
+      let p = Script(turns: (if mode == emPlanAndExecute: @[assistantMsg("plan"),reply] else: @[reply]))
+      let a = newAgent(p, executionMode=mode)
+      var received = ""
+      proc capture(chunk: string): Future[void] {.async.} =
+        received.add(chunk)
+      let raw = waitFor a.runStructuredRaw("task", shape, onChunk=capture, schemaPolicy=spPreferNative)
+      check raw == reply.content and received == raw
+      check p.requestedSchemas[^1] == nil and not p.flags[^1]
+      check p.seen.len == p.turns.len
+
+  test "schema transport keeps native requests and prompt retries isolated":
+    let p = Script(native: true, turns: @[assistantMsg("""{"x":"one"}"""),
+      assistantMsg("""{"x":42}"""), assistantMsg("""{"x":"two"}""")])
+    let a = newAgent(p)
+    discard waitFor a.runStructuredRaw("first", shape, schemaPolicy=spPreferNative)
+    check p.flags == @[true] and p.requestedSchemas == @[shape]
+    check "matching this schema" notin p.seen[0][^1].content
+    a.config.structuredResponseRetries = 1
+    a.config.responseSchema = shape
+    p.options.schemaPolicy = spPromptOnly
+    let r = a.runSync("second")
+    check r.presentedText == """{"x":"two"}"""
+    check p.flags == @[true,false,false]
+    check p.requestedSchemas == @[shape,JsonNode(nil),JsonNode(nil)]
+    check p.schemas[^1] == nil and p.retryCaps[^1] == 0
+    check a.config.responseSchema == shape
+    check p.options.responseSchema == nil
 
   test "schema preflight blocks before planning, sending or retrying and releases the session":
     for mode in [emDirect, emReAct, emPlanAndExecute, emStructured, emStream]:
