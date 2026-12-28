@@ -26,7 +26,34 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-nim-linux
       - name: Install native prerequisites
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap libseccomp2 libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap libseccomp2 libssl-dev apparmor
+      - name: Verify native namespace prerequisites
+        shell: bash
+        run: |
+          probe() {
+            local -a mounts=(--ro-bind /usr/bin /usr/bin --ro-bind /usr/lib /usr/lib
+              --symlink usr/bin /bin --symlink usr/lib /lib)
+            if test -d /usr/lib64; then
+              mounts+=(--ro-bind /usr/lib64 /usr/lib64 --symlink usr/lib64 /lib64)
+            fi
+            bwrap --die-with-parent --new-session --unshare-pid --unshare-ipc \
+              --cap-drop ALL --clearenv "${mounts[@]}" --proc /proc --dev /dev -- /usr/bin/true
+          }
+          if ! probe; then
+            # Provision only the packaged bwrap launcher on this disposable CI VM.
+            # Do not disable the system-wide AppArmor userns restriction, and
+            # never run candidate tests outside the normal bwrap/seccomp policy.
+            test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+            sudo tee /etc/apparmor.d/nimagent-ci-bwrap >/dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile nimagent-ci-bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          EOF
+            sudo apparmor_parser -r /etc/apparmor.d/nimagent-ci-bwrap
+            probe
+          fi
       - name: Check plan and report tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_campaign_click.py
       - name: Prepare exact Click read-window panel without inference
@@ -38,3 +65,17 @@ jobs:
             --editor-modes exact exact_reserve exact_window compact_inline compact_inline_reserve compact_inline_window \
             --repetitions 2 --max-steps 32 --output-tokens 16384 --context-limit 131072 \
             --catalogue-tokens 2048 --parallelism 10 --inference-pool inference-ollama --inference-wait-seconds 60
+      - name: Report failed offline stage
+        if: failure()
+        run: |
+          # This job only performs preparation of public fixtures with a
+          # synthetic provider; no live credentials or provider traces exist.
+          dir="$RUNNER_TEMP/nimagent-click-549/stage-logs"
+          if test -d "$dir"; then
+            for log in "$dir"/*.log; do
+              if test -f "$log"; then
+                printf '\n--- %s ---\n' "$(basename "$log")"
+                tail -n 30 "$log"
+              fi
+            done
+          fi
