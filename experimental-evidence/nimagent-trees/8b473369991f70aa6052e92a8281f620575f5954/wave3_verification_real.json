@@ -1,0 +1,572 @@
+{
+  "sdk_base": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+  "sdk_fixed": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+  "criteria_initial_sha": "b9e1f07c207ecb95990f2c7675e5f186e0db250e",
+  "criteria_expectations_changed": false,
+  "audit": {
+    "requests": 17,
+    "reserved_seconds": 1530,
+    "observed_response_seconds": 285.1500214310363,
+    "unknown_requests": 0,
+    "ledger_file_sha256": "9036bcd91baf30ca635629ef81e0c4c5854a31a5a24f596d04d338af5377e533",
+    "wire_sha256": "ccc8286f6eb909872e3a4c58d1626a031731ca6beb39769d5c764c84bf18bcc0",
+    "records_sha256": "a00f82745c00f3fefdb8e5a37f48757e882795d0887b69797cd53bc6b372ef0f",
+    "attempts": [
+      {
+        "id": 1,
+        "scenario": "smoke",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 10.39729169383645,
+        "tokens": {
+          "prompt_eval_count": 180,
+          "eval_count": 25,
+          "total_duration": 10387702961,
+          "load_duration": 8362181695,
+          "prompt_eval_duration": 1082259000,
+          "eval_duration": 933356000
+        }
+      },
+      {
+        "id": 2,
+        "scenario": "smoke",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 0.5563523839227855,
+        "tokens": {
+          "prompt_eval_count": 111,
+          "eval_count": 10,
+          "total_duration": 547920051,
+          "load_duration": 839537,
+          "prompt_eval_duration": 237953000,
+          "eval_duration": 297277000
+        }
+      },
+      {
+        "id": 3,
+        "scenario": "A-main",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 6.0807311970274895,
+        "tokens": {
+          "prompt_eval_count": 946,
+          "eval_count": 26,
+          "total_duration": 6069798051,
+          "load_duration": 1813946,
+          "prompt_eval_duration": 5100704000,
+          "eval_duration": 948858000
+        }
+      },
+      {
+        "id": 4,
+        "scenario": "A-main",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 34.57809621584602,
+        "tokens": {
+          "prompt_eval_count": 672,
+          "eval_count": 768,
+          "total_duration": 34567148438,
+          "load_duration": 1131233,
+          "prompt_eval_duration": 2844518000,
+          "eval_duration": 31052464000
+        }
+      },
+      {
+        "id": 5,
+        "scenario": "A-reserve",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 4.653067009989172,
+        "tokens": {
+          "prompt_eval_count": 969,
+          "eval_count": 31,
+          "total_duration": 4648627934,
+          "load_duration": 915090,
+          "prompt_eval_duration": 3561756000,
+          "eval_duration": 1000370000
+        }
+      },
+      {
+        "id": 6,
+        "scenario": "A-reserve",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 8.178743726108223,
+        "tokens": {
+          "prompt_eval_count": 700,
+          "eval_count": 197,
+          "total_duration": 8171882356,
+          "load_duration": 937082,
+          "prompt_eval_duration": 2521572000,
+          "eval_duration": 5560551000
+        }
+      },
+      {
+        "id": 7,
+        "scenario": "B-seed",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 4.295041222823784,
+        "tokens": {
+          "prompt_eval_count": 818,
+          "eval_count": 21,
+          "total_duration": 4276532487,
+          "load_duration": 1052336,
+          "prompt_eval_duration": 3532375000,
+          "eval_duration": 540811000
+        }
+      },
+      {
+        "id": 8,
+        "scenario": "B-seed",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 19.53392629721202,
+        "tokens": {
+          "prompt_eval_count": 673,
+          "eval_count": 118,
+          "total_duration": 19521109175,
+          "load_duration": 9598143604,
+          "prompt_eval_duration": 3467069000,
+          "eval_duration": 6451925000
+        }
+      },
+      {
+        "id": 9,
+        "scenario": "B-resume",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 15.409485134994611,
+        "tokens": {
+          "prompt_eval_count": 491,
+          "eval_count": 409,
+          "total_duration": 15402595082,
+          "load_duration": 1071343,
+          "prompt_eval_duration": 2539469000,
+          "eval_duration": 12821795000
+        }
+      },
+      {
+        "id": 10,
+        "scenario": "B-resume",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 20.35140387713909,
+        "tokens": {
+          "prompt_eval_count": 1377,
+          "eval_count": 380,
+          "total_duration": 20346035052,
+          "load_duration": 1079234,
+          "prompt_eval_duration": 6353424000,
+          "eval_duration": 13938583000
+        }
+      },
+      {
+        "id": 11,
+        "scenario": "compare-direct",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 13.621517779072747,
+        "tokens": {
+          "prompt_eval_count": 400,
+          "eval_count": 316,
+          "total_duration": 13615342838,
+          "load_duration": 4181667,
+          "prompt_eval_duration": 1620506000,
+          "eval_duration": 11838886000
+        }
+      },
+      {
+        "id": 12,
+        "scenario": "compare-delegated",
+        "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+        "outcome": "returned",
+        "elapsed_seconds": 11.99669456295669,
+        "tokens": {
+          "prompt_eval_count": 400,
+          "eval_count": 316,
+          "total_duration": 11989176403,
+          "load_duration": 1430752,
+          "prompt_eval_duration": 20139000,
+          "eval_duration": 11961111000
+        }
+      },
+      {
+        "id": 13,
+        "scenario": "B-seed",
+        "package_sha": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+        "outcome": "returned",
+        "elapsed_seconds": 19.977996652945876,
+        "tokens": {
+          "prompt_eval_count": 673,
+          "eval_count": 118,
+          "total_duration": 19967785912,
+          "load_duration": 11635533918,
+          "prompt_eval_duration": 3687613000,
+          "eval_duration": 4640494000
+        }
+      },
+      {
+        "id": 14,
+        "scenario": "B-resume",
+        "package_sha": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+        "outcome": "returned",
+        "elapsed_seconds": 45.84312597592361,
+        "tokens": {
+          "prompt_eval_count": 491,
+          "eval_count": 409,
+          "total_duration": 45838749026,
+          "load_duration": 1113316,
+          "prompt_eval_duration": 1777151000,
+          "eval_duration": 44017188000
+        }
+      },
+      {
+        "id": 15,
+        "scenario": "B-resume",
+        "package_sha": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+        "outcome": "returned",
+        "elapsed_seconds": 34.5279798139818,
+        "tokens": {
+          "prompt_eval_count": 1377,
+          "eval_count": 380,
+          "total_duration": 34518265497,
+          "load_duration": 4488778,
+          "prompt_eval_duration": 10238332000,
+          "eval_duration": 24170808000
+        }
+      },
+      {
+        "id": 16,
+        "scenario": "compare-direct",
+        "package_sha": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+        "outcome": "returned",
+        "elapsed_seconds": 12.985383294057101,
+        "tokens": {
+          "prompt_eval_count": 400,
+          "eval_count": 316,
+          "total_duration": 12980288301,
+          "load_duration": 1787536,
+          "prompt_eval_duration": 1662598000,
+          "eval_duration": 11237295000
+        }
+      },
+      {
+        "id": 17,
+        "scenario": "compare-delegated",
+        "package_sha": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+        "outcome": "returned",
+        "elapsed_seconds": 22.16318459319882,
+        "tokens": {
+          "prompt_eval_count": 400,
+          "eval_count": 316,
+          "total_duration": 22150456895,
+          "load_duration": 900558,
+          "prompt_eval_duration": 34471000,
+          "eval_duration": 22098358000
+        }
+      }
+    ],
+    "scope": "ledger/wire consistency; endpoint exclusivity and process termination require separate evidence"
+  },
+  "reported_input_tokens": 11078,
+  "reported_output_tokens": 4156,
+  "unknown_usage_responses": 0,
+  "B_series": [
+    {
+      "series": "series-3",
+      "package_sha": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+      "qualified_complete": true,
+      "checks": [
+        "actual MCP bytes match observed sources",
+        "native model finding and revision use source evidence",
+        "three distinct processes",
+        "persisted finding retrieved",
+        "unauthorized scope denied and absent from wire",
+        "stale current cards omitted",
+        "dependent invalidated and independent unchanged",
+        "fresh CAS provenance",
+        "historical card byte-equivalent to original receipt",
+        "child identity and parent correlation",
+        "actual snapshot manifests match transmitted revision hashes",
+        "post quota3 and tool quota1 survive reopen without replay"
+      ],
+      "pids": [
+        2387799,
+        2389939,
+        2393286
+      ],
+      "source_observation_revisions": [
+        "c67389a2eec94b71e95728d5ce4627d0652a6178e16de7320fc0a84cf139c4a4",
+        "fecb3d71a0d04da3e84cbc5d001912e8d84b99a5ae24f0188922a94a7243f38c"
+      ],
+      "transmitted_content_revision_hashes": [
+        "c67389a2eec94b71e95728d5ce4627d0652a6178e16de7320fc0a84cf139c4a4",
+        "ac8bf7fec4aa361c48e521aee2508e12184f009e7b2823ac3e9791494b5346c2"
+      ],
+      "memory_card_revisions": [
+        "8f271d49837f773caea04b7dbfb54f64005c1852e6832c6c354a7c5187838836",
+        "73631c2fb488a6cca7f063b909af5f36ec40fdd9592a247e50f2be07341a9df8"
+      ],
+      "historical_card_sha256": "756470e564c58067769e5659693857b4597cfc93e7873c6077eb22d87adb92f7",
+      "original_card_sha256": "756470e564c58067769e5659693857b4597cfc93e7873c6077eb22d87adb92f7",
+      "old_manifest_sha256": "5e335474ee353a52f3b5d970f5c593423b65daef01e7568f3ebb32e42ce20c04",
+      "new_manifest_sha256": "c37149fe863d92bbfc9001a1ad17624607fe7a05b9ae9abb0b890d3efa83a3ba",
+      "wire_reservations": [
+        8,
+        9,
+        10
+      ],
+      "wire_request_sha256": [
+        "b5ca221506e8d80d3b1aea07e21859aa05e6efab5db8fb24b69f995a9bfcde9c",
+        "670c05725426a4d3962a8e6f65536973145ba24dbcdde8a13264c1c658b4e532",
+        "decf332f63e037d2b0427818f256be684aa4f26cd35860dbda8f54809baaa17b"
+      ],
+      "child_session": "delegation_6351723cf45015bf0b1b7219c991554b",
+      "parent_session": "wave3-second",
+      "child_evidence_refs": [
+        "ctx_source_memory___memory_p_ac8bf7fec4aa_dd73ca58d556b86f"
+      ],
+      "reopened_provider_posts": [
+        3,
+        3
+      ],
+      "tool_starts": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "series": "series-4",
+      "package_sha": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+      "qualified_complete": true,
+      "checks": [
+        "actual MCP bytes match observed sources",
+        "native model finding and revision use source evidence",
+        "three distinct processes",
+        "persisted finding retrieved",
+        "unauthorized scope denied and absent from wire",
+        "stale current cards omitted",
+        "dependent invalidated and independent unchanged",
+        "fresh CAS provenance",
+        "historical card byte-equivalent to original receipt",
+        "child identity and parent correlation",
+        "actual snapshot manifests match transmitted revision hashes",
+        "post quota3 and tool quota1 survive reopen without replay"
+      ],
+      "pids": [
+        2454855,
+        2457009,
+        2467344
+      ],
+      "source_observation_revisions": [
+        "c67389a2eec94b71e95728d5ce4627d0652a6178e16de7320fc0a84cf139c4a4",
+        "fecb3d71a0d04da3e84cbc5d001912e8d84b99a5ae24f0188922a94a7243f38c"
+      ],
+      "transmitted_content_revision_hashes": [
+        "c67389a2eec94b71e95728d5ce4627d0652a6178e16de7320fc0a84cf139c4a4",
+        "ac8bf7fec4aa361c48e521aee2508e12184f009e7b2823ac3e9791494b5346c2"
+      ],
+      "memory_card_revisions": [
+        "7fdeec06aaa6a4fa153588a868c253a6350c0295360d73ebeb4efa7776bbf4ca",
+        "8a590e97a8a16a56809900f079e1dc419c40485b40eb2ce9cc27aea055557718"
+      ],
+      "historical_card_sha256": "a98a71a1528732f2a27951420f275bee8642c3b2d79f3f943e90eb5a5492e6d9",
+      "original_card_sha256": "a98a71a1528732f2a27951420f275bee8642c3b2d79f3f943e90eb5a5492e6d9",
+      "old_manifest_sha256": "33212ba5f046e63c6f3e42a9bb7c38f01c11b1e04b8315182d6ff347672873c6",
+      "new_manifest_sha256": "5d426da20cfd44fe9a9f252a60dbdc8fd56b7d3b5d78934e16ffc2a60609bb0d",
+      "wire_reservations": [
+        13,
+        14,
+        15
+      ],
+      "wire_request_sha256": [
+        "b5ca221506e8d80d3b1aea07e21859aa05e6efab5db8fb24b69f995a9bfcde9c",
+        "670c05725426a4d3962a8e6f65536973145ba24dbcdde8a13264c1c658b4e532",
+        "decf332f63e037d2b0427818f256be684aa4f26cd35860dbda8f54809baaa17b"
+      ],
+      "child_session": "delegation_6351723cf45015bf0b1b7219c991554b",
+      "parent_session": "wave3-second",
+      "child_evidence_refs": [
+        "ctx_source_memory___memory_p_ac8bf7fec4aa_dd73ca58d556b86f"
+      ],
+      "reopened_provider_posts": [
+        3,
+        3
+      ],
+      "tool_starts": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "series": "series-3",
+      "wire_reservations": [
+        11,
+        12
+      ],
+      "identical_request_bytes": true,
+      "identical_response_message": true,
+      "message_sha256": "1e7282eb30368771319ef53f9df029cf97d076bfde40875b4e8c5bd3376f02c0",
+      "request_sha256": "bd2d440699457c0eb31eee415c131d6a0bf38783dd97d94e22992e8dbbd22763",
+      "one_request_per_arm": true,
+      "both_readings_correct": true,
+      "child_receipt_identity_consistent": false,
+      "quality_or_cost_gain_demonstrated": false,
+      "latency_seconds": [
+        13.621517779072747,
+        11.99669456295669
+      ],
+      "reported_tokens_per_arm": [
+        400,
+        316
+      ]
+    },
+    {
+      "series": "series-4",
+      "wire_reservations": [
+        16,
+        17
+      ],
+      "identical_request_bytes": true,
+      "identical_response_message": true,
+      "message_sha256": "1e7282eb30368771319ef53f9df029cf97d076bfde40875b4e8c5bd3376f02c0",
+      "request_sha256": "bd2d440699457c0eb31eee415c131d6a0bf38783dd97d94e22992e8dbbd22763",
+      "one_request_per_arm": true,
+      "both_readings_correct": true,
+      "child_receipt_identity_consistent": true,
+      "quality_or_cost_gain_demonstrated": false,
+      "latency_seconds": [
+        12.985383294057101,
+        22.16318459319882
+      ],
+      "reported_tokens_per_arm": [
+        400,
+        316
+      ]
+    }
+  ],
+  "A": [
+    {
+      "case": "A-main",
+      "qualified": false,
+      "independent_verifier": {
+        "case": "A-main",
+        "behavior_passed": false,
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 8, in <module>\nAssertionError\n",
+        "changed_files": [],
+        "unexpected_files": [],
+        "allowed_changes_only": false,
+        "source_sha256": "57689e33142e46a7e0c37bfcac8f8179b82d9f99b9d0064ada993c6b19b07c0e"
+      },
+      "failure_class": "model",
+      "native_tool_arguments": "{\"maxResults\":\"1\",\"query\":\"wrong receipt amount\"}",
+      "SDK_status": "rsPartial",
+      "reason": "native search argument maxResults was a string; no source read, edit, or verification command; empty diff"
+    },
+    {
+      "case": "A-reserve",
+      "qualified": false,
+      "independent_verifier": {
+        "case": "A-reserve",
+        "behavior_passed": false,
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 7, in <module>\nAssertionError\n",
+        "changed_files": [],
+        "unexpected_files": [],
+        "allowed_changes_only": false,
+        "source_sha256": "2c581dae1891f0c5e73b8fd5435ba7a45375e7db56282ea6175f13767195f1c5"
+      },
+      "failure_class": "model",
+      "native_tool_arguments": "{\"query\":\"overlap, touching reservations, and disjoint reservations\",\"maxResults\":\"5\"}",
+      "SDK_status": "rsCompleted",
+      "reason": "native search argument maxResults was a string; no source read, edit, or verification command; empty diff"
+    }
+  ],
+  "scope": "independent final frozen-criteria verification; model decisions distinguished from deterministic host orchestration",
+  "requalification_same_request_bytes": true,
+  "owned_groups_stopped": [
+    {
+      "series": "series-2",
+      "recorded_pids": [
+        2327946
+      ],
+      "live_recorded_members": 0
+    },
+    {
+      "series": "series-1-preserved",
+      "recorded_pids": [
+        2272051,
+        2272189
+      ],
+      "live_recorded_members": 0
+    },
+    {
+      "series": "series-4",
+      "recorded_pids": [
+        2454763,
+        2454899
+      ],
+      "live_recorded_members": 0
+    },
+    {
+      "series": "series-3",
+      "recorded_pids": [
+        2387625,
+        2387860
+      ],
+      "live_recorded_members": 0
+    }
+  ],
+  "historical_ledger_sha256_unchanged": "45ffe9630b7f192779b08fc0fc8f339a4167e71dedc3b58f34265b5d8a7215c1",
+  "attempt_accounting": {
+    "smoke": {
+      "attempts": 1,
+      "complete_successes": 1
+    },
+    "A": {
+      "attempts": 2,
+      "complete_successes": 0
+    },
+    "B": {
+      "attempts": 4,
+      "complete_successes": 2,
+      "failed_with_real_inference": 1,
+      "failed_before_inference": 1
+    },
+    "comparison": {
+      "pairs": 2,
+      "reading_successes_per_pair": 2,
+      "fully_consistent_receipt_pairs": 1
+    }
+  },
+  "unqualified_or_limited": [
+    "autonomous defect repair failed in both cases",
+    "B source acquisition, projection, persistence, delegation and CAS are deterministic host policy; only three findings per successful B are model decisions",
+    "initial B binary exact provenance unavailable; not labelled fully qualified",
+    "one B attempt failed before inference; preserved separately",
+    "first B MCP unknown remains indeterminate in its original workspace; no automatic replay",
+    "real B uses one read-only child and a short corpus; no general quality/scaling guarantee",
+    "cooperative cancellation and unknown-operation replay limits checked with existing simulated-provider suites; no actual model request cancelled in this campaign",
+    "comparison is one observation per arm per SHA, same deterministic inputs; no quality/cost benefit claimed"
+  ],
+  "audited_at_utc": "2026-11-18T09:16:08.528959+00:00",
+  "local_model_independent_hashes": {
+    "scope": "independent on-disk server and model hash verification, no inference",
+    "local_weights": [
+      {
+        "sha256": "dde5aa3fc5ffc17176b5e8bdc82f587b24b2678c6c66101bf7da77af9f7ccdff",
+        "bytes": 2019377376
+      }
+    ],
+    "server_binary_sha256": "ac31348ce57115579d57d16c7d914829199dfb281b5d43b943817cfe82f19fc1"
+  }
+}

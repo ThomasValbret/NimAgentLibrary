@@ -1,0 +1,769 @@
+#!/usr/bin/env python3
+"""C05g controlled Ollama Cloud catalogue placement campaign; no local model server.
+
+Reuse the native campaign's durable gateway/ledger and worker receipts. This
+separate operator entry point cannot consume or extend an older allowance.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+
+import campaign as offline
+import campaign_live as live
+import campaign_trace_evidence as proof
+from campaign_budget import Ledger, validate_plan
+from campaign_credentials import CredentialError, load_credentials, sanitized_environment
+from campaign_gateway import Gateway, preflight_availability
+from campaign_plan import PROTOCOL, MODEL_POLICIES, dollars, sha256
+
+VERSION = "catalogue-c05g"
+from catalogue_fixtures import (ORACLE, CASES, PRESSURE_CASES, VARIED_CASES,
+                                ALL_CASES, LONG_CASES, MISSION_CASES, NAVIGATION_CASES, BASE_REPAIR_CASES, OBJECTIVE_REPAIR_CASES, MULTILINGUAL_REPAIR_CASES, FAMILY_CASES, corpus_digest, repetition_family, stages_for)
+ARCHITECTURES = ("react", "review", "methods", "metacognition", "compute", "finalization", "postures", "executive")
+PLACEMENTS = ("omit", "before_history", "before_latest_user", "before_decision", "decision_tail")
+# Direct Cloud API identifiers, not CLI download/pull names. Full model windows
+# are kept for conservative reservation even though the SDK uses 32768 tokens.
+MODELS = {
+    "gpt-oss:120b": dict(MODEL_POLICIES["ollama", "gpt-oss:120b"]),
+    "deepseek-v4.1-flash:1017": dict(MODEL_POLICIES["ollama", "deepseek-v4.1-flash:1017"]),
+    "gemma4:31b": dict(protocol="ollama_chat", base_url="https://ollama.com/api",
+        context_tokens_bound=262144, input_usd_micros_per_million=140000,
+        output_usd_micros_per_million=400000, service_tier="standard",
+        price_source="https://ollama.com/pricing",
+        context_source="https://ollama.com/library/gemma4%3A31b-cloud",
+        profile="open-weight 31B tools/reasoning", use_max_completion_tokens=False,
+        reasoning_effort=""),
+}
+CONTEXT = 32768
+OUTPUT = 2048
+POSTS = 12
+MAX_REPETITIONS = 30
+REQUEST_SECONDS = 120
+JOB_SECONDS = 1800
+def build_plan(revision, settings, toolchain, worker_sha):
+    selected = settings["models"]
+    architectures = settings.get("architectures", ["react"])
+    rounds = settings["repetitions"]
+    cap = settings["catalogue_token_cap"]
+    context_limit = settings.get("context_limit_tokens", CONTEXT)
+    budget = settings["budget_usd_micros"]
+    ranking = settings.get("catalogue_ranking", "stable")
+    selected_placements = settings.get("placements", list(PLACEMENTS))
+    model_placements = settings.get("model_placements")
+    if model_placements is not None and (
+            not isinstance(model_placements, dict) or set(model_placements) != set(selected)
+            or any(not isinstance(value, str) or value == "omit" or value not in selected_placements
+                   for value in model_placements.values())):
+        raise ValueError("Model placements must assign each selected model one non-omit selected placement")
+    corpus_profile = settings.get("corpus_profile", "standard")
+    cases = {"standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES, "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES, "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES, "multilingual-repair": MULTILINGUAL_REPAIR_CASES}.get(corpus_profile)
+    parallelism = settings.get("parallelism", 1)
+    if type(parallelism) is not int or not 1 <= parallelism <= 10:
+        raise ValueError("Invalid campaign execution parallelism")
+    steps = settings.get("max_steps", 4)
+    questions = len(stages_for(cases[0])) if cases else 0
+    posts = questions * steps if type(steps) is int else 0
+    if (not selected or len(selected) != len(set(selected)) or not set(selected) <= MODELS.keys()
+            or not architectures or len(architectures) != len(set(architectures)) or not set(architectures) <= set(ARCHITECTURES)
+            or type(rounds) is not int or rounds not in range(1, MAX_REPETITIONS + 1)
+            or ranking not in ("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","search_gated_paired","recovery_probe_paired","catalogue_panel")
+            or cases is None
+            or not isinstance(selected_placements, list) or len(selected_placements) < 2
+            or len(selected_placements) != len(set(selected_placements))
+            or not set(selected_placements) <= set(PLACEMENTS) or "omit" not in selected_placements
+            or type(steps) is not int or steps not in (4,8,16) or posts > 64
+            or context_limit not in (8192, 16384, 32768, 65536, 131072)
+            or any(context_limit > MODELS[m]["context_tokens_bound"] for m in selected)
+            or cap not in (512, 1024, 2048, 4096) or type(budget) is not int or budget <= 0):
+        raise ValueError("Invalid catalogue campaign settings")
+    lanes, jobs = [], []
+    for model_index, model in enumerate(selected):
+        lane_id = f"ollama-{model_index+1}"
+        lane = dict(MODELS[model], id=lane_id, provider="ollama", model=model,
+                    max_completion_tokens=OUTPUT, budget_usd_micros=budget,
+                    price_date="2026-12-19", price_source="https://ollama.com/pricing")
+        lanes.append(lane)
+    # A paired plan has a single omit control and both rank modes at each
+    # non-omit placement. Rotate the entire arm list within each frozen block.
+    paired_modes = {"paired": ("stable", "lexical"),
+                    "reactive_paired": ("lexical", "reactive"),
+                    "all_rankings": ("stable", "lexical", "reactive"),
+                    "progressive_paired": ("reactive", "progressive"),
+                    "cycle_paired": ("progressive", "cycle"),
+                    "objective_paired": ("progressive", "cycle", "objective", "objective_adaptive"),
+                    "objective_adaptive_paired": ("progressive", "objective_adaptive"),
+                    "relational_paired": ("objective_adaptive", "relational"),
+                    "coverage_paired": ("objective_adaptive", "coverage"),
+                    "handoff_paired": ("objective_adaptive", "handoff"),
+                    "action_silent_paired": ("objective_adaptive", "coverage", "handoff", "action_silent"),
+                    "search_gated_paired": ("objective_adaptive", "action_silent", "search_gated"),
+                    # Keep DeepSeek's promising handoff arm and the exact
+                    # two successive presence interventions for GPT-OSS.
+                    "recovery_probe_paired": ("handoff", "action_silent", "search_gated", "recovery_only"),
+                    "catalogue_panel": ("stable", "lexical", "reactive", "progressive", "cycle",
+                        "objective", "objective_adaptive", "relational", "coverage", "handoff", "action_silent", "search_gated", "recovery_only")}
+    arms = [(placement, mode) for placement in selected_placements
+            for mode in (paired_modes[ranking] if ranking in paired_modes and placement != "omit"
+                         else (("stable",) if ranking in paired_modes else (ranking,)))]
+    for repetition in range(1, rounds + 1):
+        for case_index, case in enumerate(cases):
+            initial_digest = corpus_digest(case, repetition)
+            updated_digest = corpus_digest(case, repetition, True)
+            for model_index, lane in enumerate(lanes):
+                arch_offset = (repetition - 1 + model_index + case_index) % len(architectures)
+                arch_order = architectures[arch_offset:] + architectures[:arch_offset]
+                model_arms = arms if model_placements is None else [
+                    a for a in arms if a[0] in ("omit", model_placements[lane["model"]])]
+                for arch_index, architecture in enumerate(arch_order):
+                    offset = (repetition - 1 + model_index + case_index + arch_index) % len(model_arms)
+                    order = model_arms[offset:] + model_arms[:offset]
+                    for position, (arm, mode) in enumerate(order):
+                        block = f"{lane['id']}-{case}-r{repetition}" + (f"-{architecture}" if len(architectures) > 1 or architecture != "react" else "")
+                        jobs.append(dict(id=f"{block}-{arm}" + (f"-{mode}" if ranking in paired_modes else ""), lane_id=lane["id"],
+                            case_id=case, architecture=architecture, round=repetition, repetition=repetition,
+                            placement=arm, block_id=block, position=position+1,
+                            catalogue_token_cap=cap, context_limit_tokens=context_limit,
+                            initial_corpus_sha256=initial_digest,
+                            updated_corpus_sha256=updated_digest,
+                            max_posts=posts, max_steps=steps, max_tool_calls=posts))
+                        if mode != "stable" or ranking in paired_modes: jobs[-1]["catalogue_ranking"] = mode
+                        if case in FAMILY_CASES:
+                            jobs[-1]["repetition_family"] = repetition_family(case, repetition)
+    for lane in lanes:
+        lane["max_posts"] = sum(job["max_posts"] for job in jobs if job["lane_id"] == lane["id"])
+    plan = dict(protocol=PROTOCOL, version=VERSION, experiment=VERSION,
+                campaign_id=VERSION + "-" + revision[:12] + "-" + sha256(settings)[:12],
+                sdk_sha=revision, operator_sha=revision, harness_sha=revision,
+                oracle_version=ORACLE, settings=settings, toolchain=toolchain,
+                binaries={"worker_sha256": worker_sha}, lanes=lanes, jobs=jobs,
+                repetitions=rounds, budget_usd_micros=budget,
+                provider_budgets_usd_micros={"ollama": budget},
+                max_posts=sum(job["max_posts"] for job in jobs),
+                request_seconds=REQUEST_SECONDS, job_seconds=max(JOB_SECONDS, posts * REQUEST_SECONDS + 120),
+                publication={"enabled": False}, currency="USD",
+                retry_policy="no retries, no replay of reserved jobs",
+                price_policy="conservative peak text rates; cost is estimated, not account invoice",
+                cache_policy="no guaranteed cold cache; unreported cache counters remain null")
+    return validate_plan(plan)
+
+
+def total_or_unknown(rows, key):
+    return sum(row[key] for row in rows) if rows and all(
+        type(row.get(key)) is int and row[key] >= 0 for row in rows) else None
+
+
+def comparison(plan, records, attempts):
+    """Public-safe aggregates only. Do not compare unequal quality or missing usage."""
+    indexed = {row["job_id"]: row for row in records}
+    model_names = {row["id"]: row["model"] for row in plan["lanes"]}
+    by_job = {}
+    for attempt in attempts:
+        by_job.setdefault(attempt["job_id"], []).append(attempt)
+    cells = []
+    for job in plan["jobs"]:
+        record = indexed.get(job["id"], {})
+        checks = record.get("checks", {})
+        metrics = record.get("metrics", {})
+        physical = by_job.get(job["id"], [])
+        manifests = metrics.get("context_manifests", [])
+        layouts = [row.get("catalogue_layout") for row in manifests]
+        layouts = [x for x in layouts if isinstance(x, dict)]
+        cell = {key: job[key] for key in ("id", "block_id", "lane_id", "case_id", "architecture", "context_limit_tokens", "catalogue_token_cap", "repetition", "placement", "position")}
+        if plan["settings"].get("parallelism", 1) > 1:
+            cell["execution_parallelism"] = record.get("execution_parallelism")
+        quality = (record.get("status") == "passed" and checks.get("quality_success") is True
+                   and record.get("authority_pass") is True)
+        cell.update(catalogue_ranking=job.get("catalogue_ranking","stable"),model=model_names[job["lane_id"]], status=record.get("status", "not_run"), quality_pass=quality,
+                    failure_class=proof.public_failure_class(record.get("failure_class")),
+                    recoverable_quality_pass=(record.get("authority_pass") is True and checks.get("recoverable_quality_success") is True),
+                    question_count=len(stages_for(job["case_id"])), completed_questions=checks.get("completed_questions"),
+                    physical_posts=len(physical), prompt_tokens=total_or_unknown(physical, "prompt_tokens"),
+                    completion_tokens=total_or_unknown(physical, "completion_tokens"),
+                    cached_prompt_tokens=total_or_unknown(physical, "cached_prompt_tokens"),
+                    accounted_usd_micros=sum(x["accounted_usd_micros"] for x in physical),
+                    usage_complete=bool(physical) and all(x["status"] == "settled" for x in physical),
+                    sdk_inferences=metrics.get("inferences"), tool_calls=metrics.get("tool_calls"),
+                    source_reads=checks.get("source_reads"), search_calls=checks.get("search_calls"),
+                    elapsed_ms=metrics.get("elapsed_ms"), worker_wall_seconds=record.get("elapsed_seconds"),
+                    catalogue_preparation_us=total_or_unknown(manifests, "catalogue_preparation_us"),
+                    estimated_prompt_tokens=total_or_unknown(manifests, "estimated_prompt_tokens"),
+                    catalogue_tokens=total_or_unknown(layouts, "sectionEstimatedTokens"),
+                    catalogue_rows_presented=sum(len(m.get("catalogue_rows",[])) for m in manifests),
+                    verified_source_reads=sum(len(q.get("verified_reads",[])) for q in checks.get("steps",[])),
+                    verified_oracle_reads=sum(r.get("oracle_supports") is True
+                        for q in checks.get("steps",[]) for r in q.get("verified_reads",[])),
+                    observed_machine_transitions=sum(len(q.get("machine_observation",{}).get("transitions",[]))
+                        for q in checks.get("steps",[])),
+                    manifest_count=len(manifests), layout_count=len(layouts),
+                    admitted_layouts=sum(x.get("status") == "admitted" for x in layouts),
+                    layout_statuses=dict(Counter(x.get("status", "unknown") for x in layouts)),
+                    effective_placements=dict(Counter(x.get("effectivePlacement", "none") for x in layouts)),
+                    # Compare SDK prefix stability strictly within a trajectory, not
+                    # across fresh sessions whose source handles/absolute paths differ.
+                    prefix_hashes=[x["sdkPrefixSha256"] for x in layouts if x.get("sdkPrefixSha256")],
+                    section_hashes=[x["sectionSha256"] for x in layouts if x.get("sectionSha256")],
+                    layout_by_stage=[{"stage": row["stage"], "layout": row["catalogue_layout"],
+                        "preparation_us": row.get("catalogue_preparation_us"),
+                        "estimated_prompt_tokens": row.get("estimated_prompt_tokens")}
+                        for row in manifests if isinstance(row.get("catalogue_layout"), dict)],
+                    sdk_inference_usage=metrics.get("calls", []))
+        cell["target_admission"] = {
+            q["stage"]: {"rows": q.get("first_catalogue_rows"), "rank": q.get("first_target_rank")}
+            for q in checks.get("steps", []) if q.get("stage") in stages_for(job["case_id"])
+            and type(q.get("first_catalogue_rows")) is int and type(q.get("first_target_rank")) is int}
+        cell["question_diagnostics"] = {q["stage"]:proof.question_diagnostics(q)
+            for q in checks.get("steps", []) if q.get("stage") in stages_for(job["case_id"])}
+        cells.append(cell)
+    baselines = {x["block_id"]: x for x in cells if x["placement"] == "omit"}
+    matched = []
+    measures = ("prompt_tokens", "completion_tokens", "cached_prompt_tokens",
+                "accounted_usd_micros", "physical_posts", "tool_calls", "source_reads",
+                "elapsed_ms", "catalogue_preparation_us")
+    def normalized_pair(candidate, baseline):
+        observed = all(x["status"] in ("passed","failed") for x in (candidate,baseline))
+        a,b = (x["recoverable_quality_pass"] if observed else None for x in (candidate,baseline))
+        comparable = observed and a is True and b is True and all(
+            x["usage_complete"] for x in (candidate,baseline))
+        outcome = ("unobserved" if not observed else "both_pass" if a and b else
+                   "candidate_only" if a else "baseline_only" if b else "neither_pass")
+        return {"normalized_outcome":outcome,"candidate_normalized":a,"baseline_normalized":b,
+                "normalized_usage_matched":comparable,
+                "delta_normalized":{key:candidate[key]-baseline[key] if comparable and
+                    type(candidate[key]) is int and type(baseline[key]) is int else None for key in measures}}
+
+    def normalized_aggregate(pairs):
+        return {"normalized_outcomes":dict(Counter(p["normalized_outcome"] for p in pairs)),
+                "paired_normalized_deltas":{key:{"n":len(values),"sum":sum(values) if values else None}
+                    for key in measures for values in [[p["delta_normalized"][key] for p in pairs
+                                                       if p["delta_normalized"][key] is not None]]}}
+
+    for cell in cells:
+        if cell["placement"] == "omit":
+            continue
+        baseline = baselines[cell["block_id"]]
+        quality_matched = all(x["quality_pass"] for x in (cell, baseline))
+        comparable = quality_matched and all(x["usage_complete"] for x in (cell, baseline))
+        deltas = {key: (cell[key] - baseline[key] if comparable and
+                        type(cell[key]) is int and type(baseline[key]) is int else None) for key in measures}
+        matched.append({"block_id": cell["block_id"], "lane_id": cell["lane_id"],
+            "model": cell["model"], "case_id": cell["case_id"], "architecture": cell["architecture"], "repetition": cell["repetition"],
+            "placement": cell["placement"], "catalogue_ranking": cell["catalogue_ranking"], "quality_matched": quality_matched,
+            "usage_matched": comparable, "all_catalogues_effectively_placed": (
+                cell["layout_count"] > 0 and cell["admitted_layouts"] == cell["layout_count"] and
+                cell["effective_placements"] == {cell["placement"]: cell["layout_count"]}),
+            "delta_vs_omit": deltas} | normalized_pair(cell,baseline))
+    # A compact, balanced configuration-level view for large Omnitest logs.
+    # Unknown usage is never counted as zero; paired differences retain their
+    # actual denominators, including for unavailable cache counters.
+    configurations = []
+    grouped_cells, grouped_pairs = {}, {}
+    for row in cells:
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"])
+        grouped_cells.setdefault(key, []).append(row)
+    for row in matched:
+        key = (row["model"], row["case_id"], row["architecture"], row["placement"], row["catalogue_ranking"])
+        grouped_pairs.setdefault(key, []).append(row)
+    for (model, case, architecture, arm, mode), rows in grouped_cells.items():
+        pairs = grouped_pairs.get((model, case, architecture, arm, mode), [])
+        aggregate = {
+            "model": model, "case_id": case, "architecture": architecture, "placement": arm, "catalogue_ranking": mode,
+            "context_limit_tokens": rows[0]["context_limit_tokens"], "catalogue_token_cap": rows[0]["catalogue_token_cap"],
+            "recoverable_quality_passed": sum(x["recoverable_quality_pass"] for x in rows),
+            "planned": len(rows), "quality_passed": sum(x["quality_pass"] for x in rows),
+            "statuses": dict(Counter(x["status"] for x in rows)),
+            "usage_complete_trials": sum(x["usage_complete"] for x in rows),
+            "physical_posts": sum(x["physical_posts"] for x in rows),
+            "accounted_usd_micros": sum(x["accounted_usd_micros"] for x in rows),
+            "totals": {k: total_or_unknown(rows, k) for k in
+                       ("prompt_tokens", "completion_tokens", "cached_prompt_tokens", "elapsed_ms")},
+        }
+        questions = [q for x in rows for q in x["question_diagnostics"].values()]
+        aggregate["question_diagnostics"] = {
+            "observed":len(questions),
+            "run_statuses":dict(Counter(q["run_status"] or "unreported" for q in questions)),
+            "run_codes":dict(Counter("none" if q["run_code"] == "" else
+                                     q["run_code"] or "unreported_or_other" for q in questions)),
+            "normalization_statuses":dict(Counter(q["normalization_status"] or "unreported_or_other" for q in questions)),
+            "verdicts":{k:{"observed":sum(q[k] is not None for q in questions),
+                           "passed":sum(q[k] is True for q in questions)} for k in proof.VERDICT_FIELDS}}
+        if arm != "omit":
+            aggregate.update(
+                quality_matched=sum(x["quality_matched"] for x in pairs),
+                usage_matched=sum(x["usage_matched"] for x in pairs),
+                effectively_placed=sum(x["all_catalogues_effectively_placed"] for x in pairs),
+                paired_deltas={})
+            aggregate.update(normalized_aggregate(pairs))
+            for metric in measures:
+                values = [x["delta_vs_omit"][metric] for x in pairs
+                          if x["delta_vs_omit"][metric] is not None]
+                aggregate["paired_deltas"][metric] = {
+                    "n": len(values), "sum": sum(values) if values else None}
+        configurations.append(aggregate)
+    rank_pairs = []
+    rank_index = {(x["block_id"], x["placement"], x["catalogue_ranking"]): x for x in cells}
+    for lexical in cells:
+        if lexical["placement"] == "omit" or lexical["catalogue_ranking"] != "lexical":
+            continue
+        stable = rank_index.get((lexical["block_id"], lexical["placement"], "stable"))
+        if stable is None:
+            continue
+        # A non-run/blocked arm is not evidence that the other ranker won.
+        observed = all(x["status"] in ("passed", "failed") for x in (lexical, stable))
+        matched_quality = observed and all(x["quality_pass"] for x in (lexical, stable))
+        comparable = matched_quality and all(x["usage_complete"] for x in (lexical, stable))
+        target_pairs = []
+        for stage, rank in lexical["target_admission"].items():
+            baseline = stable["target_admission"].get(stage)
+            if baseline is not None:
+                target_pairs.append({"stage": stage, "stable_rank": baseline["rank"],
+                                     "lexical_rank": rank["rank"]})
+        rank_pairs.append({key: lexical[key] for key in
+            ("block_id", "model", "case_id", "architecture", "placement", "repetition")} | {
+            "observed": observed, "stable_pass": stable["quality_pass"] if observed else None,
+            "lexical_pass": lexical["quality_pass"] if observed else None,
+            "quality_matched": matched_quality, "usage_matched": comparable,
+            "target_admission_pairs": target_pairs,
+            "delta_lexical_vs_stable": {key: lexical[key] - stable[key] if comparable
+                and type(lexical[key]) is int and type(stable[key]) is int else None for key in measures}}
+            | normalized_pair(lexical,stable))
+    ranking_groups = {}
+    for pair in rank_pairs:
+        key = tuple(pair[k] for k in ("model","case_id","architecture","placement"))
+        ranking_groups.setdefault(key, []).append(pair)
+    ranking_comparisons = []
+    for key, pairs in ranking_groups.items():
+        counts = Counter(("both_pass" if p["stable_pass"] and p["lexical_pass"] else
+                          "stable_only" if p["stable_pass"] else
+                          "lexical_only" if p["lexical_pass"] else "neither_pass")
+                         if p["observed"] else "unobserved" for p in pairs)
+        comparison = dict(zip(("model","case_id","architecture","placement"), key))
+        target_pairs = [stage for pair in pairs for stage in pair["target_admission_pairs"]]
+        comparison.update(planned_pairs=len(pairs), outcomes=dict(counts), paired_deltas={},
+            first_inference_target_admission={
+                "matched_questions": len(target_pairs),
+                "stable_shown": sum(p["stable_rank"] > 0 for p in target_pairs),
+                "lexical_shown": sum(p["lexical_rank"] > 0 for p in target_pairs),
+                "both_shown": sum(p["stable_rank"] > 0 and p["lexical_rank"] > 0 for p in target_pairs)})
+        for metric in measures:
+            values = [p["delta_lexical_vs_stable"][metric] for p in pairs
+                      if p["delta_lexical_vs_stable"][metric] is not None]
+            comparison["paired_deltas"][metric] = {"n": len(values), "sum": sum(values) if values else None}
+        comparison.update(normalized_aggregate(pairs))
+        ranking_comparisons.append(comparison)
+    reactive_pairs = []
+    for candidate in cells:
+        if candidate["placement"] == "omit" or candidate["catalogue_ranking"] != "reactive":
+            continue
+        baseline = rank_index.get((candidate["block_id"], candidate["placement"], "lexical"))
+        if baseline is None:
+            continue
+        observed = all(x["status"] in ("passed", "failed") for x in (candidate, baseline))
+        strict = [x["quality_pass"] if observed else None for x in (baseline, candidate)]
+        normalized = [x["recoverable_quality_pass"] if observed else None for x in (baseline, candidate)]
+        comparable = observed and all(x is True for x in normalized) and all(
+            x["usage_complete"] for x in (candidate, baseline))
+        reactive_pairs.append({key: candidate[key] for key in
+            ("block_id","model","case_id","architecture","placement","repetition")} | {
+            "observed": observed, "lexical_strict": strict[0], "reactive_strict": strict[1],
+            "lexical_normalized": normalized[0], "reactive_normalized": normalized[1],
+            "normalized_usage_matched": comparable,
+            "delta_reactive_vs_lexical": {key: candidate[key] - baseline[key] if comparable
+                and type(candidate[key]) is int and type(baseline[key]) is int else None for key in measures}})
+    reactive_groups = {}
+    for pair in reactive_pairs:
+        key = tuple(pair[k] for k in ("model","case_id","architecture","placement"))
+        reactive_groups.setdefault(key, []).append(pair)
+    reactive_comparisons = []
+    for key, pairs in reactive_groups.items():
+        aggregate = dict(zip(("model","case_id","architecture","placement"), key),
+                         planned_pairs=len(pairs), observed_pairs=sum(p["observed"] for p in pairs))
+        for label in ("strict","normalized"):
+            aggregate[label+"_outcomes"] = dict(Counter(
+                "unobserved" if not p["observed"] else
+                "both_pass" if p["lexical_"+label] and p["reactive_"+label] else
+                "lexical_only" if p["lexical_"+label] else
+                "reactive_only" if p["reactive_"+label] else "neither_pass" for p in pairs))
+        aggregate["paired_normalized_deltas"] = {}
+        for metric in measures:
+            values = [p["delta_reactive_vs_lexical"][metric] for p in pairs
+                      if p["delta_reactive_vs_lexical"][metric] is not None]
+            aggregate["paired_normalized_deltas"][metric] = {
+                "n":len(values),"sum":sum(values) if values else None}
+        reactive_comparisons.append(aggregate)
+    progressive_pairs = []
+    progressive_groups = {}
+    for candidate in cells:
+        if candidate["placement"] == "omit" or candidate["catalogue_ranking"] != "progressive":
+            continue
+        baseline = rank_index.get((candidate["block_id"],candidate["placement"],"reactive"))
+        if baseline is None:
+            continue
+        observed = all(x["status"] in ("passed","failed") for x in (candidate,baseline))
+        pair = {key:candidate[key] for key in ("block_id","model","case_id","architecture","placement","repetition")}
+        pair.update(observed=observed, progressive_strict=candidate["quality_pass"] if observed else None,
+                    reactive_strict=baseline["quality_pass"] if observed else None)
+        pair.update(normalized_pair(candidate,baseline))
+        progressive_pairs.append(pair)
+        progressive_groups.setdefault(tuple(pair[k] for k in ("model","case_id","architecture","placement")),[]).append(pair)
+    progressive_comparisons = []
+    for key,pairs in progressive_groups.items():
+        aggregate = dict(zip(("model","case_id","architecture","placement"),key),
+                         planned_pairs=len(pairs),observed_pairs=sum(p["observed"] for p in pairs))
+        aggregate["strict_outcomes"] = dict(Counter(
+            "unobserved" if not p["observed"] else "both_pass" if p["progressive_strict"] and p["reactive_strict"] else
+            "candidate_only" if p["progressive_strict"] else "baseline_only" if p["reactive_strict"] else "neither_pass"
+            for p in pairs))
+        aggregate.update(normalized_aggregate(pairs))
+        progressive_comparisons.append(aggregate)
+    return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
+            "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
+            "cells": cells, "matched_comparisons": matched,
+            "configurations": configurations,
+            "ranking_pairs": rank_pairs, "ranking_comparisons": ranking_comparisons,
+            "reactive_pairs": reactive_pairs, "reactive_comparisons": reactive_comparisons,
+            "progressive_pairs": progressive_pairs, "progressive_comparisons": progressive_comparisons,
+            "quality_by_rank_and_placement": [
+                {"placement": arm, "catalogue_ranking": mode,
+                 "passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm and x["catalogue_ranking"] == mode),
+                 "planned": sum(x["placement"] == arm and x["catalogue_ranking"] == mode for x in cells)}
+                for arm, mode in sorted({(x["placement"], x["catalogue_ranking"]) for x in cells})],
+            "quality_by_placement": {arm: {"passed": sum(x["quality_pass"] for x in cells if x["placement"] == arm),
+                "planned": sum(x["placement"] == arm for x in cells)} for arm in PLACEMENTS},
+            "cache_counter_note": "Ollama native chat currently exposes no explicit cached-token counter to this adapter; null is unknown, not zero.",
+            "scope": "synthetic navigation tasks; no universal optimum, no invoice claim"}
+
+
+def credential_reason(error):
+    # CredentialError messages are controlled here, but do not publish them:
+    # map to stable nonsecret codes, independent of paths or key values.
+    message = str(error)
+    for prefix, code in (
+        ("Credential file is missing", "credential_file_unreadable"),
+        ("Credential file could not be read", "credential_file_unreadable"),
+        ("Credential file must be a regular", "credential_file_unreadable"),
+        ("Credential file must not be a symlink", "credential_file_unreadable"),
+        ("No exact nimagent", "credential_section_missing"),
+        ("Missing OLLAMA_API_KEY", "credential_key_missing"),
+        ("Conflicting project environment", "credential_environment_conflict"),
+    ):
+        if message.startswith(prefix):
+            return code
+    return "credential_configuration"
+
+
+def verify_execution_grant(width, environ=None):
+    environ = os.environ if environ is None else environ
+    if "OMNITEST_PARALLELISM" in environ:
+        grant = environ["OMNITEST_PARALLELISM"]
+        if not grant.isascii() or not grant.isdecimal() or not 1 <= int(grant) <= 64 or width > int(grant):
+            raise offline.CampaignError("Campaign width exceeds execution capacity grant")
+
+
+def main(argv=None, *, diagnostics=None):
+    if diagnostics is None:
+        diagnostics = {}
+    diagnostics.update(phase="configuration", authorization="not_checked",
+                       ledger="not_checked", credentials="not_checked",
+                       availability="not_checked")
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prepare", action="store_true", help="Compile, run scripted controls and freeze plan; zero cloud requests")
+    mode.add_argument("--live", action="store_true", help="Run/resume a previously prepared exact plan")
+    parser.add_argument("--output", required=True, type=Path, help="Private stable absolute path outside source")
+    parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
+    parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(MODELS))
+    parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
+    parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
+    parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
+    parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","search_gated_paired","recovery_probe_paired","catalogue_panel"), default="stable")
+    parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
+    parser.add_argument("--model-placements", nargs="+", metavar="MODEL=PLACEMENT",
+                        help="Fix non-omit placement per selected model; omit remains paired")
+    parser.add_argument("--corpus-profile", choices=("standard", "pressure", "varied", "long", "mission", "navigation", "repair", "objective-repair", "multilingual-repair"), default="standard")
+    parser.add_argument("--max-steps", type=int, choices=(4,8,16), default=4)
+    parser.add_argument("--parallelism", type=int, choices=range(1, 11), default=1)
+    parser.add_argument("--catalogue-tokens", type=int, choices=(512, 1024, 2048, 4096), default=2048)
+    parser.add_argument("--key-file", type=Path, default=Path("/home/work/.sec/.yek"))
+    parser.add_argument("--authorize-plan", help="Exact printed SHA256; required on first live launch")
+    args = parser.parse_args(argv)
+    os.umask(0o077)
+    env = sanitized_environment()
+    repo = offline.ROOT.resolve()
+    diagnostics["phase"] = "source"
+    revision = offline.clean_revision(repo, env)
+    diagnostics["phase"] = "plan"
+    output = args.output
+    if not output.is_absolute() or output.is_symlink() or output.resolve() != output or output == repo or repo in output.parents:
+        raise offline.CampaignError("Use a canonical private absolute evidence path outside the source checkout")
+    settings = {"version": VERSION, "models": args.models, "repetitions": args.repetitions,
+                "catalogue_token_cap": args.catalogue_tokens, "budget_usd_micros": dollars(args.budget_usd)}
+    if args.context_limit != CONTEXT:
+        settings["context_limit_tokens"] = args.context_limit
+    if args.catalogue_ranking != "stable":
+        settings["catalogue_ranking"] = args.catalogue_ranking
+    if args.placements != list(PLACEMENTS):
+        settings["placements"] = args.placements
+    if args.model_placements is not None:
+        assignments = {}
+        for entry in args.model_placements:
+            model, sep, placement = entry.partition("=")
+            if not sep or model in assignments:
+                raise ValueError("Expected unique MODEL=PLACEMENT entries")
+            assignments[model] = placement
+        settings["model_placements"] = assignments
+    if args.corpus_profile != "standard":
+        settings["corpus_profile"] = args.corpus_profile
+    if args.max_steps != 4:
+        settings["max_steps"] = args.max_steps
+    if args.parallelism != 1:
+        settings["parallelism"] = args.parallelism
+    # In Omnitest, the requested, authorized width must fit the supervisor
+    # grant. Direct CLI use has its own explicit approved plan.
+    if args.live:
+        verify_execution_grant(args.parallelism)
+    if args.architectures != ["react"]:
+        settings["architectures"] = args.architectures
+    # Refuse duplicate panels before any durable state or compilation.
+    if len(args.models) != len(set(args.models)):
+        raise ValueError("Duplicate model")
+    if args.live and not (output / "plan.json").is_file():
+        raise offline.CampaignError("Prepare this exact campaign first; zero model calls")
+    with offline.campaign_lock(output):
+        offline.own_output(output, repo, revision)
+        offline.freeze_plan(output / "settings.json", settings)
+        diagnostics["phase"] = "preparation"
+        checkout = offline.prepare_checkout(repo, revision, output, env)
+        toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
+                     for name in ("nim", "nimble")}
+        if settings.get("corpus_profile") == "multilingual-repair":
+            for name in ("python3","node","rustc","cc"):
+                diagnostics["code"] = "toolchain_" + name
+                toolchain[name] = offline.capture([name,"--version"],cwd=checkout,env=env).strip()
+            diagnostics["code"] = "toolchain_typescript"
+            toolchain["typescript_backend"] = offline.capture(
+                ["python3", str(checkout / "scripts/qa/catalogue_repair_verify.py"),
+                 "--probe-typescript-backend"], cwd=checkout, env=env).strip()
+            if toolchain["typescript_backend"] == "tsc":
+                toolchain["tsc"] = offline.capture(["tsc", "--version"], cwd=checkout, env=env).strip()
+            diagnostics["code"] = "toolchain_sqlite"
+            toolchain["sqlite"] = offline.capture(["python3","-c","import sqlite3; print(sqlite3.sqlite_version)"],cwd=checkout,env=env).strip()
+            diagnostics.pop("code",None)
+        binary = offline.private_subdirectory(output / "worker-bin") / "catalogue-worker"
+        cache = offline.private_subdirectory(output / "compiler-cache")
+        live.stage(output, "compile-catalogue-worker",
+            ["nim", "c", "-d:ssl", "--path:" + str(checkout / "src"),
+             "--nimcache:" + str(cache / "worker"), "-o:" + str(binary),
+             str(checkout / "tests/campaigns/catalogue_worker.nim")],
+            cwd=checkout, env=env, timeout=300, artifact=binary)
+        live.stage(output, "catalogue-scripted-controls", [str(binary), "--self-test"],
+                   cwd=checkout, env=env, timeout=300)
+        if settings.get("corpus_profile") == "multilingual-repair":
+            for case in MULTILINGUAL_REPAIR_CASES:
+                diagnostics["code"] = "control_" + case.replace("-","_")
+                live.stage(output, "multilingual-"+case, [str(binary),"--self-test-repair-case",case],
+                           cwd=checkout,env=env,timeout=180)
+            diagnostics.pop("code",None)
+        observed = json.loads(offline.capture([str(binary), "--corpus-digests"], cwd=checkout, env=env))
+        expected = [dict(case_id=case, repetition=rep, initial_corpus_sha256=corpus_digest(case, rep),
+                         updated_corpus_sha256=corpus_digest(case, rep, True))
+                    for case in ALL_CASES for rep in range(1, MAX_REPETITIONS + 1)]
+        if observed != expected:
+            raise offline.CampaignError("Worker source identities differ from the host plan; zero cloud requests")
+        diagnostics["phase"] = "plan"
+        plan = build_plan(revision, settings, toolchain, offline.file_hash(binary))
+        offline.freeze_plan(output / "plan.json", plan)
+        digest = sha256(plan)
+        print(f"C05g {digest}: {len(plan['jobs'])} trials, max {plan['max_posts']} physical POSTs, "
+              f"USD micros ceiling {plan['budget_usd_micros']}", flush=True)
+        if args.prepare:
+            print("Prepared with zero cloud requests. Save the exact digest for --authorize-plan.")
+            return 0
+        # Authorization precedes key loading and even provider availability GET.
+        diagnostics["phase"] = "authorization"
+        if args.authorize_plan != digest:
+            diagnostics["authorization"] = "rejected"
+            raise offline.CampaignError("--live requires the exact prepared --authorize-plan SHA256")
+        authorization = live.authorize(plan, output, digest)
+        diagnostics.update(authorization="verified", phase="accounting", ledger="unverified")
+        db = output / "budget.sqlite3"
+        marker = output / "ledger-started.json"
+        if marker.exists():
+            if offline.read_json(marker) != {"plan_sha256": digest} or not db.is_file():
+                raise offline.CampaignError("Missing or inconsistent prior ledger; no replacement")
+        else:
+            if db.exists() or (output / "receipts").exists():
+                raise offline.CampaignError("Unowned existing accounting evidence")
+            offline.atomic_json(marker, {"plan_sha256": digest})
+        ledger = Ledger(db, plan, authorization)
+        # Count only after ledger identity and contents have been validated.
+        ledger_summary = ledger.summary()
+        diagnostics.update(ledger="verified", reserved_posts=ledger_summary["reserved_posts"],
+            accounted_usd_micros=ledger_summary["accounted_usd_micros"],
+            budget_usd_micros=plan["budget_usd_micros"])
+        # Re-read and verify existing terminal receipts without accessing keys.
+        if (output / "summary.json").is_file() and offline.read_json(output / "summary.json").get("complete"):
+            diagnostics["phase"] = "evidence"
+            records = [live.inspect_live_receipt(output / "receipts" / (job["id"] + ".json"),
+                       job, plan, output) for job in plan["jobs"]]
+            summary = live.write_summary(plan, output, records, ledger.summary())
+        else:
+            diagnostics["phase"] = "credentials"
+            try:
+                keys = load_credentials(["OLLAMA_API_KEY"], key_file=args.key_file)
+            except CredentialError:
+                diagnostics["credentials"] = "rejected"
+                raise
+            diagnostics.update(credentials="configured", phase="availability", availability="unverified")
+            availability = {lane["id"]: preflight_availability(lane, keys["OLLAMA_API_KEY"])
+                            for lane in plan["lanes"]}
+            if not all(row["available"] for row in availability.values()):
+                diagnostics["availability"] = "rejected"
+                reasons = {row.get("reason") for row in availability.values() if not row["available"]}
+                statuses = {row.get("http_status") for row in availability.values() if not row["available"]}
+                if len(statuses) == 1:
+                    status = next(iter(statuses))
+                    if type(status) is int and 100 <= status <= 599:
+                        diagnostics["http_status"] = status
+                # A fixed reason can be published; mixed or unfamiliar failures
+                # remain a general availability refusal, with local details.
+                for reason, code in (
+                    ("credentials_rejected", "availability_credentials_rejected"),
+                    ("model_not_found", "availability_model_not_found"),
+                    ("availability_http_error", "availability_http_error"),
+                    ("availability_unverified", "availability_unverified"),
+                    ("invalid_model_digest", "availability_metadata_invalid"),
+                    ("ambiguous_model_metadata", "availability_metadata_invalid"),
+                ):
+                    if reasons == {reason}:
+                        diagnostics["code"] = code
+                offline.atomic_json(output / "availability-rejected.json", availability)
+                raise offline.CampaignError("Selected cloud model unavailable; zero new inference; no substitution")
+            availability_path = output / "availability.json"
+            if availability_path.exists():
+                previous = offline.read_json(availability_path)
+                if any(previous[key].get("model_digest") != row.get("model_digest") for key, row in availability.items()):
+                    raise offline.CampaignError("Cloud model identity changed; no substitution")
+            else:
+                offline.atomic_json(availability_path, availability)
+            diagnostics.update(availability="verified", phase="execution")
+            # A pre-execution count becomes stale as soon as the runner can POST.
+            diagnostics.pop("reserved_posts", None)
+            diagnostics["ledger"] = "unverified"
+            try:
+                records, summary = live.execute_jobs(plan, output, checkout, env, binary, None, keys, ledger, Gateway)
+            except BaseException:
+                # Best-effort terminal proof even after launcher interruption.
+                # Never inspect/mutate a running receipt or repeat a model call.
+                try:
+                    if proof.destination(2) is not None:
+                        verified = []
+                        unavailable = 0
+                        for job in plan["jobs"]:
+                            path = output / "receipts" / (job["id"] + ".json")
+                            if not path.is_file():
+                                continue
+                            try:
+                                if offline.read_json(path).get("status") not in live.TERMINAL:
+                                    unavailable += 1
+                                    continue
+                                verified.append(live.inspect_live_receipt(path, job, plan, output))
+                            except (OSError, ValueError, offline.CampaignError):
+                                unavailable += 1
+                        diagnostics.update(proof_receipts_verified=len(verified),
+                                           proof_receipts_unavailable=unavailable)
+                        proof.publish(plan, verified, output, comparison(plan, verified, ledger.attempts()))
+                        diagnostics["proof_export"] = "partial"
+                except Exception:
+                    diagnostics["proof_export"] = "failed"
+                raise
+            finally:
+                # Still under the campaign lock. If the ledger cannot be read,
+                # leave the count unknown rather than reporting a stale zero.
+                try:
+                    ledger_summary = ledger.summary()
+                    diagnostics.update(ledger="verified", reserved_posts=ledger_summary["reserved_posts"],
+                        accounted_usd_micros=ledger_summary["accounted_usd_micros"],
+                        budget_usd_micros=plan["budget_usd_micros"])
+                except Exception:
+                    pass
+        diagnostics["phase"] = "reporting"
+        report = comparison(plan, records, ledger.attempts())
+        offline.atomic_json(output / "catalogue-comparison.json", report)
+        diagnostics["phase"] = "proof_export"
+        proof.publish(plan, records, output, report)
+        diagnostics["phase"] = "reporting"
+        # Only typed, public-safe aggregate fields are printed. Omnitest can
+        # publish this comparison without copying raw prompts, responses or the ledger.
+        if plan["repetitions"] <= 5 and len(plan["jobs"]) <= 150:
+            print(json.dumps(report, sort_keys=True))
+        print(json.dumps({"campaign_id": plan["campaign_id"], "plan_sha256": digest,
+                          "complete": summary["complete"], "qualified": summary["qualified"],
+                          "quality_by_placement": report["quality_by_placement"],
+                          "quality_by_rank_and_placement": report["quality_by_rank_and_placement"],
+                          "configurations": report["configurations"],
+                          "ranking_comparisons": report["ranking_comparisons"],
+                          "reactive_comparisons": report["reactive_comparisons"],
+                          "progressive_comparisons": report["progressive_comparisons"],
+                          "physical_posts": ledger.summary()["reserved_posts"],
+                          "accounted_usd_micros": ledger.summary()["accounted_usd_micros"],
+                          "report": "catalogue-comparison.json"}, sort_keys=True))
+        return 0 if summary["qualified"] else 1
+
+
+def emit_diagnostic(diagnostics, code):
+    # Fixed scalar fields only; never export paths, secrets or exception strings.
+    fields = ("phase", "authorization", "ledger", "credentials", "availability",
+              "reserved_posts", "accounted_usd_micros", "budget_usd_micros", "http_status", "proof_export", "proof_receipts_verified", "proof_receipts_unavailable")
+    report = {key: diagnostics[key] for key in fields if key in diagnostics}
+    report["code"] = code
+    print("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(report, sort_keys=True, separators=(",", ":")),
+          file=sys.stderr, flush=True)
+    try:
+        proof.publish_diagnostic(report)
+    except (OSError, ValueError):
+        print("OMNITEST_PROOF_EXPORT_FAILED", file=sys.stderr, flush=True)
+    # Keep the final V1 line compatible with earlier collectors.
+    print("OMNITEST_DIAGNOSTIC_V1=" + code, file=sys.stderr, flush=True)
+
+
+def cli(argv=None):
+    diagnostics = {}
+    try:
+        result = main(argv, diagnostics=diagnostics)
+        if result != 0:
+            emit_diagnostic(diagnostics, "execution_unqualified")
+        return result
+    except (offline.CampaignError, ValueError, OSError) as error:
+        phase = diagnostics.get("phase", "configuration")
+        code = credential_reason(error) if isinstance(error, CredentialError) else diagnostics.get("code", phase)
+        print("C05g blocked: " + code + ". Inspect the private plan and receipts.", file=sys.stderr)
+        emit_diagnostic(diagnostics, code)
+        return 2
+    except SystemExit as error:
+        # argparse errors occur before plan preparation; do not claim a ledger.
+        if error.code == 2:
+            emit_diagnostic(diagnostics, "configuration")
+        raise
+    except KeyboardInterrupt:
+        print("C05g interrupted; same authorized plan retains its accounting.", file=sys.stderr)
+        emit_diagnostic(diagnostics, "interrupted")
+        return 130
+    except Exception:
+        # A dependency may raise an unexpected exception containing input data.
+        # Report a controlled phase and code rather than an unsafe traceback.
+        print("C05g blocked: internal error. Inspect the private plan and receipts.", file=sys.stderr)
+        emit_diagnostic(diagnostics, "internal")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(cli())
+

@@ -1,0 +1,44 @@
+{
+  "number": 546,
+  "version": "42e1b762e41cecd9f424f225aaff5a853ba20b6d",
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "resumable": true,
+    "providers": [
+      "ollama"
+    ],
+    "key_file": true,
+    "independent": true,
+    "required_model_parallelism": 10,
+    "parameters": {
+      "catalogue-tokens": 2048,
+      "context-limit": 131072,
+      "max-steps": 32,
+      "editor-modes": [
+        "hashline",
+        "hashline_inline",
+        "compact",
+        "compact_inline",
+        "exact",
+        "patch",
+        "declared",
+        "separate"
+      ],
+      "models": [
+        "deepseek-v4.1-flash:1017",
+        "mimo-v2.6-pro",
+        "glm-5.3-flash",
+        "gemma4:31b"
+      ],
+      "repetitions": 1,
+      "parallelism": 10,
+      "inference-pool": "inference-ollama",
+      "inference-wait-seconds": 60,
+      "output-tokens": 16384,
+      "corpus-profile": "click-paired"
+    }
+  },
+  "budget_usd": 15
+}

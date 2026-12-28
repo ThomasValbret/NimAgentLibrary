@@ -1,0 +1,14 @@
+## Generated independent SDK consumer; task, oracle and credentials are external.
+import nimagent
+
+proc construct*(config: AgentConfig, provider: LLMProvider, storage: StorageBackend,
+    session: Session, approve: ConfirmationCallback, root: string, editable: seq[string],
+    commands: seq[ApprovedCommandSpec]): Agent =
+  var cfg = config
+  cfg.effortComponents = {ecBudgetHints}
+  cfg.contextBudget.cataloguePlacement = catOmit
+  cfg.control = some(ControlPolicy(modes: {cmEmbedded}, allowGoals: true, modules: @[
+    workspaceModule(root, catalogueRanking = CatalogueRanking(mode: crmStable), catalogueEditAnchors = true),
+    workModule(root, editable, strategy = esHashline, commands = commands)]))
+  newAgent(config = cfg, provider = provider, storage = storage, session = session,
+    confirmationHandler = approve)

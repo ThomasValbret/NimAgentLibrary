@@ -1,0 +1,35 @@
+{
+  "number": 506,
+  "version": "c3891cdc6851614332ad67fb6266afcee9918ea5",
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "resumable": true,
+    "providers": [
+      "ollama"
+    ],
+    "key_file": true,
+    "settings_args": [
+      "models"
+    ],
+    "parameters": {
+      "repetitions": 10,
+      "catalogue-tokens": 2048,
+      "architectures": [
+        "react",
+        "metacognition"
+      ],
+      "context-limit": 65536,
+      "max-steps": 8,
+      "catalogue-ranking": "paired",
+      "placements": [
+        "omit",
+        "before_latest_user",
+        "decision_tail"
+      ],
+      "corpus-profile": "pressure"
+    }
+  },
+  "budget_usd": 6
+}

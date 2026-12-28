@@ -1,0 +1,33 @@
+{
+  "reviewer": "R; distinct from U author",
+  "reviewed_U_head": "70a97caf7ff917e9d60910cfbc9b0e2717723ac4",
+  "qualified_package_sha": "4db9b59cb048f2047b419a91634a3dd0c1e494e5",
+  "independent_execution": "PASS six installed fixture executions and two real-provider branch compilations",
+  "real_model_requests": 0,
+  "imports": {
+    "quickstart": [
+      "nimagent"
+    ],
+    "repair": [
+      "nimagent",
+      "nimagent/worktools"
+    ],
+    "revision": [
+      "nimagent",
+      "nimagent/delegation",
+      "nimagent/mcp",
+      "nimagent/memory"
+    ]
+  },
+  "source_moved": true,
+  "raw_private_evidence_sha256": "c180989cd2e936d1e8c589ece72d09427c2c9f332bf4d8798474495bfee8122d",
+  "limits": "Deterministic decisions; no human participant or real-model success inferred. Subsequent targeted MCP tool phase/budget fixes require their newer receipt.",
+  "targeted_U_fix_review": {
+    "head": "57d11ed0fee22e74b4ac31c899e772dc3373f431",
+    "code_sha": "3ea6cdfa2399dde6ec4d7a3185fa03c575ebb339",
+    "decision": "APPROVED",
+    "changes": "remove closed MCP tools before model; install cumulative tool budget before host read",
+    "author_installed_proof": "six fixture runs and two real-provider compilations; zero model requests",
+    "regression_probes": "old closed-tool code and late quota rejected; corrected code passes"
+  }
+}

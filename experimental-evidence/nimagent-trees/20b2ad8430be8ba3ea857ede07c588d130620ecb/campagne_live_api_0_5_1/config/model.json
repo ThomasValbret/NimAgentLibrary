@@ -1,0 +1,10 @@
+{
+  "model": "gpt-4o-mini",
+  "baseUrl": "https://api.openai.com/v1",
+  "choiceRationale": "OpenAI-compatible tool-calling model already used by D3 campaign and default in openai_compatible.nim; lowest list-price among supported OpenAI chat+tools options for this envelope.",
+  "listPriceUsdPer1M": {"prompt": 0.15, "completion": 0.60},
+  "usdPerEur": 0.92,
+  "usdPerEurSource": "D3 campaign receipt 2026-12-03 (ECB-style factor reused for comparability)",
+  "envelopeMaxEur": 5.0,
+  "softStopEur": 4.5
+}

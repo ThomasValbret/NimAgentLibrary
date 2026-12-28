@@ -1,0 +1,18 @@
+{
+  "step": "04_research",
+  "status": "pass",
+  "utc": "2026-12-06T03:51:10Z",
+  "detail": {
+    "runStatus": "rsCompleted",
+    "textChars": 1381,
+    "artifact": "/tmp/campagne_live_api_0_5_1/artifacts/04_research_answer.md",
+    "providerCalls": 3,
+    "estimatedEur": 0.000639782608695652
+  },
+  "campaign": {
+    "providerCalls": 3,
+    "promptTokens": 2148,
+    "completionTokens": 444,
+    "estimatedEur": 0.000639782608695652
+  }
+}

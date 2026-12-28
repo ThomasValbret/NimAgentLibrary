@@ -1,0 +1,133 @@
+{
+  "sdk_revision": "74c8336fe51fdcd8b5443b1694d9ed21c19283d7",
+  "verifier_revision": "7aa9ba4",
+  "scope": "independent installed consumer re-execution with simulated provider decisions and real local effects",
+  "real_model_calls": 0,
+  "program_executions": 8,
+  "checks": [
+    {
+      "name": "runtime",
+      "profile": "offline",
+      "explicit_sdk_imports": [
+        "nimagent"
+      ],
+      "sdk_module_count": 37,
+      "total_module_count": 126,
+      "compile_seconds": 2.711,
+      "run_seconds": 0.082,
+      "output": "PASS shared runtime contracts",
+      "exit_code": 0,
+      "consumer_sha256": "f4390c8b917fe8e6c451e8361306c70a7e0fb478c569f5329d10434d5cf7f6eb"
+    },
+    {
+      "name": "runtime",
+      "profile": "standard",
+      "explicit_sdk_imports": [
+        "nimagent"
+      ],
+      "sdk_module_count": 56,
+      "total_module_count": 158,
+      "compile_seconds": 5.411,
+      "run_seconds": 0.051,
+      "output": "PASS shared runtime contracts",
+      "exit_code": 0,
+      "consumer_sha256": "f4390c8b917fe8e6c451e8361306c70a7e0fb478c569f5329d10434d5cf7f6eb"
+    },
+    {
+      "name": "memory-author",
+      "profile": "offline",
+      "explicit_sdk_imports": [
+        "nimagent",
+        "nimagent/memory"
+      ],
+      "sdk_module_count": 39,
+      "total_module_count": 134,
+      "compile_seconds": 4.162,
+      "run_seconds": 0.899,
+      "output": "[Suite] Durable editable public memory\n  [OK] explicit scope, cross-session persistence and a second process\n  [OK] two real writers cannot silently overwrite the same expected revision\n  [OK] correction invalidates persisted dependents, preserving unrelated knowledge\n  [OK] withdrawal and invalidation never return current knowledge or revive on old bytes\n  [OK] ordinary agent sees the new revision and keeps an earlier inference snapshot",
+      "exit_code": 0,
+      "consumer_sha256": "c211fa72248b2c59c3b81912609d0dae26ea0c84c0926c61c4cce3821299bb43"
+    },
+    {
+      "name": "memory-author",
+      "profile": "standard",
+      "explicit_sdk_imports": [
+        "nimagent",
+        "nimagent/memory"
+      ],
+      "sdk_module_count": 58,
+      "total_module_count": 162,
+      "compile_seconds": 7.192,
+      "run_seconds": 1.147,
+      "output": "[Suite] Durable editable public memory\n  [OK] explicit scope, cross-session persistence and a second process\n  [OK] two real writers cannot silently overwrite the same expected revision\n  [OK] correction invalidates persisted dependents, preserving unrelated knowledge\n  [OK] withdrawal and invalidation never return current knowledge or revive on old bytes\n  [OK] ordinary agent sees the new revision and keeps an earlier inference snapshot",
+      "exit_code": 0,
+      "consumer_sha256": "c211fa72248b2c59c3b81912609d0dae26ea0c84c0926c61c4cce3821299bb43"
+    },
+    {
+      "name": "mcp-author",
+      "profile": "offline",
+      "explicit_sdk_imports": [
+        "nimagent",
+        "nimagent/mcp"
+      ],
+      "sdk_module_count": 40,
+      "total_module_count": 133,
+      "compile_seconds": 3.731,
+      "run_seconds": 7.783,
+      "output": "[Suite] Optional MCP stdio tools through ordinary SDK dispatch\n  [OK] negotiation, paged discovery, explicit trust and out-of-order response correlation\n  [OK] server errors, unsupported client requests, live schema invalidation and common mandate refusal\n  [OK] unavailable process, malformed initialize and wrong protocol are explicit and cleaned up\n  [OK] malformed, uncorrelated and oversized replies preserve unknown effects without retry\n  [OK] timeout closes the group and cannot leave a descendant to produce a late effect\n  [OK] confirmed side effect followed by lost response stays indeterminate and is not retried\n  [SKIPPED] independent reference filesystem server reads the expected local bytes",
+      "exit_code": 0,
+      "consumer_sha256": "152a64fbcb57aa8e6b594b735fc4ecd4daf1fe80669b50a50057e5994fee9b03"
+    },
+    {
+      "name": "mcp-author",
+      "profile": "standard",
+      "explicit_sdk_imports": [
+        "nimagent",
+        "nimagent/mcp"
+      ],
+      "sdk_module_count": 59,
+      "total_module_count": 162,
+      "compile_seconds": 5.947,
+      "run_seconds": 8.722,
+      "output": "[Suite] Optional MCP stdio tools through ordinary SDK dispatch\n  [OK] negotiation, paged discovery, explicit trust and out-of-order response correlation\n  [OK] server errors, unsupported client requests, live schema invalidation and common mandate refusal\n  [OK] unavailable process, malformed initialize and wrong protocol are explicit and cleaned up\n  [OK] malformed, uncorrelated and oversized replies preserve unknown effects without retry\n  [OK] timeout closes the group and cannot leave a descendant to produce a late effect\n  [OK] confirmed side effect followed by lost response stays indeterminate and is not retried\n  [SKIPPED] independent reference filesystem server reads the expected local bytes",
+      "exit_code": 0,
+      "consumer_sha256": "152a64fbcb57aa8e6b594b735fc4ecd4daf1fe80669b50a50057e5994fee9b03"
+    },
+    {
+      "name": "delegation-author",
+      "profile": "offline",
+      "explicit_sdk_imports": [
+        "nimagent",
+        "nimagent/delegation"
+      ],
+      "sdk_module_count": 39,
+      "total_module_count": 132,
+      "compile_seconds": 4.823,
+      "run_seconds": 0.716,
+      "output": "[Suite] Bounded optional delegation\n  [OK] two children progress concurrently with isolated contexts and shared finite ceilings\n  [OK] one failed child stays failed and is correlated with its own parent\n  [OK] write tools, missing tools and a third child cannot widen permission\n  [OK] deadline requests cancellation before any late tool and confirms only after drain\n  [OK] concurrent launches cannot spend the same parent reservation\n  [OK] real interruption and reopen preserves reservations and never reruns the child",
+      "exit_code": 0,
+      "consumer_sha256": "3e0a262ecc752ef4537ca949923438416a553d4f922a187e867e27de944de256"
+    },
+    {
+      "name": "delegation-author",
+      "profile": "standard",
+      "explicit_sdk_imports": [
+        "nimagent",
+        "nimagent/delegation"
+      ],
+      "sdk_module_count": 58,
+      "total_module_count": 161,
+      "compile_seconds": 10.461,
+      "run_seconds": 0.659,
+      "output": "[Suite] Bounded optional delegation\n  [OK] two children progress concurrently with isolated contexts and shared finite ceilings\n  [OK] one failed child stays failed and is correlated with its own parent\n  [OK] write tools, missing tools and a third child cannot widen permission\n  [OK] deadline requests cancellation before any late tool and confirms only after drain\n  [OK] concurrent launches cannot spend the same parent reservation\n  [OK] real interruption and reopen preserves reservations and never reruns the child",
+      "exit_code": 0,
+      "consumer_sha256": "3e0a262ecc752ef4537ca949923438416a553d4f922a187e867e27de944de256"
+    }
+  ],
+  "raw_receipt_sha256": {
+    "runtime": "6cc116944433cd7eb17741b8a0e73905ef66b53794a3ad0b69ba98e223b70786",
+    "memory-author": "0ee4ec8b12c8d11469c5e3d859050523752569faae25f8feef89c37963942be6",
+    "mcp-author": "482941efbf0a0d64d7ab2256c11401bb63ff967ce3c13a6f1012a288d99da6cb",
+    "delegation-author": "31cbc01d0879c396816575245a82315f173aed063082d062b9082abc8d017e90"
+  }
+}

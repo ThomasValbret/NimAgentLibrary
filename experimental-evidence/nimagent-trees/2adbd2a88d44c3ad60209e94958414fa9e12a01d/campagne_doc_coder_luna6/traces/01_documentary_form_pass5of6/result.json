@@ -1,0 +1,28 @@
+{
+  "step": "01_documentary_form",
+  "status": "pass",
+  "utc": "2026-12-06T05:03:05Z",
+  "detail": {
+    "sessionId": "doc_campaign",
+    "attainment": "final_answer_received",
+    "formChars": 396,
+    "groundTruthHits": {
+      "company": true,
+      "email": true,
+      "registration": false,
+      "founded": true,
+      "motto": true,
+      "city": true
+    },
+    "hitCount": 5,
+    "providerCalls": 7,
+    "estimatedEurStep": 0.04181739130434782
+  },
+  "campaign": {
+    "providerCalls": 7,
+    "promptTokens": 16480,
+    "completionTokens": 689,
+    "estimatedEurTotalInclPrior": 0.06381739130434783,
+    "model": "gpt-5.6-luna"
+  }
+}

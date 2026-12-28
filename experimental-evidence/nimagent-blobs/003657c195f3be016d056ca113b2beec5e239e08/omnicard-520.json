@@ -1,0 +1,43 @@
+{
+  "number": 520,
+  "version": "13d5b42a7181dd15b2f6b0de890a756c6904ca24",
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "resumable": true,
+    "providers": [
+      "ollama"
+    ],
+    "key_file": true,
+    "parameters": {
+      "models": [
+        "gpt-oss:120b",
+        "deepseek-v4.1-flash:1017",
+        "gemma4:31b"
+      ],
+      "repetitions": 3,
+      "catalogue-tokens": 2048,
+      "architectures": [
+        "review",
+        "metacognition"
+      ],
+      "context-limit": 131072,
+      "max-steps": 16,
+      "catalogue-ranking": "coverage_paired",
+      "placements": [
+        "omit",
+        "before_history",
+        "before_decision"
+      ],
+      "corpus-profile": "multilingual-repair",
+      "model-placements": [
+        "gpt-oss:120b=before_history",
+        "deepseek-v4.1-flash:1017=before_history",
+        "gemma4:31b=before_decision"
+      ],
+      "parallelism": 10
+    }
+  },
+  "budget_usd": 8
+}

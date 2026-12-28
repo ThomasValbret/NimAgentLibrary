@@ -1,0 +1,124 @@
+"""Run focused public SDK checks for the complete range of a push."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+# Representative unit contracts. The merge workflow runs the exhaustive suite.
+UNITS = {
+    "adaptation": ["adaptation"], "cli": ["core_and_cli", "declared_controls"],
+    "context": ["context_roles", "context_selection_api"], "controls": ["declared_controls"],
+    "core": ["runtime_invariants", "sdk_simple_api"],     "delegation": ["bounded_delegation"],
+    "docworkers": ["docworkers"],
+    "optional_tools": ["optional_doc_reader", "optional_ocr_voice",
+                       "optional_gmail_obsidian", "optional_mission_goal",
+                       "optional_config_packs"],
+    "discovery": ["local_authority"], "lab": ["decision_bench"], "mcp": ["mcp_client"],
+    "memory": ["memory", "session_and_context", "memory_commit_adapter", "editable_memory",
+               "message_codec"],
+    "messages": ["messages", "message_codec"],
+    "jobs": ["background_job_resume_after_restart", "background_jobs_session"],
+    "normalization": ["normalization"],
+    "providers": ["providers_protocol", "provider_router", "provider_tool_call_adapter"],
+    "mission_trace": ["mission_trace_compare_regressions", "trace_export_redaction",
+                      "mission_trace_replay"],
+    "retrieval": ["context_selection_api"],
+    "roles": ["context_roles"], "runtime": ["runtime", "journal_and_trace"],
+    "skills": ["phase3_features"], "storage": ["storage_and_artifacts"],
+    "tools": ["tool_registry", "work_tools"],
+    "utils": ["runtime_invariants", "message_codec"],
+    "validation": ["validation"], "workspace": ["project_tools", "local_authority"],
+}
+
+def changed_paths(before, after):
+    if not before.strip("0"):
+        args = ["git", "ls-tree", "-rz", "--name-only", after]
+    else:
+        args = ["git", "diff", "-z", "--no-renames", "--name-only", before, after]
+    return [Path(p.decode()) for p in subprocess.check_output(args).split(b"\0") if p]
+
+
+def commands(paths):
+    domains, units = set(), set()
+    for p in paths:
+        if p.parts[:2] == ("src", "nimagent"):
+            domains.add(Path(p.parts[2]).stem)
+        elif p == Path("src/nimagent.nim"):
+            domains.add("core")
+        elif p.parent == Path("tests") and p.match("test_*.nim") and p.is_file():
+            units.add(p.stem.removeprefix("test_"))
+    for domain in domains:
+        units.update(UNITS.get(domain, ["sdk_simple_api"]))
+
+    def nim(source, output, flags=(), run=True):
+        return ["nim", "c", "--path:src", *flags, "-o:build/push/" + output,
+                *(["-r"] if run else []), source]
+
+    for name in sorted(units):
+        yield nim("tests/test_" + name + ".nim", name, ["-d:ssl"])
+    # This consumer installs the package outside the checkout.
+    yield ["nimble", "sdk_acceptance"]
+    # Full CI already executes these independently on main pushes. On PRs,
+    # exercise changed Python harnesses and their known shared-fixture consumers.
+    if os.environ.get("NIMAGENT_QA_FULL_CI") != "1":
+        changed = {p.as_posix() for p in paths}
+        acceptance = {
+            "tests/sdk_acceptance.py": ("sdk_async_acceptance", "sdk_installation_acceptance",
+                                        "sdk_convergence_acceptance", "sdk_cli_acceptance",
+                                        "sdk_profile_acceptance", "sdk_capabilities_acceptance"),
+            "tests/sdk_convergence_acceptance.py": ("sdk_convergence_acceptance",
+                                                    "sdk_installation_acceptance", "sdk_cli_acceptance"),
+            "README.md": ("sdk_installation_acceptance",),
+            "docs/getting_started.md": ("sdk_installation_acceptance", "sdk_convergence_acceptance"),
+            "nimagent.nimble": ("sdk_installation_acceptance",),
+        }
+        for task in ("sdk_async_acceptance", "sdk_installation_acceptance",
+                     "sdk_convergence_acceptance", "sdk_cli_acceptance",
+                     "sdk_profile_acceptance", "sdk_capabilities_acceptance",
+                     "wave1_acceptance", "wave2_acceptance", "wave3_acceptance"):
+            acceptance.setdefault("tests/" + task + ".py", (task,))
+        for name in ("wave3_verify", "wave3_real", "v3r1_memory_acceptance", "postv3_api_provider_acceptance"):
+            acceptance["tests/" + name + ".py"] = ("wave3_acceptance",)
+        selected = {task for path in changed for task in acceptance.get(path, ())}
+        for task in sorted(selected):
+            yield ["nimble", task]
+    if domains & {"core", "cli", "memory", "storage", "runtime"} or any(p.name == "session_hooks.nim" for p in paths):
+        yield nim("tests/consumers/runtime_composition/session_hooks.nim", "session-hooks", ["-d:withCli"])
+    if domains & {"core", "tools", "runtime"} or any("metatools" in p.parts for p in paths):
+        yield nim("tests/consumers/metatools/review_edit.nim", "review-edit")
+    if "delegation" in domains or any(p.name == "subagent.nim" for p in paths):
+        yield nim("tests/consumers/wave2/subagent.nim", "subagent", ["-d:nimagentProfile=offline"])
+        yield nim("tests/consumers/wave2/delegation_contracts.nim", "delegation-contracts", ["-d:ssl"])
+    if domains & {"discovery", "workspace"} or any("discovery" in p.parts for p in paths):
+        yield nim("tests/consumers/discovery/scoped_search.nim", "discovery")
+    if domains & {"discovery", "retrieval", "memory", "context"} or any("retrieval" in p.parts for p in paths):
+        source = "tests/consumers/retrieval/ranking.nim"
+        yield nim("tests/consumers/retrieval/admission.nim", "admission", ["-d:nimagentProfile=offline"])
+        yield nim(source, "ranking")
+        yield ["build/push/ranking", ".", "heldOut"]
+        yield nim(source, "ranking-offline", ["-d:nimagentProfile=offline"])
+    if domains & {"cli", "controls", "roles"} or any(
+        "sdk_cli" in p.parts or p.name in {"local_controls.sh", "local_control_acceptance.py",
+        "workspace_session_acceptance.py", "interactive_terminal_acceptance.py"} for p in paths
+    ):
+        yield ["bash", "scripts/qa/local_controls.sh"]
+    yield nim("examples/example_compiled_binary.nim", "minimal",
+              ["-d:release", "-d:ssl", "-d:nimagentMinimal"], run=False)
+
+
+def always_commands():
+    # Lot L1: tree-wide Apache-2.0 gate (independent of changed domains).
+    yield ["python3", "scripts/qa/check_apache_license.py"]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before")
+    parser.add_argument("after")
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args()
+    Path("build/push").mkdir(parents=True, exist_ok=True)
+    for cmd in (*always_commands(), *commands(changed_paths(args.before, args.after))):
+        print(" ".join(cmd), flush=True)
+        if not args.list:
+            subprocess.run(cmd, check=True)

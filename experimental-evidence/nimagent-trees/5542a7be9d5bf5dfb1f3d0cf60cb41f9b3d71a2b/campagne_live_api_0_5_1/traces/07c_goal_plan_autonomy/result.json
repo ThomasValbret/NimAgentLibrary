@@ -1,0 +1,46 @@
+{
+  "step": "07c_goal_plan_autonomy",
+  "status": "pass",
+  "utc": "2026-12-06T03:55:01Z",
+  "detail": {
+    "sessionId": "sess_1796529281598_1",
+    "goal1": {
+      "id": "goal_7637C1E43664AF3B713568C473865A72",
+      "advances": 1,
+      "attainment": "final_answer_received"
+    },
+    "goal2": {
+      "id": "goal_CD151A1D4561A783A04B35A9C9ECE813",
+      "advances": 1,
+      "attainment": "final_answer_received"
+    },
+    "modesExercised": [
+      "emPlanAndExecute(/plan)",
+      "emReAct(/auto)"
+    ],
+    "files": [
+      {
+        "path": "README.md",
+        "chars": 27
+      },
+      {
+        "path": "server.nim",
+        "chars": 1544
+      }
+    ],
+    "providerCalls": 11,
+    "estimatedEur": 0.006763369565217391,
+    "impactNotes": [
+      "/plan sets executionMode=emPlanAndExecute for subsequent advances on the same agent",
+      "/goal start+advance keeps requested immutable and session continuity across advances",
+      "/auto restores emReAct without reconstructing the agent",
+      "No per-turn agent relaunch; one sessionId for the whole step"
+    ]
+  },
+  "campaign": {
+    "providerCalls": 11,
+    "promptTokens": 35090,
+    "completionTokens": 1598,
+    "estimatedEur": 0.006763369565217391
+  }
+}

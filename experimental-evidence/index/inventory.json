@@ -1,0 +1,24 @@
+{
+  "archived_git_objects": 391,
+  "configuration_rows": 17304,
+  "counts": {
+    "nimagent_blobs": 436,
+    "nimagent_runs": 42,
+    "other_projects": 113,
+    "run_directories": 155
+  },
+  "descriptor_rows": 16369,
+  "graph_rows": 102,
+  "manifest_entries": 250,
+  "manifest_statuses": {
+    "manifest_absent": 3,
+    "matched": 247
+  },
+  "missing_rows": 0,
+  "nimagent_source_refs": 235,
+  "omnitest_revision": "7d8cb1ea72ff444056ddc45e17c0640b06ed94b0",
+  "schema": "nimagent.evidence-index/1",
+  "snapshot_rows": 4217,
+  "unavailable_source_refs": 0,
+  "varying_field_rows": 33
+}

@@ -1,0 +1,71 @@
+{
+  "reviewer": "U (distinct from Q and coordinator authors)",
+  "real_model_calls": 0,
+  "Q_criteria_commits": [
+    "b9e1f07c207ecb95990f2c7675e5f186e0db250e",
+    "fb0ab21e36db33f467c758bd783af49bb609dc9d"
+  ],
+  "Q_self_test": {
+    "self_test": "PASS",
+    "real_model_calls": 0,
+    "checks": [
+      "both initial defects rejected",
+      "unmodified source rejected as correction",
+      "reference repairs accepted only by checker self-test",
+      "unauthorized changes rejected",
+      "revision transition observed",
+      "independent source unchanged"
+    ]
+  },
+  "independent_probes": [
+    "A-main behavioral repair accepted",
+    "A-reserve behavioral repair accepted",
+    "unexpected file rejected in each case"
+  ],
+  "root_common_commit": "862d35bb11c9699996fee9be45cb3f977d9992b9",
+  "decision": "approved; no author checkout modified; frozen criteria are not retrospective success filters",
+  "final_Q_review": {
+    "head": "7ca52e1a7e6c7beb9b082cfda3f2eeee296a419d",
+    "self_test": {
+      "self_test": "PASS",
+      "real_model_calls": 0,
+      "checks": [
+        "both initial defects rejected",
+        "unmodified source rejected as correction",
+        "reference repairs accepted only by checker self-test",
+        "unauthorized changes rejected",
+        "consistent ledger accepted and altered raw response rejected",
+        "revision transition observed",
+        "independent source unchanged"
+      ]
+    },
+    "negative_probes": {
+      "real_model_calls": 0,
+      "checks": [
+        "valid ledger accepted without mutation",
+        "response before reservation rejected",
+        "missing raw request rejected",
+        "missing raw response rejected",
+        "last unknown retained",
+        "reservation after unresolved unknown rejected"
+      ]
+    },
+    "receipt_check": "8 successful installed programs,34 OK,2 explicit SKIPPED; no real inference in those programs",
+    "decision": "approved"
+  },
+  "final_common_review": {
+    "diff_sha256": "d55b347da773c6004324507973543bfb46ef5549dab502b296884f992cf3349d",
+    "paths": [
+      "nimagent.nimble",
+      ".github/workflows/ci.yml"
+    ],
+    "checks": [
+      "two example binaries compiled only",
+      "wave3_acceptance runs Q self-test, R guard self-test and installed deterministic consumers",
+      "no --run-local flag and no model request in CI addition",
+      "existing profile/interop checks preserved"
+    ],
+    "guard_self_test_output": "PASS campaign guard: durable unknown quarantine,40request/3600second reservations; no inference",
+    "decision": "approved; all task sources must be committed before the HEAD archive acceptance run"
+  }
+}

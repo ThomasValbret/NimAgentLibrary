@@ -1,0 +1,475 @@
+{
+  "snapshot": "first successful qualification; final candidate receipt is attached to its PR and retained in build/cli-live-final.json",
+  "sdk_commit": "68cebf72425cfb4ffd3302a3a251b3d9950c4192",
+  "server": {
+    "version": "0.40.13"
+  },
+  "models": {
+    "llama3.2": {
+      "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+      "bytes": 2019393189,
+      "capabilities": [
+        "completion",
+        "tools"
+      ]
+    },
+    "qwen2.5-coder:3b": {
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "bytes": 1929912626,
+      "capabilities": [
+        "completion",
+        "tools",
+        "insert"
+      ]
+    }
+  },
+  "real_providers": 1,
+  "verdict": "PASS",
+  "tool_effects": 1,
+  "model_change": "llama3.2 -> qwen2.5-coder:3b",
+  "protocol_change": "native Ollama -> OpenAI-compatible on the same real service",
+  "resume": {
+    "same_session": true,
+    "posts_before": 4,
+    "posts_after": 5,
+    "tool_not_replayed": true
+  },
+  "direct_comparison": {
+    "attempt": 4,
+    "same_request_as_prior_sdk_attempt": 1,
+    "diagnostic_id": "direct_ed985d8363744812b1b7a85cf3762a81",
+    "sdk_run_id": null,
+    "http_code": 200,
+    "tool_calls": 0,
+    "content": "{\"name\": \"add\", \"arguments\": {\"a\": 20, \"b\": 22}}",
+    "request_sha1": "F69523E1DBCC84690A8AA795F05DBC26B517A1D9",
+    "interpretation": "Raw server response lacks tool_calls with direct HTTP too; SDK correctly retains text. This does not isolate the model from its template/server."
+  },
+  "attempts": [
+    {
+      "reservation": 5,
+      "run_id": "run_0001",
+      "attempt_id": "ollama_A7F37D236480793CD1764AD833AE0B64",
+      "model": "llama3.2",
+      "route": "/api/chat",
+      "tool_calls": 1,
+      "text": "",
+      "tool_results_received": [],
+      "returned_usage": {
+        "input_tokens": 183,
+        "output_tokens": 27,
+        "cached_input_tokens": 0
+      },
+      "http_code": 200,
+      "server_duration_ns": 101653512999
+    },
+    {
+      "reservation": 6,
+      "run_id": "run_0001",
+      "attempt_id": "ollama_83F0794DEC370334D1A1D904269D77ED",
+      "model": "llama3.2",
+      "route": "/api/chat",
+      "tool_calls": 0,
+      "text": "The result of adding 20 and 22 is 42.",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "input_tokens": 113,
+        "output_tokens": 14,
+        "cached_input_tokens": 58
+      },
+      "http_code": 200,
+      "server_duration_ns": 13738702197
+    },
+    {
+      "reservation": 7,
+      "run_id": "run_0002",
+      "attempt_id": "ollama_839B42C1D80B83523458F918241F4BDF",
+      "model": "qwen2.5-coder:3b",
+      "route": "/api/chat",
+      "tool_calls": 0,
+      "text": "42",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "input_tokens": 260,
+        "output_tokens": 3,
+        "cached_input_tokens": 0
+      },
+      "http_code": 200,
+      "server_duration_ns": 14439086174
+    },
+    {
+      "reservation": 8,
+      "run_id": "run_0003",
+      "attempt_id": "oai_B81D5E82880A38A53775E262859F6E19",
+      "model": "qwen2.5-coder:3b",
+      "route": "/v1/chat/completions",
+      "tool_calls": 0,
+      "text": "42",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "prompt_tokens": 289,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 3,
+        "total_tokens": 292
+      },
+      "http_code": 200,
+      "server_duration_ns": null
+    },
+    {
+      "reservation": 9,
+      "run_id": "run_0004",
+      "attempt_id": "oai_D721F45EFE89D2A910A5A8644B7708C2",
+      "model": "qwen2.5-coder:3b",
+      "route": "/v1/chat/completions",
+      "tool_calls": 0,
+      "text": "42",
+      "tool_results_received": [
+        "42"
+      ],
+      "returned_usage": {
+        "prompt_tokens": 318,
+        "prompt_tokens_details": {
+          "cached_tokens": 291
+        },
+        "completion_tokens": 3,
+        "total_tokens": 321
+      },
+      "http_code": 200,
+      "server_duration_ns": null
+    }
+  ],
+  "aggregate_at_snapshot": 9,
+  "api_fees_usd": 0,
+  "reserved_usd": 0.0,
+  "remaining_posts_at_snapshot": 11,
+  "unresolved": 1,
+  "hardware_cost": "not measured",
+  "final_closure": {
+    "verified_at_utc": "2026-11-17T03:24:11.832311+00:00",
+    "guide_installs_sha": "68cebf72425cfb4ffd3302a3a251b3d9950c4192",
+    "qualified_candidate_sha": "f615556041ea3e0cc6d037e314106749bae9112c",
+    "merge_sha": "861f3345481c41135744322d2db8570ccd7dae94",
+    "merge_ci": {
+      "run_id": 43981041264,
+      "url": "https://github.com/ThomasValbret/NimAgentLibrary/actions/runs/43981041264",
+      "head_sha": "861f3345481c41135744322d2db8570ccd7dae94",
+      "conclusion": "success"
+    },
+    "candidate_ci": {
+      "run_id": 43972245042,
+      "head_sha": "f615556041ea3e0cc6d037e314106749bae9112c",
+      "conclusion": "success"
+    },
+    "candidate_and_merge_trees_identical": true,
+    "source_receipt": {
+      "path": "build/cli-live-final.json",
+      "sha256": "52289775f153f7b579f4246e61d8607c9f22845716908f8f492746e943976fae",
+      "durable_pr": "https://github.com/ThomasValbret/NimAgentLibrary/pull/9"
+    },
+    "qualification": "PASS",
+    "literal_guide_compiled_and_executed": true,
+    "real_providers": 1,
+    "scope": "Ollama 0.40.13 / llama3.2 tool execution; Qwen 3B continuation; native and OpenAI-compatible protocols on the same service; process resume without replay",
+    "stages": [
+      {
+        "mode": "seed",
+        "session_id": "real-qualification",
+        "effects": 1,
+        "reserved_before": 0,
+        "reserved_after": 4,
+        "post_ceiling": 8
+      },
+      {
+        "mode": "resume",
+        "session_id": "real-qualification",
+        "effects": 1,
+        "reserved_before": 4,
+        "reserved_after": 5,
+        "post_ceiling": 8
+      }
+    ],
+    "final_attempts": [
+      {
+        "reservation": 10,
+        "model": "llama3.2",
+        "route": "/api/chat",
+        "request_sha1": "8B840A105F4E575E747B73A3AFB038AEF37016B2",
+        "run_id": "run_0001",
+        "run_id_source": "SDK exchange capture",
+        "attempt_id": "ollama_DD0AE5BDFCE50FA6AA8E7784B39A6ED8",
+        "attempt_id_missing_reason": null,
+        "tool_calls": 1,
+        "tool_results_received": [],
+        "final_response_contains_42": false,
+        "http_code": 200,
+        "returned_usage": {
+          "input_tokens": 183,
+          "output_tokens": 27,
+          "cached_input_tokens": 0
+        }
+      },
+      {
+        "reservation": 11,
+        "model": "llama3.2",
+        "route": "/api/chat",
+        "request_sha1": "F0CAAB06999FD41807D87857B9DA3252B66BBDF2",
+        "run_id": "run_0001",
+        "run_id_source": "SDK exchange capture",
+        "attempt_id": "ollama_90454C1B0365CA1D7329EAC6336CC664",
+        "attempt_id_missing_reason": null,
+        "tool_calls": 0,
+        "tool_results_received": [
+          "42"
+        ],
+        "final_response_contains_42": true,
+        "http_code": 200,
+        "returned_usage": {
+          "input_tokens": 113,
+          "output_tokens": 14,
+          "cached_input_tokens": 58
+        }
+      },
+      {
+        "reservation": 12,
+        "model": "qwen2.5-coder:3b",
+        "route": "/api/chat",
+        "request_sha1": "C6A1420B9202FE4BE3389FD00786D74F8AA936E8",
+        "run_id": "run_0002",
+        "run_id_source": "SDK exchange capture",
+        "attempt_id": "ollama_6B3FF8DA9D6B174232A978040F1BE6DC",
+        "attempt_id_missing_reason": null,
+        "tool_calls": 0,
+        "tool_results_received": [
+          "42"
+        ],
+        "final_response_contains_42": true,
+        "http_code": 200,
+        "returned_usage": {
+          "input_tokens": 260,
+          "output_tokens": 14,
+          "cached_input_tokens": 0
+        }
+      },
+      {
+        "reservation": 13,
+        "model": "qwen2.5-coder:3b",
+        "route": "/v1/chat/completions",
+        "request_sha1": "520B51A6AD5CF0E86D788E596AE98576D35E4E9F",
+        "run_id": "run_0003",
+        "run_id_source": "SDK exchange capture",
+        "attempt_id": "oai_68DE5ABFF0BFEA45AA8DACE60442F46D",
+        "attempt_id_missing_reason": null,
+        "tool_calls": 0,
+        "tool_results_received": [
+          "42"
+        ],
+        "final_response_contains_42": true,
+        "http_code": 200,
+        "returned_usage": {
+          "prompt_tokens": 300,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 3,
+          "total_tokens": 303
+        }
+      },
+      {
+        "reservation": 14,
+        "model": "qwen2.5-coder:3b",
+        "route": "/v1/chat/completions",
+        "request_sha1": "58DC7FFF50579EEE26189F19655BA009DE37C273",
+        "run_id": "run_0004",
+        "run_id_source": "SDK exchange capture",
+        "attempt_id": "oai_4472ED4048973975E91D624910DEB9E2",
+        "attempt_id_missing_reason": null,
+        "tool_calls": 0,
+        "tool_results_received": [
+          "42"
+        ],
+        "final_response_contains_42": true,
+        "http_code": 200,
+        "returned_usage": {
+          "prompt_tokens": 329,
+          "prompt_tokens_details": {
+            "cached_tokens": 302
+          },
+          "completion_tokens": 3,
+          "total_tokens": 332
+        }
+      },
+      {
+        "reservation": 15,
+        "model": "llama3.2",
+        "route": "/api/chat",
+        "request_sha1": "2CC1572D108762D001D70123E14C5A51388C6733",
+        "run_id": "run_0001",
+        "run_id_source": "literal guide console trace",
+        "attempt_id": null,
+        "attempt_id_missing_reason": "Literal guide does not enable the optional SDK capture hook",
+        "tool_calls": 1,
+        "tool_results_received": [],
+        "final_response_contains_42": false,
+        "http_code": 200,
+        "returned_usage": {
+          "input_tokens": 179,
+          "output_tokens": 21,
+          "cached_input_tokens": 125
+        }
+      },
+      {
+        "reservation": 16,
+        "model": "llama3.2",
+        "route": "/api/chat",
+        "request_sha1": "E223DCFC26724D2CD9F50E05756C2597617069DD",
+        "run_id": "run_0001",
+        "run_id_source": "literal guide console trace",
+        "attempt_id": null,
+        "attempt_id_missing_reason": "Literal guide does not enable the optional SDK capture hook",
+        "tool_calls": 0,
+        "tool_results_received": [
+          "42"
+        ],
+        "final_response_contains_42": true,
+        "http_code": 200,
+        "returned_usage": {
+          "input_tokens": 113,
+          "output_tokens": 14,
+          "cached_input_tokens": 112
+        }
+      }
+    ],
+    "campaign": {
+      "post_cap": 20,
+      "usd_cap": 1,
+      "attempts_consumed": 16,
+      "posts_remaining": 4,
+      "api_fees_usd": 0,
+      "estimated_api_fees_usd": 0,
+      "reserved_usd": 0,
+      "usd_remaining": 1,
+      "unresolved_reservation_ids": [
+        3
+      ],
+      "unknown_reservation_still_consumed": true,
+      "known_returned_input_tokens": 3245,
+      "known_returned_output_tokens": 212,
+      "missing_usage_reservation_ids": [
+        3
+      ],
+      "hardware_cost": "not measured",
+      "ledger_snapshot": [
+        {
+          "id": 1,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 2,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 3,
+          "outcome": "reserved_unknown",
+          "http_code": null,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 4,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 5,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 6,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 7,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 8,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 9,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 10,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 11,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 12,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 13,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 14,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 15,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        },
+        {
+          "id": 16,
+          "outcome": "returned",
+          "http_code": 200,
+          "reserved_usd": 0.0
+        }
+      ]
+    },
+    "closure_actions": {
+      "new_inference_posts": 0,
+      "participants_contacted": 0,
+      "participant_results_available": false
+    },
+    "preservation": "The original 9/20 first-success snapshot above and the original SQLite reservations are retained unchanged."
+  }
+}

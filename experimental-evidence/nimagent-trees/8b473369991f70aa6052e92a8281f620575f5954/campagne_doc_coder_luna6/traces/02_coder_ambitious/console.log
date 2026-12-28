@@ -1,0 +1,70 @@
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint: 
+hint: 	git config --global init.defaultBranch <name>
+hint: 
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint: 
+hint: 	git branch -m <name>
+Initialized empty Git repository in /tmp/campagne_doc_coder_luna6/work/coder_workspace/.git/
+[master (root-commit) e4e365a] init
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[30m[2m05:03:17 [36m[1m[INFO] [NimAgent] [39m[CONFIG] jekConfigUpdated[0m
+[30m[2m05:03:17 [36m[1m[INFO] [NimAgent] [39m[run=goal_480D1CF6FB4E40A0D4B7D9F0BE27C5F2] jekRunStarted[0m
+[30m[2m05:03:17 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m05:03:20 [33m[1m[AGENT] [NimAgent] [39mInference (3526ms): jekInferenceCompleted[0m
+[30m[2m05:03:20 [33m[1m[AGENT] [NimAgent] [39mGenerated Plan: jekPlanGenerated[0m
+[30m[2m05:03:21 [33m[1m[AGENT] [NimAgent] [39mInference (948ms): jekInferenceCompleted[0m
+[30m[2m05:03:21 [35m[1m[ACTION] [NimAgent] [39m[act=act_0003] jekToolStarted[0m
+[30m[2m05:03:21 [35m[1m[ACTION] [NimAgent] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m05:03:22 [33m[1m[AGENT] [NimAgent] [39mInference (896ms): jekInferenceCompleted[0m
+[30m[2m05:03:22 [35m[1m[ACTION] [NimAgent] [39m[act=act_0006] jekToolStarted[0m
+[30m[2m05:03:23 [33m[1m[AGENT] [NimAgent] [39mInference (993ms): jekInferenceCompleted[0m
+[30m[2m05:03:23 [35m[1m[ACTION] [NimAgent] [39m[act=act_0008] jekToolStarted[0m
+[30m[2m05:03:25 [33m[1m[AGENT] [NimAgent] [39mInference (1638ms): jekInferenceCompleted[0m
+[30m[2m05:03:25 [35m[1m[ACTION] [NimAgent] [39m[act=act_0010] jekToolStarted[0m
+[30m[2m05:03:26 [33m[1m[AGENT] [NimAgent] [39mInference (1551ms): jekInferenceCompleted[0m
+[30m[2m05:03:26 [35m[1m[ACTION] [NimAgent] [39m[act=act_0012] jekToolStarted[0m
+[30m[2m05:03:30 [33m[1m[AGENT] [NimAgent] [39mInference (3487ms): jekInferenceCompleted[0m
+[30m[2m05:03:30 [35m[1m[ACTION] [NimAgent] [39m[act=act_0014] jekToolStarted[0m
+[30m[2m05:03:32 [33m[1m[AGENT] [NimAgent] [39mInference (2131ms): jekInferenceCompleted[0m
+[30m[2m05:03:32 [35m[1m[ACTION] [NimAgent] [39m[act=act_0016] jekToolStarted[0m
+[30m[2m05:03:34 [33m[1m[AGENT] [NimAgent] [39mInference (1930ms): jekInferenceCompleted[0m
+[30m[2m05:03:34 [35m[1m[ACTION] [NimAgent] [39m[act=act_0018] jekToolStarted[0m
+[30m[2m05:03:36 [33m[1m[AGENT] [NimAgent] [39mInference (2070ms): jekInferenceCompleted[0m
+[30m[2m05:03:36 [35m[1m[ACTION] [NimAgent] [39m[act=act_0020] jekToolStarted[0m
+[30m[2m05:03:40 [33m[1m[AGENT] [NimAgent] [39mInference (3180ms): jekInferenceCompleted[0m
+[30m[2m05:03:40 [35m[1m[ACTION] [NimAgent] [39m[act=act_0022] jekToolStarted[0m
+[30m[2m05:03:41 [33m[1m[AGENT] [NimAgent] [39mInference (1232ms): jekInferenceCompleted[0m
+[30m[2m05:03:41 [35m[1m[ACTION] [NimAgent] [39m[act=act_0024] jekToolStarted[0m
+[30m[2m05:03:43 [33m[1m[AGENT] [NimAgent] [39mInference (2664ms): jekInferenceCompleted[0m
+[30m[2m05:03:43 [35m[1m[ACTION] [NimAgent] [39m[act=act_0026] jekToolStarted[0m
+[30m[2m05:03:45 [33m[1m[AGENT] [NimAgent] [39mInference (1232ms): jekInferenceCompleted[0m
+[30m[2m05:03:45 [35m[1m[ACTION] [NimAgent] [39m[act=act_0028] jekToolStarted[0m
+[30m[2m05:03:45 [35m[1m[ACTION] [NimAgent] [39m[act=act_0029] jekToolStarted[0m
+[30m[2m05:03:45 [35m[1m[ACTION] [NimAgent] [39m[act=act_0030] jekToolStarted[0m
+[30m[2m05:03:48 [33m[1m[AGENT] [NimAgent] [39mInference (2702ms): jekInferenceCompleted[0m
+[30m[2m05:03:48 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 27280ms] jekRunCompleted[0m
+[30m[2m05:03:48 [36m[1m[INFO] [NimAgent] [39m[CONFIG] jekConfigUpdated[0m
+[30m[2m05:03:48 [36m[1m[INFO] [NimAgent] [39m[run=goal_AAA0FED642ED3FE744009B7D05CF1BF0] jekRunStarted[0m
+[30m[2m05:03:48 [36m[1m[INFO] [NimAgent] [39m[run=run_0002] jekRunStarted[0m
+[30m[2m05:03:51 [35m[1m[ACTION] [NimAgent] [39m[run=run_0002] Compaction completed[0m
+[30m[2m05:03:52 [33m[1m[AGENT] [NimAgent] [39mInference (1311ms): jekInferenceCompleted[0m
+[30m[2m05:03:52 [35m[1m[ACTION] [NimAgent] [39m[act=act_0033] jekToolStarted[0m
+[30m[2m05:03:52 [35m[1m[ACTION] [NimAgent] [39m[act=act_0034] jekToolStarted[0m
+[30m[2m05:03:52 [35m[1m[ACTION] [NimAgent] [39m[act=act_0035] jekToolStarted[0m
+[30m[2m05:03:52 [35m[1m[ACTION] [NimAgent] [39m[act=act_0036] jekToolStarted[0m
+[30m[2m05:03:56 [35m[1m[ACTION] [NimAgent] [39m[run=run_0002] Compaction completed[0m
+[30m[2m05:03:57 [33m[1m[AGENT] [NimAgent] [39mInference (1647ms): jekInferenceCompleted[0m
+[30m[2m05:03:57 [35m[1m[ACTION] [NimAgent] [39m[act=act_0038] jekToolStarted[0m
+[30m[2m05:03:57 [35m[1m[ACTION] [NimAgent] [39m[act=act_0039] jekToolStarted[0m
+[30m[2m05:03:58 [35m[1m[ACTION] [NimAgent] [39m[act=act_0040] jekToolStarted[0m
+[30m[2m05:03:58 [35m[1m[ACTION] [NimAgent] [39m[act=act_0041] jekToolStarted[0m
+[30m[2m05:03:58 [33m[1m[AGENT] [NimAgent] [39mInference (869ms): jekInferenceCompleted[0m
+[30m[2m05:03:58 [35m[1m[ACTION] [NimAgent] [39m[act=act_0043] jekToolStarted[0m
+[30m[2m05:04:01 [33m[1m[AGENT] [NimAgent] [39mInference (2950ms): jekInferenceCompleted[0m
+[30m[2m05:04:01 [36m[1m[INFO] [NimAgent] [39m[run=run_0002 done in 13812ms] jekRunCompleted[0m
+CODER_OK nimFiles=5 nimble=true

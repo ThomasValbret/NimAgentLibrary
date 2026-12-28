@@ -1,0 +1,18 @@
+{
+  "step": "07a_coder_simple",
+  "status": "pass",
+  "utc": "2026-12-06T03:53:11Z",
+  "detail": {
+    "runStatus": "rsCompleted",
+    "fileChars": 22,
+    "containsMarker": true,
+    "providerCalls": 7,
+    "estimatedEur": 0.0012415760869565217
+  },
+  "campaign": {
+    "providerCalls": 7,
+    "promptTokens": 6495,
+    "completionTokens": 280,
+    "estimatedEur": 0.0012415760869565217
+  }
+}

@@ -1,0 +1,299 @@
+# C05g — catalogue placement and cloud-model comparison
+
+**Status: executable campaign design, not measured provider results.**
+This is separate from the historical native context-comparison request in
+[Omnitest's manifest](../../.omnitest.json). It does not claim its financial
+parent, modify its plan, reuse its allowance or alter Omnitest.
+
+## Matched trials
+
+Each block fixes the model, repetition, task, synthetic sources, SDK revision,
+tool configuration, ReAct architecture, 32768-token SDK window, output reserve,
+temperature and request/job limits. The five arms differ only in catalogue
+placement: omit, before history, before latest user, before decision and decision
+tail. The underlying read/search tools are available in all arms; omission
+disables projection rather than removing retrieval capabilities. A fresh
+session and workspace are used per trial; the three queries in each trial
+share their own history. Absolute paths, handles and provider cache state
+may differ between isolated trials. Rotation interleaves arm orders between
+blocks; one repetition is a pilot, not statistical proof. Five repetitions
+rotate all five positions for each model/task. The replicated qualification
+uses 30 repetitions per model/task/placement (six complete rotations).
+Repetition changes synthetic values and corpus hashes, not the underlying
+two task templates; this is not a sample of 30 real-world projects.
+
+- Code: 12 small Nim source files, locate an exported routine and a field of an
+  exported object type, then reread the first routine after its value changes.
+  Real workspaceModule/discovery/retrieval, not a separately written catalogue.
+- Documents: 12 synthetic text registers, locate two current facts, then
+  reread the first after the host changes the source. Real live documentary
+  ingestion and catalogue. No personal data, secrets, or external corpus.
+- Host-side strict JSON oracle checks exact value, relative source name and
+  absolute one-based source line independently; duplicates or stale values
+  cannot pass. Read-only authority and completion are separate checks.
+- Physical ledger measures every admitted POST including auxiliary inference;
+  SDK journal provides per-stage counts, tool reads/searches, estimated prompt
+  tokens, catalogue preparation microseconds, section/prefix hashes,
+  admission and effective placement. Actual provider usage stays separate.
+  No explicit cached-token counter is exposed by the current Ollama native
+  adapter, so cache counts stay null, never inferred from elapsed time or
+  prefix hashes. Costs use conservative published peak rates, not an invoice.
+- Report compares deltas against omit only for quality-passing, fully metered
+  pairs. Failed, blocked, unexecuted and omitted catalogue trials remain
+  visible; report flags whether the intended placement occurred in every
+  layout. No winner is selected from failed/unknown pairs.
+
+## Cloud panel
+
+The default real panel uses direct HTTPS Ollama Cloud, not localhost,
+ollama pull, or an installed Ollama server:
+
+| Model (API ID) | Published input / output USD per million | Reference |
+|---|---:|---|
+| gpt-oss:120b | 0.15 / 0.60 | [model](https://ollama.com/library/gpt-oss%3A120b-cloud) |
+| deepseek-v4.1-flash:1017 | 0.30 / 1.20 | [model](https://registry.ollama.com/library/deepseek-v4.1-flash%3A1017-cloud) |
+| gemma4:31b | 0.14 / 0.40 | [model](https://ollama.com/library/gemma4%3A31b-cloud) |
+
+Published [Ollama pricing](https://ollama.com/pricing), checked 2026-12-19.
+Exact account access, model catalogue identity and effective service behavior
+are checked separately on the operator host. If a selected model is absent
+or its reported digest changes, the campaign blocks; no fallback to another
+model or local server. The worker uses the existing loopback credential-owning
+gateway strictly as a transport to https://ollama.com/api/chat. It never has
+the cloud key. Nonstreamed requests, no retries, token/post/deadline limits,
+durable reservations before POST and scoped NimAgent key selection are reused.
+
+The one fully crossed repetition is 30 trials, 90 questions, at most 360
+physical POSTs (not an estimate of actual spend). Two repetitions: 60 trials,
+180 questions, at most 720 POSTs. Thirty repetitions (supported maximum):
+900 trials, 2700 questions, at most 10800 physical POSTs, with 30 trials
+in every configuration. Card 502's pilot cost estimate of $0.124481 for
+30 trials would scale to about $3.73; a proposed $6 ceiling for 900 trials
+is a bound, not a guarantee of completion or an invoice. A trial allows four ReAct steps per question
+and at most 12 physical posts and 12 tool calls cumulatively. USD budget is
+mandatory and independently caps all lanes; full published model windows
+bound reservations conservatively. A low budget can block a trial, in which
+case the report must not pretend the matrix was completed. No automatic
+renewal of historical credit.
+
+## Prepare and launch from Omnitest
+
+Linux, Nim >= 2.4, Python 3, Git, C compiler, OpenSSL and Omnitest 0.3+.
+Use the exact reviewed, clean checkout registered as nimagent (or its existing
+alias), **not the original operator path for a still-active historical native
+campaign**. Use a separate existing checkout/alias if needed; do not move or
+update a historical operator. Do not copy evidence or keys into Git.
+
+From the registered clean NimAgent checkout:
+
+```bash
+OUT="$HOME/.local/state/nimagent/c05g-$(git rev-parse --short HEAD)-pilot"
+python3 scripts/qa/campaign_catalogue.py --prepare \
+  --output "$OUT" --budget-usd 3 --repetitions 1 --catalogue-tokens 2048
+```
+
+The example is a **proposed** $3 ceiling, not a charge or authorization.
+Set your own ceiling. The preparation compiles the worker and runs controls
+with a scripted in-process provider (no model, daemon, cloud credential or
+network inference). It freezes the source, models, cases, binary hash, limits
+and SHA-256 in the private output directory. To select a subset, append
+--models followed by the exact API IDs. A different cap or repetition count
+requires a new explicitly named output and a new authorization. The current
+pilot uses small corpora; a subsequent larger-corpus qualification is needed
+before selecting a universal size or placement.
+
+After reviewing the printed SHA-256, deliberately approve that exact plan.
+For Omnitest, emit a generic card to a temporary file first (do not create it
+inside the checkout). Choose an unused card number in the registered project:
+
+```bash
+omnitest config nimagent
+PLAN_SHA=EXACT_PRINTED_SHA256
+python3 scripts/qa/catalogue_omnicard.py \
+  --output "$OUT" --number 501 --authorize-plan "$PLAN_SHA" \
+  --key-file /home/work/.sec/.yek > /tmp/omnicard-501.json
+```
+
+Inspect the card. Only when ready to authorize live cloud tests, install that
+file next to the registered checkout in its project container (for example
+/home/work/nimagentwork/omnicard-501.json if that is the actual parent of the
+checkout; use its actual name/path). The card specifies the exact Git SHA,
+stable registered test directory, a bounded argv command, Ollama provider and
+no automatic redo. It contains only a key-file path, never a secret. Do not
+install it where a scheduled run would start it before you intend to launch.
+
+```bash
+omnitest run nimagent --latest --wait
+omnitest view nimagent --follow
+```
+
+If other higher-numbered cards exist, select an unused higher number for this
+card before installation; verify with omnitest config. Existing Omnitest
+project registration and classic card execution are unchanged; the historical
+native .omnitest.json remains the default for omnitest nimagent. The numbered
+card is an opt-in command recipe supervised by Omnitest/tmux, not a new native
+campaign protocol. If interrupted, the same exact command and private output
+resume only unscheduled trials after checking old receipts and the ledger;
+a reserved/indeterminate job is never silently replayed. A completed plan
+only re-verifies receipts. Omnitest card indexing may require a deliberate
+redo of the same card after interruption; do not create a new output to bypass
+the preserved ledger. A missing prior ledger blocks the campaign. The worker
+and SDK checkout remain pinned. Use platform state protection and keep both
+the registered checkout and private output intact.
+
+Direct equivalent (only after approval):
+
+```bash
+python3 scripts/qa/campaign_catalogue.py --live \
+  --output "$OUT" --budget-usd 3 --repetitions 1 --catalogue-tokens 2048 \
+  --key-file /home/work/.sec/.yek --authorize-plan "$PLAN_SHA"
+```
+
+Do not put key values on the command line. The scoped key file must have the
+exact NimAgent section and be readable by the operating system; alternatively the existing
+NIMAGENT_OLLAMA_API_KEY or NIMAGENTLIBRARY_OLLAMA_API_KEY environment aliases
+are supported. Generic provider keys are not silently selected.
+
+## Results and CI
+
+Read catalogue-comparison.json in the private output directory, summary.json,
+and the existing typed physical ledger; Omnitest receives only sanitized
+aggregate JSON/progress on stdout, and can publish its ordinary reports on its
+configured results branch. All repetitions retain the detailed local report;
+above five repetitions stdout emits a compact configuration summary instead
+of the full per-trial JSON. It includes planned/passed/status counts, usage
+coverage, costs, and sums and sample counts for quality-matched paired
+deltas (null when no comparable observation). No raw answers, source excerpts, request bodies,
+keys or private evidence archives are copied by this campaign to Git. The
+runner returns 0 only for a qualified completed execution (models may have
+failed the independent oracle; see quality counts), 1 for incomplete or
+invalid execution and 2 for refusal. The card uses the same exit semantics.
+
+Ordinary CI uses unit tests for the frozen panel, ledger/replay, quality gating,
+missing cache counters, exact authorization, Omnitest card generation, and
+the real SDK worker with scripted responses for all five placements and both
+source families. These controls are not paid inference and do not establish
+cloud-model quality. Do not report performance gains before a real run.
+
+
+## Diagnose a blocked Omnitest plan without replay
+
+A rejected live invocation returns exit 2. It now emits a fixed diagnostic
+code and typed diagnostic state: phase, authorization, ledger, credentials,
+availability, reserved physical POST count if verified, and HTTP status if
+unambiguous. Omnitest supporting V2 includes these fields in error reports;
+V1 collectors retain the code only. Unknown evidence is not zero. Neither
+protocol publishes paths, key values, raw logs or exception messages.
+
+For an existing run, use `omnitest config nimagent` to locate the exact
+prepared plan's private `output` directory. From a reviewed checkout containing
+this diagnostic (not by editing the frozen test checkout), run:
+
+```bash
+python3 scripts/qa/catalogue_status.py --output "$OUT"
+```
+
+This checks the frozen plan, authorization, stage statuses, saved availability
+metadata and existing ledger identity in read-only mode; the number of
+reserved physical POSTs is reported only if the ledger is verified.
+Missing evidence is not reported as zero. It refuses to attach to an active
+campaign and never loads credentials, compiles, creates a ledger or contacts
+Ollama. Add `--check-key-file /absolute/private/project-key-file` for an
+explicit local validation of that file under the **current** reader grammar
+and OS read access, without using environment aliases or making network requests.
+A successful present-day check is not proof of what credentials existed at
+the time of an earlier run.
+
+The recipe permits exact NimAgent sections in the documented Omnitest Markdown
+key syntax, e.g. `## NimAgentLibrary :` with `ollama_key ...`, in addition to
+`[nimagent]` and `OLLAMA_API_KEY=...`. Other project headers, including
+`OtherProject=`, end the scope. Cross-project fallback, alias duplicates,
+symlinks and non-regular files remain refused. A readable regular key file,
+including a mode-0644 or group-readable file, is accepted without UID/mode
+restrictions. The administrator owns that policy; neither runner modifies the
+source file. Configure its path with `omnitest config nimagent key_file PATH`,
+not its contents. Private campaign-owned evidence remains protected.
+
+Preserve original receipts and any accounting reservations. An already
+submitted blocked plan must not be deleted or silently recreated to evade its
+budget. If the verified ledger has zero reservations, fix the configuration
+and deliberately review a new numbered plan on the corrected source revision.
+If prior reservations exist or the evidence is missing, reconcile the original
+accounting before authorizing any additional budget. A new source revision
+cannot resume an old frozen plan.
+
+## C05g — architecture, normalization and evidence depth (next lot)
+
+The frozen plan can cross all eight SDK harness configurations with the same
+five placement arms and both synthetic task families. Default remains
+`react` at 32768 context tokens for backward compatibility. Explicitly select
+`--architectures react review methods metacognition compute finalization postures executive`
+and a separate `--context-limit 65536` (8192, 16384, 32768, 65536, 131072 are
+accepted within the recorded lane capacity). The window is a host envelope,
+not a new provider-capacity measurement. Each architecture has its own paired
+omit baseline. A 3-model × 2-case × 3-architecture × 5-placement × 10-repetition
+panel has 900 trials and at most 10800 physical POSTs; the independently
+authorized ledger ceiling can stop it earlier. Prepare/authorize a new plan;
+do not reuse 503's allowance. No automatic offline Ollama fallback.
+
+Strict oracle verdicts are unchanged. `recoverable_quality_success` is separate:
+only a completed run with valid, exact JSON content and citation after bounded
+presentation-only normalization can qualify, with runtime authority preserved.
+The original answer stays unchanged. No malformed value, missing field,
+duplicate key, ambiguity, extra prose or incorrect source is repaired.
+
+Omnitest's generic proof depth:
+- 1 (default): existing compact summary and structured error diagnostic.
+- 2: explicitly publishable comparison and diagnostic JSON.
+- 3: level 2 plus `catalogue-trajectories.jsonl.gz` (schema
+  `nimagent.trace-observation/2`): terminal receipt and ordered journal event
+  projection, policy symbols, per-inference manifests, trial-local versioned
+  fragment aliases and current verified documentary read outcomes when observed.
+  No raw prompts, source paths, answers, credentials, private archives, or
+  arbitrary policy strings are copied. Unavailable traces are not invented.
+
+Enable the depth in Omnitest, e.g. `omnitest config nimagent proof_depth 3`.
+The exporter runs under the campaign lock on verified receipts and uses only
+`OMNITEST_PROOF_DIR/<level>/`; without opt-in it does not write these artifacts.
+A failed or interrupted run may have incomplete proof, with that absence
+represented by receipt status/availability instead of fabricating observations.
+
+Offline training:
+```bash
+python3 scripts/qa/context_policy_learning.py catalogue-trajectories.jsonl.gz
+```
+Legacy schema 1 needs explicit verified `--legacy-harness-sha` and
+`--legacy-architecture`. The learner conditions on provider, model, case,
+architecture, harness revision and effective configuration; validates by
+repetition fold, not randomly split individual events. It reports placement
+rankings and next-action prediction, and learns comparative reference features
+when an actual verified current read can be matched to the preceding inference's
+candidate set. Missing or unmatched reads are *not* fabricated as negatives.
+This is experimental shadow output, not a deployed policy or universal optimum.
+The old 503 projection has no per-fragment labels and only one architecture.
+
+The SDK's optional `ReferenceForecastHint` input on `DecisionContextRequest`
+(and `useContext(..., forecast=...)` or `attachLiveDocumentary(..., forecast=...)`) permits a trusted host to prepare a
+bounded recommendation in advance or refresh it before each ReAct inference.
+Hints match an exact fragment and revision, with at least five observations and
+a probability over 50%; only already-discovered ordinary primary candidates or the live documentary
+contributor’s own list are reordered. Pins, mandatory context, other contributor ranking, facet
+fairness, scope, revision validity and budget remain authoritative. No new read,
+effect, provider request or permission follows from a recommendation alone.
+Catalogue-entry-level and code-read attribution need further evidence; this
+lot does not infer a trained per-reference policy from campaign 503.
+
+### Historical 503 shadow result (2026-12-19)
+
+On the locally supplied expurgated schema-1 observation set (900 trials,
+SHA-256 `fd974d4947f53997c5cc2e407370361b94150d95d82e06a42ff418d0498a6c63`,
+tested ReAct revision `8f0f46f9c3dfa799edf0198e8f587e76809337a2`):
+five grouped repetition folds, 180 held-out paired blocks. Placement chosen
+using only the other four folds achieved 116/180 strict exact successes
+(omit: 98/180) and 176/180 historical recoverable successes (omit: 130/180).
+The latter uses the historical extractor’s representation-only labels, not
+a fresh replay through the new Nim normalizer. Next-action prediction covered
+4586/4807 labelled inference decisions, 3942/4586 correct vs 1997/4586 with
+the training fold's global majority class. No reference-level fit was possible
+from schema 1. This is retrospective evidence on repeated synthetic tasks,
+not independent corpus validation. The learned policy is not the default.

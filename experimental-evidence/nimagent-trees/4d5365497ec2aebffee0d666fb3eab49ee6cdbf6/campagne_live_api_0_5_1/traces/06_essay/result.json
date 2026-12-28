@@ -1,0 +1,20 @@
+{
+  "step": "06_essay",
+  "status": "pass",
+  "utc": "2026-12-06T03:53:01Z",
+  "detail": {
+    "runStatus": "rsCompleted",
+    "textChars": 23393,
+    "targetChars": 25000,
+    "parts": 6,
+    "artifact": "/tmp/campagne_live_api_0_5_1/artifacts/essai_nim.txt",
+    "providerCalls": 6,
+    "estimatedEur": 0.006000815217391303
+  },
+  "campaign": {
+    "providerCalls": 6,
+    "promptTokens": 17269,
+    "completionTokens": 4884,
+    "estimatedEur": 0.006000815217391303
+  }
+}

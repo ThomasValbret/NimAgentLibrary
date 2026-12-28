@@ -1,0 +1,38 @@
+{
+  "reviewer": "U; distinct from Q and integration authors",
+  "Q_commit": "532b3e5e45e3a50bd9bd89d5e8332f68605d3ee6",
+  "SDK_pin": "59807e0dfd0155d5ba6adcff9a818204f200d926",
+  "real_model_calls": 0,
+  "portable_probe": {
+    "status": "passed",
+    "scope": "simulated-provider structural preflight; NOT real model qualification",
+    "real_model_calls": 0,
+    "fake_provider_requests": 3,
+    "binary_sha256": "9224be233556a342bafc3511857880bc962cf06d619dd7bb7501c189cd36865a",
+    "consumer_sha256": "38d7f62cddf54fa8a2b548a83aaa82ae2e19e8eb189732d79eba81c068b1f875",
+    "checks": [
+      "distinct processes and persisted revision",
+      "scope isolation",
+      "targeted invalidation",
+      "fresh CAS and historical card",
+      "child correlation and stopped confirmation",
+      "parent MCP read inside durable tool ceiling",
+      "reopen without repeated effect or inference"
+    ]
+  },
+  "portable_probe_private_sha256": "253ffe7f0431c616c1d05c4f02ef0554e27f01d3b1369702a504acbcf76968f9",
+  "identity_review": {
+    "old_probe_failed": true,
+    "same_probe_hash_before_after": true,
+    "new_installed_programs_passed": 4,
+    "SDK_revision": "59807e0dfd0155d5ba6adcff9a818204f200d926"
+  },
+  "common_docs_review": {
+    "diff_sha256": "7f50e5b924b1306d1808337edde5abad0a245717a640629031119bc6741edb2f",
+    "README_and_two_guide_pins_aligned": true,
+    "example_and_SDK_bytes_match_pin": true,
+    "capability_module_counts_match_U_installed_evidence": true,
+    "limits": "fixture and real-model proof distinguished; Linux/stdio/read delegation/cooperative cancellation/operation ceilings preserved"
+  },
+  "decision": "approved; no real inference or author worktree modification performed"
+}

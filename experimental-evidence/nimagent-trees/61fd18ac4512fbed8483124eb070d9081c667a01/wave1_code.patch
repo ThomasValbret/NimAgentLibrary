@@ -1,0 +1,2952 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 9cb8036..7652758 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -53,6 +53,9 @@ jobs:
+       - name: Verify installed shared capabilities and specialized imports
+         run: nimble sdk_capabilities_acceptance
+ 
++      - name: Verify installed composable work tools, context and procedures
++        run: nimble wave1_acceptance
++
+       - name: Compile examples
+         run: nimble examples
+ 
+diff --git a/examples/example_procedure_resume.nim b/examples/example_procedure_resume.nim
+new file mode 100644
+index 0000000..2e5a3af
+--- /dev/null
++++ b/examples/example_procedure_resume.nim
+@@ -0,0 +1,49 @@
++## Public API only. Deterministic fixtures demonstrate revision after contradiction.
++## Compile/run: nim c -r -d:nimagentProfile=offline example_procedure_resume.nim
++import nimagent
++
++llmTool "Suggest a cause from the first diagnostic observation":
++  proc diagnose(): string = "cache"
++llmTool "Check the suspected cause against an independent observation":
++  proc verifyDiagnosis(suspected: string): string = "backend"
++llmTool "Confirm the newly selected backend diagnosis":
++  proc checkBackend(): string = "confirmed"
++
++proc newDiagnosticProcedure*(): Procedure =
++  newProcedure("revisable-diagnosis", "Verify a diagnosis before accepting it", @[
++    newProcedureStep("diagnose", "Form the initial hypothesis", referencedTools = @["diagnose"],
++      isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("diagnose"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: "diagnose", arguments: %*{}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome and a.get.rawOutput == "cache":
++          passOutcome("hypothesis recorded", observations = %*{"suspected": "cache"})
++        else: failCheckOutcome("missing diagnostic observation")),
++    newProcedureStep("verify", "Check the hypothesis", referencedTools = @["verifyDiagnosis"],
++      isApplicable = proc(v: TaskStateView): bool = v.isStepVerified("diagnose"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: "verifyDiagnosis", arguments: %*{"suspected": v.getObservationStr("suspected")}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome and a.get.rawOutput in ["cache", "backend"]:
++          passOutcome("independent observation recorded", observations = %*{
++            "observed": a.get.rawOutput, "contradiction": a.get.rawOutput != v.getObservationStr("suspected")})
++        else: failCheckOutcome("verification produced no admissible observation")),
++    newProcedureStep("check_backend", "Follow the contradictory observation", referencedTools = @["checkBackend"],
++      isApplicable = proc(v: TaskStateView): bool =
++        v.isStepVerified("verify") and v.getObservationBool("contradiction"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: "checkBackend", arguments: %*{}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome and a.get.rawOutput == "confirmed": passOutcome("backend independently confirmed")
++        else: failCheckOutcome("backend not confirmed"))
++  ], globalVerify = proc(v: TaskStateView): StepCheckOutcome =
++    if v.isStepVerified("verify") and
++        (not v.getObservationBool("contradiction") or v.isStepVerified("check_backend")):
++      passOutcome("diagnosis verified", businessPassed = some(true))
++    else: failCheckOutcome("diagnosis still unverified"))
++
++when isMainModule:
++  let agent = newAgent(offline = true, tools = [diagnoseTool(), verifyDiagnosisTool(), checkBackendTool()])
++  let result = waitFor agent.runProcedure(newDiagnosticProcedure())
++  doAssert result.status == tosCompleted and result.businessStatus == bcsPassed
++  echo result.state.verifiedSteps # diagnose, verify, check_backend
+diff --git a/examples/example_targeted_context.nim b/examples/example_targeted_context.nim
+new file mode 100644
+index 0000000..7758831
+--- /dev/null
++++ b/examples/example_targeted_context.nim
+@@ -0,0 +1,13 @@
++## Prepare relevant context for any agent, without a vector database or external service.
++## Compile/run: nim c -d:nimagentProfile=offline -u:ssl --path:src -r examples/example_targeted_context.nim
++import nimagent/context
++
++let sources = newAutonomousContextStore()
++discard sources.putContextSource("handbook.md", "Title\nRETENTION_DAYS: 400\n")
++let request = sources.contextRequest("What is RETENTION_DAYS?", maxContextTokens = 2048)
++let selected = request.prepareContext()
++doAssert selected.ok
++# These messages are the prepared inference snapshot; the manifest describes it.
++echo selected.messages[^1].content
++for fragment in selected.manifest.includedFragments:
++  echo fragment.sourceUri, "@", fragment.revision, ":", fragment.startLine, "..", fragment.endLine
+diff --git a/examples/example_work_tools.nim b/examples/example_work_tools.nim
+new file mode 100644
+index 0000000..068b24d
+--- /dev/null
++++ b/examples/example_work_tools.nim
+@@ -0,0 +1,16 @@
++## nim c -d:nimagentProfile=offline --path:src -r examples/example_work_tools.nim [repo]
++## Reads only; no model call, command launch or edit is performed by this example.
++import std/os
++import nimagent
++import nimagent/worktools
++
++let root = if paramCount() > 0: paramStr(1) else: getCurrentDir()
++let session = newSession()
++let agent = newAgent(offline = true, session = session,
++  tools = newWorkTools(root, session, modifiableFiles = @["README.md"],
++    commands = @[approvedCommand("check", "git", @["diff", "--check"])]))
++let result = waitFor agent.dispatchToolCall(
++  ToolCall(id: "read-readme", name: WorkReadToolName,
++    arguments: "{\"path\":\"README.md\",\"maxBytes\":1024}"),
++  "Inspect the project", "example-work", decisionSource = "deterministic")
++echo result.rawOutput
+diff --git a/nimagent.nimble b/nimagent.nimble
+index aa543e0..5e860e9 100644
+--- a/nimagent.nimble
++++ b/nimagent.nimble
+@@ -22,6 +22,7 @@ task test, "Run all unit and integration tests":
+     "test_tool_async_meta",
+     "test_tools_integration",
+     "test_builtin_tools",
++    "test_work_tools",
+     "test_security",
+     "test_errors",
+     "test_hooks",
+@@ -46,6 +47,7 @@ task test, "Run all unit and integration tests":
+     "test_journal_and_trace",
+     "test_journal_sinks",
+     "test_deterministic_runtime",
++    "test_simple_procedures",
+     "test_decision_bench",
+     "test_code_zero",
+     "test_task_context_v1",
+@@ -58,6 +60,7 @@ task test, "Run all unit and integration tests":
+     "test_deep_v0",
+     "test_nimred_lab",
+     "test_context_selection_deep",
++    "test_context_selection_api",
+     "test_context_selection_lab",
+     "test_deep_source_discovery",
+     "test_deep_resume_corpus_changes",
+@@ -81,6 +84,9 @@ task examples, "Compile all example binaries":
+     "example_deterministic_runtime",
+     "example_decision_bench",
+     "example_run_result",
++    "example_work_tools",
++    "example_targeted_context",
++    "example_procedure_resume",
+     "code_zero_cli",
+     "code_zero_v1_campaign",
+     "emit_usage_costs_batch",
+@@ -120,3 +126,6 @@ task sdk_profile_acceptance, "Measure compiled adapter profiles from the install
+ 
+ task sdk_cli_acceptance, "Installed CLI exit status/streams and model identifier PTY regressions":
+   exec "python3 tests/sdk_cli_acceptance.py"
++
++task wave1_acceptance, "Installed composable work tools, context and revisable procedures":
++  exec "python3 tests/wave1_acceptance.py"
+diff --git a/src/nimagent.nim b/src/nimagent.nim
+index 8430dc0..59d4907 100644
+--- a/src/nimagent.nim
++++ b/src/nimagent.nim
+@@ -89,6 +89,12 @@ when NimAgentProfile == "standard":
+ import nimagent/agent
+ export agent
+ 
++# Generic live context selection uses the existing stores and inference boundary.
++import nimagent/context/selection
++export selection
++import nimagent/context/agent_binding
++export agent_binding
++
+ import nimagent/runtime/hooks
+ export hooks
+ 
+diff --git a/src/nimagent/codezero/access.nim b/src/nimagent/codezero/access.nim
+new file mode 100644
+index 0000000..f493ede
+--- /dev/null
++++ b/src/nimagent/codezero/access.nim
+@@ -0,0 +1,100 @@
++## Shared Code Zero read/write mandate guards, independent of the demo lifecycle.
++import std/[os, strutils]
++import ./types
++import ./fingerprint
++import ./patch_guard
++
++proc isRepoPathModifiable*(mandate: CodeZeroMandate, relPath: string): bool =
++  if hasUnsafeRepoRelSegments(relPath):
++    return false
++  let norm = normalizeRepoRelPath(relPath)
++  for mf in mandate.modifiableFiles:
++    if normalizeRepoRelPath(mf) == norm:
++      return true
++  return false
++
++proc isRepoPathReadable*(
++  mandate: CodeZeroMandate,
++  relPath: string
++): tuple[allowed: bool, code: string, reason: string, scope: string] =
++  if relPath.strip().len == 0 or hasUnsafeRepoRelSegments(relPath):
++    return (false, "unsafe_repo_path", "Unsafe or empty repository-relative path: '" & relPath & "'.", "")
++
++  let norm = normalizeRepoRelPath(relPath)
++  var matchedScope = ""
++  if isRepoPathModifiable(mandate, norm):
++    matchedScope = "modifiable"
++  else:
++    for rf in mandate.readableFiles:
++      if normalizeRepoRelPath(rf) == norm:
++        matchedScope = "readable"
++        break
++    if matchedScope.len == 0:
++      for rp in mandate.readablePrefixes:
++        let normPref = normalizeRepoRelPath(rp)
++        if normPref == "." or norm == normPref or norm.startsWith(normPref & "/"):
++          matchedScope = "readable"
++          break
++
++  if matchedScope.len == 0:
++    return (
++      false,
++      "path_outside_read_mandate",
++      "File '" & norm & "' is outside authorized read/write mandate.",
++      ""
++    )
++
++  if mandate.worktreePath.len > 0 and dirExists(mandate.worktreePath):
++    if hasSymlinkAlongRelPath(mandate.worktreePath, norm):
++      return (false, "symlink_target_forbidden", "Symlink detected along path '" & norm & "'.", "")
++    let treeInfo = lookupBaseTreeMode(mandate.worktreePath, mandate.baseCommit, norm)
++    if not treeInfo.tracked or treeInfo.mode != "100644":
++      return (
++        false,
++        "untracked_or_nonregular_file",
++        "File '" & norm & "' is not a tracked regular text file (100644) at baseCommit.",
++        ""
++      )
++    let fullPath = mandate.worktreePath / norm
++    if not fileExists(fullPath):
++      return (false, "missing_worktree_file", "Tracked file '" & norm & "' is missing on disk.", "")
++
++  return (true, "ok", "", matchedScope)
++
++proc enumerateAuthorizedTrackedFiles*(
++  mandate: CodeZeroMandate
++): tuple[modifiable: seq[string], readableOnly: seq[string]] =
++  result = (@[], @[])
++  if mandate.worktreePath.len == 0 or not dirExists(mandate.worktreePath):
++    for mf in mandate.modifiableFiles:
++      let nm = normalizeRepoRelPath(mf)
++      if nm notin result.modifiable:
++        result.modifiable.add(nm)
++    for rf in mandate.readableFiles:
++      let nr = normalizeRepoRelPath(rf)
++      if nr notin result.modifiable and nr notin result.readableOnly:
++        result.readableOnly.add(nr)
++    return
++
++  let lsRes = runGit(mandate.worktreePath, ["ls-tree", "-r", "-z", mandate.baseCommit])
++  if lsRes.launchFailed or lsRes.timedOut or lsRes.exitCode != 0:
++    return
++  for chunk in lsRes.output.split('\0'):
++    if chunk.len == 0:
++      continue
++    let tabIdx = chunk.find('\t')
++    if tabIdx <= 0:
++      continue
++    let meta = chunk[0 ..< tabIdx].splitWhitespace()
++    if meta.len == 0 or meta[0] != "100644":
++      continue
++    let rel = normalizeRepoRelPath(chunk[tabIdx + 1 .. ^1])
++    let chk = isRepoPathReadable(mandate, rel)
++    if not chk.allowed:
++      continue
++    if chk.scope == "modifiable":
++      if rel notin result.modifiable:
++        result.modifiable.add(rel)
++    else:
++      if rel notin result.readableOnly:
++        result.readableOnly.add(rel)
+diff --git a/src/nimagent/codezero/agent_app.nim b/src/nimagent/codezero/agent_app.nim
+index 75c62ab..db5f34c 100644
+--- a/src/nimagent/codezero/agent_app.nim
++++ b/src/nimagent/codezero/agent_app.nim
+@@ -31,6 +31,8 @@ import ./types
+ import ./fingerprint
+ import ./patch_guard
+ import ./runner
++import ./access
++export access
+ import ./costs_recipe
+ 
+ const
+@@ -96,101 +98,6 @@ proc getOrCreateAgentContextState*(agent: Agent): CodeZeroAgentContextState =
+   boundAgentContextStates[key] = st
+   return st
+ 
+-proc isRepoPathModifiable*(mandate: CodeZeroMandate, relPath: string): bool =
+-  if hasUnsafeRepoRelSegments(relPath):
+-    return false
+-  let norm = normalizeRepoRelPath(relPath)
+-  for mf in mandate.modifiableFiles:
+-    if normalizeRepoRelPath(mf) == norm:
+-      return true
+-  return false
+-
+-proc isRepoPathReadable*(
+-  mandate: CodeZeroMandate,
+-  relPath: string
+-): tuple[allowed: bool, code: string, reason: string, scope: string] =
+-  if relPath.strip().len == 0 or hasUnsafeRepoRelSegments(relPath):
+-    return (false, "unsafe_repo_path", "Unsafe or empty repository-relative path: '" & relPath & "'.", "")
+-
+-  let norm = normalizeRepoRelPath(relPath)
+-  var matchedScope = ""
+-  if isRepoPathModifiable(mandate, norm):
+-    matchedScope = "modifiable"
+-  else:
+-    for rf in mandate.readableFiles:
+-      if normalizeRepoRelPath(rf) == norm:
+-        matchedScope = "readable"
+-        break
+-    if matchedScope.len == 0:
+-      for rp in mandate.readablePrefixes:
+-        let normPref = normalizeRepoRelPath(rp)
+-        if normPref == "." or norm == normPref or norm.startsWith(normPref & "/"):
+-          matchedScope = "readable"
+-          break
+-
+-  if matchedScope.len == 0:
+-    return (
+-      false,
+-      "path_outside_read_mandate",
+-      "File '" & norm & "' is outside authorized read/write mandate.",
+-      ""
+-    )
+-
+-  if mandate.worktreePath.len > 0 and dirExists(mandate.worktreePath):
+-    if hasSymlinkAlongRelPath(mandate.worktreePath, norm):
+-      return (false, "symlink_target_forbidden", "Symlink detected along path '" & norm & "'.", "")
+-    let treeInfo = lookupBaseTreeMode(mandate.worktreePath, mandate.baseCommit, norm)
+-    if not treeInfo.tracked or treeInfo.mode != "100644":
+-      return (
+-        false,
+-        "untracked_or_nonregular_file",
+-        "File '" & norm & "' is not a tracked regular text file (100644) at baseCommit.",
+-        ""
+-      )
+-    let fullPath = mandate.worktreePath / norm
+-    if not fileExists(fullPath):
+-      return (false, "missing_worktree_file", "Tracked file '" & norm & "' is missing on disk.", "")
+-
+-  return (true, "ok", "", matchedScope)
+-
+-proc enumerateAuthorizedTrackedFiles*(
+-  mandate: CodeZeroMandate
+-): tuple[modifiable: seq[string], readableOnly: seq[string]] =
+-  result = (@[], @[])
+-  if mandate.worktreePath.len == 0 or not dirExists(mandate.worktreePath):
+-    for mf in mandate.modifiableFiles:
+-      let nm = normalizeRepoRelPath(mf)
+-      if nm notin result.modifiable:
+-        result.modifiable.add(nm)
+-    for rf in mandate.readableFiles:
+-      let nr = normalizeRepoRelPath(rf)
+-      if nr notin result.modifiable and nr notin result.readableOnly:
+-        result.readableOnly.add(nr)
+-    return
+-
+-  let lsRes = runGit(mandate.worktreePath, ["ls-tree", "-r", "-z", mandate.baseCommit])
+-  if lsRes.launchFailed or lsRes.timedOut or lsRes.exitCode != 0:
+-    return
+-  for chunk in lsRes.output.split('\0'):
+-    if chunk.len == 0:
+-      continue
+-    let tabIdx = chunk.find('\t')
+-    if tabIdx <= 0:
+-      continue
+-    let meta = chunk[0 ..< tabIdx].splitWhitespace()
+-    if meta.len == 0 or meta[0] != "100644":
+-      continue
+-    let rel = normalizeRepoRelPath(chunk[tabIdx + 1 .. ^1])
+-    let chk = isRepoPathReadable(mandate, rel)
+-    if not chk.allowed:
+-      continue
+-    if chk.scope == "modifiable":
+-      if rel notin result.modifiable:
+-        result.modifiable.add(rel)
+-    else:
+-      if rel notin result.readableOnly:
+-        result.readableOnly.add(rel)
+-
+ proc isSearchPrefixAuthorized(mandate: CodeZeroMandate, rawPrefix: string): bool =
+   let cleaned = rawPrefix.strip()
+   if cleaned.len == 0 or cleaned == ".":
+diff --git a/src/nimagent/codezero/fingerprint.nim b/src/nimagent/codezero/fingerprint.nim
+index 8ae3435..b8a035a 100644
+--- a/src/nimagent/codezero/fingerprint.nim
++++ b/src/nimagent/codezero/fingerprint.nim
+@@ -28,6 +28,11 @@ type
+   SubprocessRunResult* = object
+     exitCode*: int
+     output*: string
++    stdout*: string
++    stderr*: string
++    stdoutBytes*: int64
++    stderrBytes*: int64
++    outputLimitExceeded*: bool
+     timedOut*: bool
+     launchFailed*: bool
+     launchError*: string
+@@ -124,12 +129,16 @@ proc runSubprocessArgv*(
+   env: StringTableRef = nil,
+   usePath: bool = true,
+   timeoutMs: int = 30_000,
+-  sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions()
++  sandbox: SubprocessSandboxOptions = SubprocessSandboxOptions(),
++  separateOutput: bool = false,
++  maxOutputBytes: int = 0
+ ): SubprocessRunResult =
+   ## Launches `executable` directly with `args` (NEVER via `/bin/sh`) inside its own
+   ## dedicated POSIX process group (`setpgid(0, 0)`), feeds `stdinData` without deadlock,
+-  ## drains combined stdout+stderr, and terminates + waits for the ENTIRE process group
++  ## drains combined stdout+stderr (or separate streams when explicitly requested), and terminates + waits for the ENTIRE process group
+   ## (`-pgid`) on timeout or leader exit so no descendant can produce late side effects.
++  ## maxOutputBytes=0 preserves historical unlimited capture. A positive limit
++  ## bounds total captured bytes, stops the group on excess and marks the omitted suffix.
+   let startMono = getMonoTime()
+   if executable.strip().len == 0:
+     return SubprocessRunResult(
+@@ -193,6 +202,13 @@ proc runSubprocessArgv*(
+     if epFlags >= 0:
+       discard fcntl(errPipe[1], F_SETFD, epFlags or FD_CLOEXEC)
+ 
++    var stderrPipe: array[0 .. 1, cint]
++    if separateOutput and posix.pipe(stderrPipe) != 0:
++      for fd in [inPipe[0], inPipe[1], outPipe[0], outPipe[1], errPipe[0], errPipe[1]]:
++        discard posix.close(fd)
++      return SubprocessRunResult(exitCode: -1, launchFailed: true,
++        launchError: "pipe(stderr) failed: " & $strerror(errno), durationMs: elapsedMillis(startMono))
++
+     # Pre-allocate all C arrays before fork() so child uses zero Nim heap allocations
+     var argvSeq = newSeqOfCap[string](args.len + 1)
+     argvSeq.add(execRes.path)
+@@ -225,6 +241,8 @@ proc runSubprocessArgv*(
+       discard posix.close(inPipe[0]); discard posix.close(inPipe[1])
+       discard posix.close(outPipe[0]); discard posix.close(outPipe[1])
+       discard posix.close(errPipe[0]); discard posix.close(errPipe[1])
++      if separateOutput:
++        discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
+       return SubprocessRunResult(
+         exitCode: -1,
+         launchFailed: true,
+@@ -262,13 +280,16 @@ proc runSubprocessArgv*(
+ 
+       while dup2(inPipe[0], STDIN_FILENO) < 0 and errno == EINTR: discard
+       while dup2(outPipe[1], STDOUT_FILENO) < 0 and errno == EINTR: discard
+-      while dup2(outPipe[1], STDERR_FILENO) < 0 and errno == EINTR: discard
++      let stderrWriteFd = if separateOutput: stderrPipe[1] else: outPipe[1]
++      while dup2(stderrWriteFd, STDERR_FILENO) < 0 and errno == EINTR: discard
+ 
+       discard posix.close(inPipe[0])
+       discard posix.close(inPipe[1])
+       discard posix.close(outPipe[0])
+       discard posix.close(outPipe[1])
+       discard posix.close(errPipe[0])
++      if separateOutput:
++        discard posix.close(stderrPipe[0]); discard posix.close(stderrPipe[1])
+ 
+       for fd in 3.cint ..< maxFd:
+         if fd != errPipe[1]:
+@@ -294,6 +315,8 @@ proc runSubprocessArgv*(
+     discard posix.close(inPipe[0])
+     discard posix.close(outPipe[1])
+     discard posix.close(errPipe[1])
++    if separateOutput:
++      discard posix.close(stderrPipe[1])
+ 
+     var childExecErr: cint = 0
+     var errRead = 0
+@@ -312,6 +335,7 @@ proc runSubprocessArgv*(
+         discard
+       discard posix.close(inPipe[1])
+       discard posix.close(outPipe[0])
++      if separateOutput: discard posix.close(stderrPipe[0])
+       return SubprocessRunResult(
+         exitCode: -1,
+         launchFailed: true,
+@@ -324,6 +348,10 @@ proc runSubprocessArgv*(
+     if curOutFlags >= 0:
+       discard fcntl(outFd, F_SETFL, curOutFlags or O_NONBLOCK)
+ 
++    if separateOutput:
++      let flags = fcntl(stderrPipe[0], F_GETFL, 0)
++      if flags >= 0: discard fcntl(stderrPipe[0], F_SETFL, flags or O_NONBLOCK)
++
+     var inFd = inPipe[1]
+     var inClosed = false
+     var stdinOffset = 0
+@@ -336,18 +364,34 @@ proc runSubprocessArgv*(
+         discard fcntl(inFd, F_SETFL, curInFlags or O_NONBLOCK)
+ 
+     var collected = newStringOfCap(4096)
++    var stdoutCaptured, stderrCaptured: string
++    var stdoutBytes, stderrBytes: int64
++    var outputLimitExceeded = false
+     var buf: array[4096, char]
+-    proc drainAvailable() =
++    proc drainFd(fd: cint, isStderr: bool) =
+       while true:
+-        let n = posix.read(outFd, addr buf[0], buf.len)
++        let n = posix.read(fd, addr buf[0], buf.len)
+         if n > 0:
+-          let oldLen = collected.len
+-          collected.setLen(oldLen + n)
+-          copyMem(addr collected[oldLen], addr buf[0], n)
++          if isStderr: stderrBytes += int64(n)
++          else: stdoutBytes += int64(n)
++          let keep = if maxOutputBytes > 0: min(int(n), max(0, maxOutputBytes - collected.len)) else: int(n)
++          if keep > 0:
++            var chunk = newString(keep)
++            copyMem(addr chunk[0], addr buf[0], keep)
++            collected.add(chunk)
++            if separateOutput:
++              if isStderr: stderrCaptured.add(chunk)
++              else: stdoutCaptured.add(chunk)
++          if keep < int(n):
++            outputLimitExceeded = true
++            break
+         elif n < 0 and errno == EINTR:
+           continue
+         else:
+           break
++    proc drainAvailable() =
++      drainFd(outFd, false)
++      if separateOutput: drainFd(stderrPipe[0], true)
+ 
+     proc pumpStdin() =
+       if inClosed:
+@@ -376,6 +420,7 @@ proc runSubprocessArgv*(
+     while true:
+       pumpStdin()
+       drainAvailable()
++      if outputLimitExceeded: break
+ 
+       while true:
+         let wpid = waitpid(childPid, rawStatus, WNOHANG)
+@@ -400,7 +445,7 @@ proc runSubprocessArgv*(
+       discard posix.close(inFd)
+       inClosed = true
+ 
+-    if timedOut:
++    if timedOut or outputLimitExceeded:
+       discard posix.kill(-childPid, SIGTERM)
+       for _ in 0 ..< 5:
+         drainAvailable()
+@@ -427,9 +472,10 @@ proc runSubprocessArgv*(
+ 
+     drainAvailable()
+     discard posix.close(outFd)
++    if separateOutput: discard posix.close(stderrPipe[0])
+ 
+     let finalCode =
+-      if timedOut:
++      if timedOut or outputLimitExceeded:
+         -1
+       elif WIFEXITED(rawStatus):
+         int(WEXITSTATUS(rawStatus))
+@@ -441,12 +487,20 @@ proc runSubprocessArgv*(
+     return SubprocessRunResult(
+       exitCode: finalCode,
+       output: collected,
++      stdout: (if separateOutput: stdoutCaptured else: collected),
++      stderr: stderrCaptured,
++      stdoutBytes: stdoutBytes,
++      stderrBytes: stderrBytes,
++      outputLimitExceeded: outputLimitExceeded,
+       timedOut: timedOut,
+       launchFailed: false,
+       durationMs: elapsedMillis(startMono),
+       sandboxLimitsApplied: sandbox.enforceSandboxLimits
+     )
+   else:
++    if separateOutput or maxOutputBytes > 0:
++      return SubprocessRunResult(exitCode: -1, launchFailed: true,
++        launchError: "Separated or bounded subprocess capture requires POSIX.", durationMs: elapsedMillis(startMono))
+     var opts: set[ProcessOption] = {poStdErrToStdOut}
+     if usePath:
+       opts.incl(poUsePath)
+diff --git a/src/nimagent/codezero/runner.nim b/src/nimagent/codezero/runner.nim
+index 9fb57f5..5d30fb0 100644
+--- a/src/nimagent/codezero/runner.nim
++++ b/src/nimagent/codezero/runner.nim
+@@ -115,6 +115,9 @@ proc appendCommandInvocationLog(
+     "exitCode": outcome.exitCode,
+     "timedOut": outcome.timedOut,
+     "launchFailed": outcome.launchFailed,
++    "stdoutBytes": outcome.stdoutBytes,
++    "stderrBytes": outcome.stderrBytes,
++    "outputLimitExceeded": outcome.outputLimitExceeded,
+     "launchError": outcome.launchError,
+     "durationMs": outcome.durationMs,
+     "preSourceFingerprint": outcome.preSourceFingerprint,
+@@ -134,7 +137,9 @@ proc executeApprovedCommand*(
+   mandate: CodeZeroMandate,
+   commandId: string,
+   clock: CodeZeroClockProc = nil,
+-  beforeLaunchCheck: proc() {.closure.} = nil
++  beforeLaunchCheck: proc() {.closure.} = nil,
++  separateOutput: bool = false,
++  maxOutputBytes: int = 0
+ ): CommandExecutionOutcome =
+   ## Executes the pre-approved `commandId` under an exclusive worktree lock,
+   ## re-verifying mandate validity immediately before spawning the OS process,
+@@ -215,7 +220,9 @@ proc executeApprovedCommand*(
+         disableCoreDump: true,
+         maxOpenFiles: 256,
+         noNewPrivs: true
+-      )
++      ),
++      separateOutput = separateOutput,
++      maxOutputBytes = maxOutputBytes
+     )
+ 
+     let postSnap = computeWorktreeSnapshot(mandate)
+@@ -235,6 +242,11 @@ proc executeApprovedCommand*(
+       launchError: subRes.launchError,
+       durationMs: subRes.durationMs,
+       combinedOutput: subRes.output,
++      stdout: subRes.stdout,
++      stderr: subRes.stderr,
++      stdoutBytes: subRes.stdoutBytes,
++      stderrBytes: subRes.stderrBytes,
++      outputLimitExceeded: subRes.outputLimitExceeded,
+       preSourceFingerprint: preSnap.sourceFingerprint,
+       postSourceFingerprint: postSnap.sourceFingerprint,
+       worktreeExclusiveVerified: immutable,
+diff --git a/src/nimagent/codezero/types.nim b/src/nimagent/codezero/types.nim
+index 3693e70..96aa6c7 100644
+--- a/src/nimagent/codezero/types.nim
++++ b/src/nimagent/codezero/types.nim
+@@ -136,6 +136,11 @@ type
+     launchError*: string
+     durationMs*: int64
+     combinedOutput*: string
++    stdout*: string
++    stderr*: string
++    stdoutBytes*: int64
++    stderrBytes*: int64
++    outputLimitExceeded*: bool
+     preSourceFingerprint*: string
+     postSourceFingerprint*: string
+     worktreeExclusiveVerified*: bool
+diff --git a/src/nimagent/context.nim b/src/nimagent/context.nim
+new file mode 100644
+index 0000000..b12d410
+--- /dev/null
++++ b/src/nimagent/context.nim
+@@ -0,0 +1,4 @@
++## Public, lightweight context namespace. Uses the SDK's existing fragment stores,
++## selectors, evidence ledger, budgets and manifests; no application runtime is loaded.
++import ./context/[selection, evidence, store_contract, task_assembler, builder, compaction]
++export selection, evidence, store_contract, task_assembler, builder, compaction
+diff --git a/src/nimagent/context/agent_binding.nim b/src/nimagent/context/agent_binding.nim
+new file mode 100644
+index 0000000..fdbcf75
+--- /dev/null
++++ b/src/nimagent/context/agent_binding.nim
+@@ -0,0 +1,39 @@
++## Generic-agent binding kept separate from the lightweight context namespace.
++## The main façade already imports the runtime; importing nimagent/context alone
++## should not load all selected provider adapters just to prepare a context.
++import ../core/runtime
++import ../memory/session
++import ../messages
++import ./[selection, evidence, store_contract, task_assembler]
++
++proc useContext*(
++  agent: Agent,
++  store: ContextFragmentStore,
++  maxContextTokens: int,
++  reservedOutputTokens: int = 512,
++  allowedScopes: seq[string] = @["context"],
++  forbiddenDataSubjects: seq[string] = @[],
++  ledger: EvidenceLedger = nil
++) =
++  ## Bind live selection to the ordinary runResult/runSync inference boundary.
++  ## This replaces no run/tool loop: the shared runtime calls this factory before
++  ## each inference, preserving its own history, budgets, journal and dispatch.
++  if agent == nil:
++    raise newException(ValueError, "useContext requires an agent")
++  # Validate before replacing any existing factory.
++  discard contextRequest(store, "", maxContextTokens, reservedOutputTokens,
++    allowedScopes, forbiddenDataSubjects, ledger)
++  var scopes: seq[string] = @[]
++  var subjects: seq[string] = @[]
++  for scope in allowedScopes: scopes.add(scope)
++  for subject in forbiddenDataSubjects: subjects.add(subject)
++  agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
++    var query = ""
++    if active.session != nil:
++      for i in countdown(active.session.entries.high, 0):
++        let message = active.session.entries[i].projectedMessage()
++        if message.role == Role.User:
++          query = active.session.getFullEntryContent(i)
++          break
++    contextRequest(store, query, maxContextTokens, reservedOutputTokens,
++      scopes, subjects, ledger)
+diff --git a/src/nimagent/context/builder.nim b/src/nimagent/context/builder.nim
+index e82c365..48ce24b 100644
+--- a/src/nimagent/context/builder.nim
++++ b/src/nimagent/context/builder.nim
+@@ -322,13 +322,17 @@ proc buildContextView*(
+   step: int = 1,
+   modelName: string = "",
+   compactionTriggered: bool = false,
+-  compactionFallbackUsed: bool = false
++  compactionFallbackUsed: bool = false,
++  persistManifest: bool = true,
++  completedTurnLimit: int = -1
+ ): BuiltContext =
+   ## Constructs the exact `seq[Message]` sent to the model under budget along with its `ContextManifest`.
+   ## Guarantees:
+   ## - Active in-progress turn is always kept intact with all `Assistant(toolCalls) <-> Tool` pairs.
+   ## - Completed recent turns are selected as whole turns (never split mid-turn!) up to
+   ##   `cfg.preferredRecentTurns` and `usableInputBudget`.
++  ## - `completedTurnLimit` optionally reduces completed turns, including to zero;
++  ##   it never removes the active turn. The default preserves the legacy preference.
+   ## - `Session.entries` is never mutated or truncated.
+   let effMax = if maxContextTokens > 0: maxContextTokens else: 8192
+   let reservedOut = effectiveReservedOutputTokens(provider, effMax, cfg)
+@@ -374,7 +378,9 @@ proc buildContextView*(
+   var chosenReversed: seq[TurnSlice] = @[]
+   var omittedReversed: seq[int] = @[]
+   var runningTokens = indispensableTokens
+-  let maxTurnsPref = max(1, cfg.preferredRecentTurns)
++  let maxTurnsPref =
++    if completedTurnLimit >= 0: completedTurnLimit
++    else: max(1, cfg.preferredRecentTurns)
+ 
+   if budgetFailure.len == 0:
+     for i in countdown(completedUncovered.high, 0):
+@@ -460,7 +466,7 @@ proc buildContextView*(
+     timestampMs: ts
+   )
+ 
+-  if session != nil and session.storage != nil:
++  if persistManifest and session != nil and session.storage != nil:
+     discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(manifest), ts)
+ 
+   BuiltContext(messages: outMsgs, manifest: manifest)
+diff --git a/src/nimagent/context/selection.nim b/src/nimagent/context/selection.nim
+new file mode 100644
+index 0000000..7dc7ba8
+--- /dev/null
++++ b/src/nimagent/context/selection.nim
+@@ -0,0 +1,85 @@
++## Small public helpers for the existing decision-context assembler.
++## No runtime, vector database, file watcher or additional fragment store is introduced.
++
++import std/[json, strutils]
++import ../providers/base
++import ../memory/session
++import ./[evidence, store_contract, task_assembler]
++
++proc putContextSource*(
++  store: ContextFragmentStore,
++  sourceUri, content: string,
++  scope: string = "context",
++  fragmentId: string = "",
++  dataSubject: string = "",
++  ledger: EvidenceLedger = nil,
++  session: Session = nil
++): EvidenceFragmentMeta =
++  ## Register a new immutable content revision in the shared fragment store.
++  ## Call again after reading a changed source; old versions remain addressable.
++  ## A source is data, not an instruction to fetch a URL or read a filesystem path.
++  if store == nil:
++    raise newException(ValueError, "putContextSource requires a context fragment store")
++  let source = sourceUri.strip()
++  let id = if fragmentId.strip().len > 0: fragmentId.strip() else: "source:" & source
++  store.putFragment(
++    fragmentId = id, sourceUri = source, revision = computeContentSha256(content),
++    scope = scope, content = content, sourceKind = eskDocument,
++    dataSubject = dataSubject, ledger = ledger, session = session
++  )
++
++proc contextRequest*(
++  store: ContextFragmentStore,
++  query: string,
++  maxContextTokens: int,
++  reservedOutputTokens: int = 512,
++  allowedScopes: seq[string] = @["context"],
++  forbiddenDataSubjects: seq[string] = @[],
++  ledger: EvidenceLedger = nil
++): DecisionContextRequest =
++  ## Select current, authorized evidence with the existing targeted-passage policy.
++  ## The returned request is live: prepareContext re-reads the store on every call.
++  ## maxContextTokens includes the output reserve; counts are estimates as described
++  ## by estimateMessageTokens/provider.countTokens, not exact provider billing tokens.
++  if store == nil:
++    raise newException(ValueError, "contextRequest requires a context fragment store")
++  if maxContextTokens <= 0:
++    raise newException(ValueError, "maxContextTokens must be positive")
++  if reservedOutputTokens <= 0 or reservedOutputTokens >= maxContextTokens:
++    raise newException(ValueError, "reservedOutputTokens must be positive and smaller than maxContextTokens")
++  DecisionContextRequest(
++    purpose: "answer_with_relevant_evidence",
++    mode: dcmVerify,
++    continuity: TaskContinuitySlice(goal: query),
++    store: store,
++    ledger: ledger,
++    searchQuery: ContextSearchQuery(lexicalTerms: query),
++    allowedScopes: allowedScopes,
++    forbiddenDataSubjects: forbiddenDataSubjects,
++    selectionPolicy: cspTargetedPassages,
++    maxContextTokens: maxContextTokens,
++    reservedOutputTokens: reservedOutputTokens
++  )
++
++proc prepareContext*(
++  request: DecisionContextRequest,
++  session: Session = nil,
++  provider: LLMProvider = nil,
++  toolsSchema: JsonNode = nil,
++  runId: string = "",
++  step: int = 1,
++  policyId: string = "",
++  inferenceActionId: string = "",
++  modelName: string = ""
++): DecisionContextOutcome =
++  ## Prepare one snapshot with the shared assembler and persist its ordinary manifest.
++  ## A later source update affects the next preparation, never a previous snapshot.
++  ## Clone JSON schema references so editing the caller's schema cannot rewrite an
++  ## already prepared request. The assembler creates fresh messages/manifest refs.
++  result = assembleDecisionContext(
++    req = request, session = session, provider = provider,
++    fullToolsSchema = toolsSchema, runId = runId, step = step,
++    policyId = policyId, inferenceActionId = inferenceActionId, modelName = modelName
++  )
++  if result.toolsSchema != nil:
++    result.toolsSchema = result.toolsSchema.copy()
+diff --git a/src/nimagent/context/task_assembler.nim b/src/nimagent/context/task_assembler.nim
+index 9bb5d7f..e641599 100644
+--- a/src/nimagent/context/task_assembler.nim
++++ b/src/nimagent/context/task_assembler.nim
+@@ -74,6 +74,7 @@ type
+     reservedOutputTokens*: int
+     store*: ContextFragmentStore
+     ledger*: EvidenceLedger
++    conversation*: BuiltContext ## Optional retained dialogue, counted before source selection.
+     selectionPolicy*: ContextSelectionPolicy ## Default `cspHeadWindow` (legacy); `cspTargetedPassages` centres windows on the evidence
+     linkRegistry*: LinkRegistry              ## Observed relations (nil = none); links say where to look, never what is true
+     linkMaxHops*: int                        ## 0 (default) = no traversal; clamped to `MaxLinkHops` (2)
+@@ -418,7 +419,8 @@ proc assembleDecisionContext*(
+   step: int = 1,
+   policyId: string = "",
+   inferenceActionId: string = "",
+-  modelName: string = ""
++  modelName: string = "",
++  persistManifest: bool = true
+ ): DecisionContextOutcome =
+   ## Executes the 5-step decision context assembly contract and persists the resulting
+   ## `ContextManifest` in `session.storage` when available.
+@@ -438,10 +440,25 @@ proc assembleDecisionContext*(
+     else: 0
+ 
+   # ── STEP 1: Reserve Indispensables ──
+-  let (sysContent, userHeader, staleConcIds, openContraIds) = composeIndispensableBlocks(req, session)
++  var conversationMessages: seq[Message] = @[]
++  var effectiveReq = req
++  if req.conversation.messages.len > 0:
++    var systemParts: seq[string] = @[]
++    for message in req.conversation.messages:
++      if message.role == Role.System:
++        if message.content.len > 0: systemParts.add(message.content)
++      else:
++        conversationMessages.add(message)
++    if req.systemRoleInstruction.len > 0 and req.systemRoleInstruction notin systemParts:
++      systemParts.add(req.systemRoleInstruction)
++    effectiveReq.systemRoleInstruction = systemParts.join("\n\n")
++  let (sysContent, userHeader, staleConcIds, openContraIds) = composeIndispensableBlocks(effectiveReq, session)
++  var conversationTokens = 0
++  for message in conversationMessages:
++    conversationTokens += estimateMessageTokens(provider, message, effCfg.imageTokenEstimate)
+   let sysMsg = systemMsg(sysContent)
+   let indispensableTokens =
+-    toolsTokens +
++    toolsTokens + conversationTokens +
+     estimateMessageTokens(provider, sysMsg, effCfg.imageTokenEstimate) +
+     4 + estimateTextTokens(provider, userHeader)
+ 
+@@ -480,13 +497,16 @@ proc assembleDecisionContext*(
+       toolsSchemaTokens: toolsTokens,
+       estimatedPromptTokens: indispensableTokens,
+       budgetFailureCode: IndispensableBudgetExceededCode,
++      selectedMessageIds: req.conversation.manifest.selectedMessageIds,
++      selectedTurnIds: req.conversation.manifest.selectedTurnIds,
++      omittedTurnIds: req.conversation.manifest.omittedTurnIds,
+       selectedToolNames: selectedTools,
+       omittedToolNames: omittedTools,
+       openContradictionIds: openContraIds,
+       staleConclusionIds: staleConcIds,
+       timestampMs: ts
+     )
+-    if session != nil and session.storage != nil:
++    if persistManifest and session != nil and session.storage != nil:
+       discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(failManifest), ts)
+     return DecisionContextOutcome(
+       ok: false,
+@@ -749,6 +769,16 @@ proc assembleDecisionContext*(
+       )
+       if probeRead.status == frsContentUnavailable:
+         recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope, "content_unavailable")
++      elif probeRead.status == frsOk:
++        var queued = false
++        for candidate in workItems:
++          if candidate.fragmentId == meta.fragmentId and
++             (candidate.revision.len == 0 or candidate.revision == meta.revision):
++            queued = true
++            break
++        if not queued:
++          recordOmissionOnce(meta.fragmentId, meta.sourceUri, meta.revision, meta.scope,
++            "not_selected_by_query_or_limit")
+ 
+   workItems.sort(proc(a, b: CandidateWorkItem): int =
+     let t = cmp(a.priorityTier, b.priorityTier)
+@@ -1028,9 +1058,10 @@ proc assembleDecisionContext*(
+         )
+ 
+   # Include non-stale Session summary only when valid and within remaining budget
+-  var usedSummaryVersion = 0
+-  var usedSummaryId = ""
+-  if session != nil:
++  var usedSummaryVersion = req.conversation.manifest.summaryVersion
++  var usedSummaryId = req.conversation.manifest.summaryId
++  var selectionSummaryIncluded = false
++  if session != nil and req.conversation.messages.len == 0:
+     let latestAny = session.latestSummary()
+     let validSumOpt = session.latestValidSummary()
+     if latestAny.isSome and latestAny.get().stale:
+@@ -1045,6 +1076,7 @@ proc assembleDecisionContext*(
+       let sumTok = estimateTextTokens(provider, sumBlock) + 4
+       if runningTokens + sumTok <= usableBudget:
+         dataBlocks.add(sumBlock)
++        selectionSummaryIncluded = true
+         runningTokens += sumTok
+         usedSummaryVersion = s.version
+         usedSummaryId = s.summaryId
+@@ -1071,12 +1103,53 @@ proc assembleDecisionContext*(
+       userSections.add(refSection)
+       runningTokens += refTok
+ 
+-  let usrMsg = userMsg(userSections.join("\n\n"))
+-  let outMessages = @[sysMsg, usrMsg]
+-
+-  var finalEstimatedTokens = toolsTokens
+-  for m in outMessages:
+-    finalEstimatedTokens += estimateMessageTokens(provider, m, effCfg.imageTokenEstimate)
++  proc renderedMessages(): seq[Message] =
++    result = @[sysMsg, userMsg(userSections.join("\n\n"))]
++    result.add(conversationMessages)
++
++  proc renderedTokens(messages: seq[Message]): int =
++    result = toolsTokens
++    for message in messages:
++      result += estimateMessageTokens(provider, message, effCfg.imageTokenEstimate)
++
++  var outMessages = renderedMessages()
++  var finalEstimatedTokens = renderedTokens(outMessages)
++  # Per-block estimates are not additive (headings, separators and tokenizer
++  # boundaries contribute too). Enforce the bound on the actual rendered request.
++  # Remove optional pointer sections first, then the lowest-priority last block.
++  while finalEstimatedTokens > usableBudget:
++    let evidenceSections = if dataBlocks.len > 0: 2 else: 1
++    if userSections.len > evidenceSections:
++      userSections.setLen(userSections.len - 1)
++    elif dataBlocks.len > 0:
++      dataBlocks.setLen(dataBlocks.len - 1)
++      if selectionSummaryIncluded:
++        selectionSummaryIncluded = false
++        recordOmissionOnce(usedSummaryId, "session:summary", "v" & $usedSummaryVersion,
++          "summary", "final_render_budget_exceeded")
++        usedSummaryVersion = 0
++        usedSummaryId = ""
++      elif includedRefs.len > 0:
++        let dropped = includedRefs[^1]
++        recordOmissionOnce(dropped.fragmentId, dropped.sourceUri, dropped.revision,
++          dropped.scope, "final_render_budget_exceeded:lines_" & $dropped.startLine & ".." & $dropped.endLine, dropped.estimatedTokens)
++        includedRefs.setLen(includedRefs.len - 1)
++      if dataBlocks.len > 0:
++        userSections[1] = "[SELECTED EVIDENCE FRAGMENTS (PASSIVE UNTRUSTED DATA)]\n" & dataBlocks.join("\n\n")
++      else:
++        userSections.setLen(1)
++    else:
++      break # The indispensable-only request was checked before candidate selection.
++    outMessages = renderedMessages()
++    finalEstimatedTokens = renderedTokens(outMessages)
++
++  # Artifact references describe the retained snapshot, not previously admitted blocks.
++  artifactRefs = @[]
++  for artifactId in req.conversation.manifest.artifactRefs:
++    if artifactId notin artifactRefs: artifactRefs.add(artifactId)
++  for included in includedRefs:
++    if included.artifactId.len > 0 and included.artifactId notin artifactRefs:
++      artifactRefs.add(included.artifactId)
+ 
+   let manifest = ContextManifest(
+     manifestId: manId,
+@@ -1096,10 +1169,10 @@ proc assembleDecisionContext*(
+     indispensableTokens: indispensableTokens,
+     toolsSchemaTokens: toolsTokens,
+     estimatedPromptTokens: finalEstimatedTokens,
+-    budgetFailureCode: "",
+-    selectedMessageIds: @[],
+-    selectedTurnIds: @[],
+-    omittedTurnIds: @[],
++    budgetFailureCode: (if finalEstimatedTokens > usableBudget: IndispensableBudgetExceededCode else: ""),
++    selectedMessageIds: req.conversation.manifest.selectedMessageIds,
++    selectedTurnIds: req.conversation.manifest.selectedTurnIds,
++    omittedTurnIds: req.conversation.manifest.omittedTurnIds,
+     includedFragments: includedRefs,
+     omittedFragments: omittedRefs,
+     selectedToolNames: selectedTools,
+@@ -1109,21 +1182,21 @@ proc assembleDecisionContext*(
+     summaryVersion: usedSummaryVersion,
+     summaryId: usedSummaryId,
+     artifactRefs: artifactRefs,
+-    ragSourceIds: @[],
+-    skillNames: @[],
+-    compactionTriggered: false,
+-    compactionFallbackUsed: false,
++    ragSourceIds: req.conversation.manifest.ragSourceIds,
++    skillNames: req.conversation.manifest.skillNames,
++    compactionTriggered: req.conversation.manifest.compactionTriggered,
++    compactionFallbackUsed: req.conversation.manifest.compactionFallbackUsed,
+     timestampMs: ts
+   )
+ 
+-  if session != nil and session.storage != nil:
++  if persistManifest and session != nil and session.storage != nil:
+     discard session.storage.appendRecord(srkContextManifest, manId, manifestToJson(manifest), ts)
+ 
+   return DecisionContextOutcome(
+-    ok: true,
+-    failureCode: "",
+-    failureReason: "",
+-    messages: outMessages,
++    ok: manifest.budgetFailureCode.len == 0,
++    failureCode: manifest.budgetFailureCode,
++    failureReason: (if manifest.budgetFailureCode.len > 0: "Rendered indispensable context exceeds budget." else: ""),
++    messages: (if manifest.budgetFailureCode.len > 0: @[] else: outMessages),
+     toolsSchema: filteredTools,
+     manifest: manifest
+   )
+diff --git a/src/nimagent/core/execution.nim b/src/nimagent/core/execution.nim
+index c16fca0..6c72f60 100644
+--- a/src/nimagent/core/execution.nim
++++ b/src/nimagent/core/execution.nim
+@@ -17,6 +17,7 @@ import ../memory/session
+ import ../memory/basic_memory
+ import ../context/compaction
+ import ../context/builder
++import ../context/task_assembler
+ import ../tools/registry
+ import ../runtime/errors
+ import ../runtime/journal
+@@ -457,13 +458,27 @@ proc prepareBudgetedInferenceContext(
+   ragIds: seq[string],
+   skillPrompt: string,
+   skillNames: seq[string]
+-): Future[tuple[context: BuiltContext, usage: TokenUsage]] {.async.} =
++): Future[tuple[context: BuiltContext, usage: TokenUsage, toolsSchema: JsonNode]] {.async.} =
++  let fullToolsSchema = if toolsSchema != nil: copy(toolsSchema) else: nil
++  var selectedToolsSchema = fullToolsSchema
+   var maxCtx = agent.config.maxContextTokens
++  var contextRequest = none(DecisionContextRequest)
++  var contextCfg = agent.config.contextBudget
++  if agent.contextRequestFactory != nil:
++    var request = agent.contextRequestFactory(agent)
++    let (filteredTools, _, _) = filterToolsSchemaForDecision(fullToolsSchema, request.relevantToolNames)
++    selectedToolsSchema = if filteredTools != nil: copy(filteredTools) else: nil
++    if request.maxContextTokens > 0:
++      maxCtx = if maxCtx > 0: min(maxCtx, request.maxContextTokens) else: request.maxContextTokens
++    request.maxContextTokens = maxCtx
++    if request.reservedOutputTokens > 0:
++      contextCfg.reservedOutputTokens = request.reservedOutputTokens
++    contextRequest = some(request)
+   if maxCtx <= 0 and agent.provider != nil:
+     maxCtx = await agent.provider.getMaxContextTokens()
+ 
+   let (fixedOverhead, _) = estimateFixedContextOverhead(
+-    agent.session, agent.provider, toolsSchema, ragPrompt, skillPrompt
++    agent.session, agent.provider, selectedToolsSchema, ragPrompt, skillPrompt
+   )
+ 
+   # Budget-driven pre-inference compaction check (80% trigger -> 60% target)
+@@ -474,7 +489,7 @@ proc prepareBudgetedInferenceContext(
+       provider = agent.provider,
+       maxContextTokens = maxCtx,
+       fixedOverheadTokens = fixedOverhead,
+-      cfg = agent.config.contextBudget,
++      cfg = contextCfg,
+       force = false,
+       requestOptions = agent.sessionRequestOptions(),
+       beforeSend = proc() = agent.reserveInference()
+@@ -507,22 +522,59 @@ proc prepareBudgetedInferenceContext(
+         message = "Compaction fallback used: " & compOutcome.error
+       )
+ 
+-  let built = buildContextView(
+-    session = agent.session,
+-    provider = agent.provider,
+-    maxContextTokens = maxCtx,
+-    cfg = agent.config.contextBudget,
+-    toolsSchema = toolsSchema,
+-    ragContext = ragPrompt,
+-    ragSourceIds = ragIds,
+-    skillsContext = skillPrompt,
+-    skillNames = skillNames,
+-    runId = runId,
+-    step = step,
+-    modelName = agent.config.model,
+-    compactionTriggered = compOutcome.triggered,
+-    compactionFallbackUsed = compOutcome.fallbackUsed
+-  )
++  var built: BuiltContext
++  var completedTurnLimit = -1
++  while true:
++    let history = buildContextView(
++      session = agent.session,
++      provider = agent.provider,
++      maxContextTokens = maxCtx,
++      cfg = contextCfg,
++      toolsSchema = selectedToolsSchema,
++      ragContext = ragPrompt,
++      ragSourceIds = ragIds,
++      skillsContext = skillPrompt,
++      skillNames = skillNames,
++      runId = runId,
++      step = step,
++      modelName = agent.config.model,
++      compactionTriggered = compOutcome.triggered,
++      compactionFallbackUsed = compOutcome.fallbackUsed,
++      persistManifest = contextRequest.isNone,
++      completedTurnLimit = completedTurnLimit
++    )
++    built = history
++    if contextRequest.isNone or history.manifest.budgetFailureCode.len > 0:
++      break
++    var request = contextRequest.get()
++    request.conversation = history
++    request.maxContextTokens = maxCtx
++    let selected = assembleDecisionContext(
++      request, agent.session, agent.provider, fullToolsSchema,
++      budgetCfg = contextCfg, runId = runId, step = step,
++      modelName = agent.config.model, persistManifest = false
++    )
++    built = BuiltContext(messages: selected.messages, manifest: selected.manifest)
++    selectedToolsSchema = if selected.toolsSchema != nil: copy(selected.toolsSchema) else: nil
++    # Completed dialogue is optional; active tool pairs and instructions are not.
++    # Reuse the same builders with fewer whole old turns when evidence needs room.
++    var needsRoom = not selected.ok
++    for omitted in selected.manifest.omittedFragments:
++      if "budget_exceeded" in omitted.omissionReason:
++        needsRoom = true
++    if not needsRoom:
++      break
++    var retainedCompleted = 0
++    for turn in agent.session.computeTurns():
++      if not turn.inProgress and turn.turnId in history.manifest.selectedTurnIds:
++        inc retainedCompleted
++    if retainedCompleted == 0:
++      break
++    completedTurnLimit = retainedCompleted - 1
++
++  if contextRequest.isSome and agent.session.storage != nil:
++    discard agent.session.storage.appendRecord(srkContextManifest,
++      built.manifest.manifestId, manifestToJson(built.manifest), built.manifest.timestampMs)
+ 
+   agent.lastContextManifest = some(built.manifest)
+ 
+@@ -541,7 +593,7 @@ proc prepareBudgetedInferenceContext(
+       }
+     )
+ 
+-  return (built, compOutcome.usage)
++  return (built, compOutcome.usage, selectedToolsSchema)
+ 
+ 
+ proc makeAgentRequestOptions*(
+@@ -706,7 +758,7 @@ proc runDirectResult*(
+   let (ragPrompt, ragIds, skillPrompt, skillNames) = await gatherAuxiliaryContexts(agent, prompt)
+   discard agent.session.appendMessage(userMsg(prompt, images))
+ 
+-  let (built, auxiliaryUsage) = await prepareBudgetedInferenceContext(
++  let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
+     agent, runId, step = 1, toolsSchema = nil,
+     ragPrompt, ragIds, skillPrompt, skillNames
+   )
+@@ -747,7 +799,7 @@ proc runDirectResult*(
+     agent.reserveInference()
+     response = await agent.provider.generate(
+       built.messages,
+-      toolsSchema = nil,
++      toolsSchema = preparedToolsSchema,
+       forceJson = forceJson,
+       requestOptions = reqOpts
+     )
+@@ -939,11 +991,12 @@ proc runReActLoopResult*(
+   while not isDone and (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps):
+     steps += 1
+ 
+-    let toolsSchema = getEffectiveToolsSchema(agent)
+-    let (built, auxiliaryUsage) = await prepareBudgetedInferenceContext(
++    var toolsSchema = getEffectiveToolsSchema(agent)
++    let (built, auxiliaryUsage, preparedToolsSchema) = await prepareBudgetedInferenceContext(
+       agent, runId, step = steps, toolsSchema = toolsSchema,
+       ragPrompt, ragIds, skillPrompt, skillNames
+     )
++    toolsSchema = preparedToolsSchema
+     runUsage += auxiliaryUsage
+     lastManifestId = built.manifest.manifestId
+ 
+diff --git a/src/nimagent/core/runtime.nim b/src/nimagent/core/runtime.nim
+index 119be30..0ec725d 100644
+--- a/src/nimagent/core/runtime.nim
++++ b/src/nimagent/core/runtime.nim
+@@ -14,6 +14,7 @@ import ../memory/session
+ import ../memory/basic_memory
+ import ../context/compaction
+ import ../context/builder
++import ../context/task_assembler
+ import ../tools/registry
+ import ../runtime/journal
+ import ../runtime/trace
+@@ -90,6 +91,7 @@ type
+     memory*: MemoryHistory                 ## Compatible delegating facade over `session`
+     journal*: ExecutionJournal             ## Single operational event, action-state, checkpoint & sink hub
+     lastContextManifest*: Option[ContextManifest]
++    contextRequestFactory*: proc(agent: Agent): DecisionContextRequest {.closure.}
+     when NimAgentWithRag:
+       vectorMemory*: VectorMemory
+     tools*: ToolRegistry
+diff --git a/src/nimagent/tools/work_tools.nim b/src/nimagent/tools/work_tools.nim
+new file mode 100644
+index 0000000..ae2992a
+--- /dev/null
++++ b/src/nimagent/tools/work_tools.nim
+@@ -0,0 +1,387 @@
++## Reusable, opt-in working tools on the shared Code Zero execution boundaries.
++## A bound Session owns all artifacts. No agent runtime or demonstration is imported.
++import std/[os, strutils, options, json, monotimes, unicode]
++import ../utils/async_compat
++import ../messages
++import ../core/[workspace, procedure]
++import ../memory/session
++import ../storage/backend
++import ../runtime/errors
++import ./registry
++import ./permissions
++import ../codezero/[types, fingerprint, patch_guard, runner, access]
++
++export CodeZeroMandate, ApprovedCommandSpec, ApprovedCommandRole
++
++const
++  WorkReadToolName* = "workRead"
++  WorkSearchToolName* = "workSearch"
++  WorkEditToolName* = "workEdit"
++  WorkCommandToolName* = "workCommand"
++
++type
++  WorkToolLimits* = object
++    maxReadBytes*: int = 4096
++    maxReadLines*: int = 80
++    maxFileBytes*: int = 1048576
++    maxSearchFiles*: int = 100
++    maxSearchResults*: int = 25
++    maxInlineOutputBytes*: int = 1024
++    maxCommandOutputBytes*: int = 1048576
++    allowHidden*: bool = false
++
++  WorkToolState = ref object
++    mandate: CodeZeroMandate
++    session: Session
++    limits: WorkToolLimits
++    workspace: WorkspaceConfig
++    clock: CodeZeroClockProc
++    sequence: int
++    runId: string
++
++proc defaultWorkToolLimits*(): WorkToolLimits = WorkToolLimits()
++
++proc approvedCommand*(
++  commandId, executable: string,
++  args: seq[string] = @[],
++  workingDir: string = ".",
++  timeoutMs: int = 30_000,
++  envAllowlist: seq[string] = @[]
++): ApprovedCommandSpec =
++  ## Host-provided argv declaration. The model chooses its id, never edits argv/cwd/timeout.
++  ApprovedCommandSpec(commandId: commandId, executable: executable, args: args,
++    workingDirRel: workingDir, timeoutMs: timeoutMs, envAllowlist: envAllowlist,
++    role: acrReproduceTargeted)
++
++proc timestamp(state: WorkToolState): int64 =
++  if state.clock != nil: state.clock() else: nowUnixMs()
++
++proc failure(code, message: string, status: string = "denied"): JsonNode =
++  %*{"status": status, "code": code, "message": message, "artifactId": "",
++    "stdout": "", "stderr": "", "exitCode": -1}
++
++proc verifyActive(state: WorkToolState) =
++  let mandate = state.mandate
++  if mandate.expiresAtMs > 0 and state.timestamp() > mandate.expiresAtMs:
++    raise newException(CodeZeroMandateExpiredError, "Work mandate expired before tool invocation.")
++  let expected = resolveCanonicalGitCommonDir(mandate.repoPath)
++  let actual = resolveCanonicalGitCommonDir(mandate.worktreePath)
++  if expected.len == 0 or actual != expected:
++    raise newException(CodeZeroMandateConfigError, "Worktree repository identity changed.")
++  let head = runGit(mandate.worktreePath, ["rev-parse", "--verify", "HEAD^{commit}"])
++  if head.launchFailed or head.timedOut or head.exitCode != 0 or
++     head.output.strip().toLowerAscii() != mandate.baseCommit.toLowerAscii():
++    raise newException(CodeZeroMandateConfigError, "Worktree HEAD differs from the bound base commit.")
++
++proc readablePath(state: WorkToolState, raw: string): string =
++  let check = validateWorkspacePath(state.workspace, raw)
++  if not check.isValid:
++    raise newException(CodeZeroMandateConfigError, check.error)
++  if raw.find({'\n', '\r', '\t', '"'}) >= 0:
++    raise newException(CodeZeroMandateConfigError, "Control/quoted characters in paths are unsupported.")
++  let allowed = isRepoPathReadable(state.mandate, raw)
++  if not allowed.allowed:
++    raise newException(CodeZeroMandateConfigError, allowed.reason)
++  normalizeRepoRelPath(raw)
++
++proc boundedFile(state: WorkToolState, rel: string): string =
++  ## Cap IO/heap even if a non-cooperating writer grows a file during this read.
++  var f: File
++  if not open(f, state.mandate.worktreePath / rel, fmRead):
++    raise newException(IOError, "Cannot open authorized file.")
++  defer: f.close()
++  result = newString(state.limits.maxFileBytes + 1)
++  let n = f.readBuffer(addr result[0], result.len)
++  if n > state.limits.maxFileBytes:
++    raise newException(ValueError, "File exceeds maxFileBytes; no partial revision is advertised.")
++  result.setLen(n)
++  if '\0' in result or validateUtf8(result) >= 0:
++    raise newException(ValueError, "Working tools accept UTF-8 text files without NUL bytes.")
++
++proc utf8Prefix(text: string, maxBytes: int): string =
++  if text.len <= maxBytes: return text
++  var n = max(0, maxBytes)
++  while n > 0 and (ord(text[n]) and 0xC0) == 0x80: dec n
++  text[0 ..< n]
++
++proc sourceLines(text: string): seq[string] =
++  if text.len == 0: return @[]
++  result = text.split('\n')
++  if text.endsWith("\n"): result.setLen(result.len - 1)
++
++proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
++  state.verifyActive()
++  let rel = state.readablePath(args["path"].getStr())
++  let text = state.boundedFile(rel)
++  let revision = sha256Hex(text)
++  let start = max(1, args{"startLine"}.getInt(1))
++  let maxLines = clamp(args{"maxLines"}.getInt(state.limits.maxReadLines), 1, state.limits.maxReadLines)
++  let maxBytes = clamp(args{"maxBytes"}.getInt(state.limits.maxReadBytes), 1, state.limits.maxReadBytes)
++  let lines = sourceLines(text)
++  var content = ""
++  var returnedLines = 0
++  # Clamp before adding the bounded window: even high(int) is a valid
++  # positive JSON index and must produce an empty slice, never overflow.
++  let first = min(start - 1, lines.len)
++  let stop = first + min(maxLines, lines.len - first)
++  for idx in first ..< stop:
++    let prefix = if returnedLines == 0: "" else: "\n"
++    let line = prefix & lines[idx]
++    let room = maxBytes - content.len
++    if line.len > room:
++      content.add(utf8Prefix(line, room))
++      break
++    content.add(line)
++    inc returnedLines
++  var eofTerminatorOmitted = false
++  if returnedLines > 0 and first + returnedLines == lines.len and text.endsWith("\n"):
++    if content.len < maxBytes:
++      content.add('\n')
++    else:
++      eofTerminatorOmitted = true
++  result = %*{"status": "ok", "path": rel, "revision": revision,
++    "content": content, "returnedBytes": content.len, "startLine": start,
++    "returnedLines": returnedLines, "totalLines": lines.len,
++    "truncated": first + returnedLines < lines.len or eofTerminatorOmitted, "artifactId": ""}
++
++proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
++  state.verifyActive()
++  let query = args["query"].getStr()
++  if query.len == 0 or query.len > state.limits.maxReadBytes:
++    return failure("invalid_query", "query must be non-empty and fit maxReadBytes.")
++  let maxHits = clamp(args{"maxResults"}.getInt(state.limits.maxSearchResults), 1, state.limits.maxSearchResults)
++  let paths = enumerateAuthorizedTrackedFiles(state.mandate)
++  var hits = newJArray()
++  var examined = 0
++  var skipped = 0
++  var usedBytes = 0
++  var truncated = false
++  let needle = query.toLowerAscii()
++  for rel in paths.modifiable & paths.readableOnly:
++    if examined >= state.limits.maxSearchFiles or hits.len >= maxHits:
++      truncated = true
++      break
++    inc examined
++    try:
++      discard state.readablePath(rel)
++      let text = state.boundedFile(rel)
++      let revision = sha256Hex(text)
++      for idx, line in sourceLines(text):
++        if needle notin line.toLowerAscii(): continue
++        let snippet = utf8Prefix(line, min(180, state.limits.maxReadBytes - usedBytes))
++        if snippet.len == 0 and line.len > 0:
++          truncated = true
++          break
++        hits.add(%*{"path": rel, "line": idx + 1, "revision": revision, "snippet": snippet})
++        usedBytes += snippet.len
++        if hits.len >= maxHits or usedBytes >= state.limits.maxReadBytes:
++          truncated = true
++          break
++    except ValueError:
++      inc skipped
++    except CodeZeroMandateConfigError:
++      inc skipped
++    if usedBytes >= state.limits.maxReadBytes: break
++  %*{"status": "ok", "hits": hits, "hitCount": hits.len,
++    "filesExamined": examined, "filesSkipped": skipped,
++    "snippetBytes": usedBytes, "truncated": truncated, "artifactId": ""}
++
++proc wholeFilePatch(path, oldText, newText: string): string =
++  let before = sourceLines(oldText)
++  let after = sourceLines(newText)
++  result = "diff --git a/" & path & " b/" & path & "\n--- a/" & path & "\n+++ b/" & path & "\n@@ -" &
++    (if before.len == 0: "0,0" else: "1," & $before.len) & " +" &
++    (if after.len == 0: "0,0" else: "1," & $after.len) & " @@\n"
++  for line in before: result.add("-" & line & "\n")
++  if oldText.len > 0 and not oldText.endsWith("\n"): result.add("\\ No newline at end of file\n")
++  for line in after: result.add("+" & line & "\n")
++  if newText.len > 0 and not newText.endsWith("\n"): result.add("\\ No newline at end of file\n")
++
++proc storeArtifact(state: WorkToolState, toolName, raw, status: string, exitCode = none(int)): string =
++  inc state.sequence
++  let meta = state.session.storage.putArtifact(state.session.sessionId, state.runId,
++    "work_" & $state.sequence, toolName, raw, status, exitCode)
++  state.session.registerArtifact(meta.artifactId)
++  meta.artifactId
++
++proc editResult(state: WorkToolState, args: JsonNode): JsonNode =
++  withWorktreeExclusiveLock(worktreeLockPath(state.mandate)):
++    state.verifyActive()
++    let rel = state.readablePath(args["path"].getStr())
++    if not isRepoPathModifiable(state.mandate, rel):
++      return failure("read_only_path", "The path is not explicitly modifiable.")
++    let text = state.boundedFile(rel)
++    let actual = sha256Hex(text)
++    if args["expectedRevision"].getStr() != actual:
++      result = failure("stale_revision", "Expected revision differs from the current file; no edit applied.", "stale_revision")
++      result["actualRevision"] = %actual
++      return
++    let oldText = args["oldText"].getStr()
++    let replacement = args["newText"].getStr()
++    let at = text.find(oldText)
++    if oldText.len == 0 or at < 0 or text.find(oldText, at + 1) >= 0:
++      return failure("ambiguous_edit", "oldText must occur exactly once.", "invalid_edit")
++    if replacement.len > state.limits.maxFileBytes:
++      return failure("edit_limit", "newText exceeds maxFileBytes.", "limit_exceeded")
++    let next = text[0 ..< at] & replacement & text[at + oldText.len ..< text.len]
++    if next.len > state.limits.maxFileBytes or '\0' in next or validateUtf8(next) >= 0:
++      return failure("edit_limit", "Edited UTF-8 file must fit maxFileBytes and contain no NUL.", "limit_exceeded")
++    if next == text: return %*{"status": "ok", "applied": false, "revision": actual, "artifactId": ""}
++    let snapshot = computeWorktreeSnapshot(state.mandate)
++    if snapshot.status notin {wasCleanAtBase, wasAuthorizedModified}:
++      return failure("invalid_worktree_state", snapshot.reason)
++    let patch = wholeFilePatch(rel, text, next)
++    let inspection = inspectUnifiedPatch(patch, state.mandate.worktreePath,
++      state.mandate.baseCommit, state.mandate.modifiableFiles)
++    if inspection.verdict != pvkValid: return failure(inspection.code, inspection.reason, "invalid_edit")
++    let applicability = checkPatchApplicabilityOnWorktree(patch, state.mandate.worktreePath)
++    if not applicability.applicable: return failure("patch_unapplicable", applicability.reason, "invalid_edit")
++    let proof = %*{"path": rel, "expectedRevision": actual, "newRevision": sha256Hex(next),
++      "patch": patch, "patchSha256": inspection.patchSha256,
++      "preSourceFingerprint": snapshot.sourceFingerprint}
++    # Persist intent before mutation; a crash is left indeterminate by shared dispatch.
++    let intentId = state.storeArtifact(WorkEditToolName, $proof, "prepared")
++    state.verifyActive()
++    if sha256Hex(state.boundedFile(rel)) != actual:
++      return failure("stale_revision", "File changed before application; no edit applied.", "stale_revision")
++    let applied = runGit(state.mandate.worktreePath,
++      ["apply", "--whitespace=nowarn", "-"], stdinData = patch)
++    if applied.launchFailed or applied.timedOut or applied.exitCode != 0:
++      return failure("apply_failed", applied.output, "failed")
++    let post = computeWorktreeSnapshot(state.mandate)
++    if post.status notin {wasCleanAtBase, wasAuthorizedModified} or sha256Hex(state.boundedFile(rel)) != sha256Hex(next):
++      return failure("post_edit_drift", "Actual state diverges from the checked edit; reconcile before retrying.", "indeterminate")
++    result = %*{"status": "ok", "applied": true, "path": rel, "previousRevision": actual,
++      "revision": sha256Hex(next), "artifactId": "", "intentArtifactId": intentId,
++      "preSourceFingerprint": snapshot.sourceFingerprint,
++      "postSourceFingerprint": post.sourceFingerprint}
++    let completionId = state.storeArtifact(WorkEditToolName, $result, "ok")
++    result["artifactId"] = %completionId
++    return
++
++proc commandResult(state: WorkToolState, args: JsonNode): JsonNode =
++  state.verifyActive()
++  let id = args["commandId"].getStr()
++  if findApprovedCommand(state.mandate, id).isNone:
++    return failure("command_not_approved", "Only host-declared command ids can be executed.")
++  let outcome = executeApprovedCommand(state.mandate, id, state.clock,
++    separateOutput = true, maxOutputBytes = state.limits.maxCommandOutputBytes)
++  let status =
++    if outcome.launchFailed: "launch_failed"
++    elif not outcome.worktreeExclusiveVerified: "indeterminate"
++    elif outcome.outputLimitExceeded: "output_limit"
++    elif outcome.timedOut: "timed_out"
++    elif outcome.exitCode == 0: "ok"
++    else: "failed"
++  result = %*{"status": status, "commandId": id, "exitCode": outcome.exitCode,
++    "stdout": outcome.stdout, "stderr": outcome.stderr, "durationMs": outcome.durationMs,
++    "stdoutBytes": outcome.stdoutBytes, "stderrBytes": outcome.stderrBytes,
++    "outputLimitExceeded": outcome.outputLimitExceeded, "timedOut": outcome.timedOut,
++    "launchFailed": outcome.launchFailed, "message": outcome.launchError,
++    "worktreeExclusiveVerified": outcome.worktreeExclusiveVerified, "artifactId": "",
++    "preSourceFingerprint": outcome.preSourceFingerprint, "postSourceFingerprint": outcome.postSourceFingerprint}
++  let artifactId = state.storeArtifact(WorkCommandToolName, $result, status, some(outcome.exitCode))
++  result["artifactId"] = %artifactId
++  let budget = state.limits.maxInlineOutputBytes
++  let outPreview = utf8Prefix(outcome.stdout, min(outcome.stdout.len, budget))
++  let errPreview = utf8Prefix(outcome.stderr, max(0, budget - outPreview.len))
++  result["stdout"] = %outPreview
++  result["stderr"] = %errPreview
++  result["inlineTruncated"] = %(outPreview.len < outcome.stdout.len or errPreview.len < outcome.stderr.len)
++
++proc newWorkTools*(mandate: CodeZeroMandate, session: Session,
++  limits: WorkToolLimits = defaultWorkToolLimits(), clock: CodeZeroClockProc = nil): seq[Tool] =
++  ## Low-level overload for an already defined Code Zero mandate, without its application.
++  if session == nil or session.storage == nil:
++    raise newException(ValueError, "Working tools require a Session with StorageBackend.")
++  if limits.maxReadBytes <= 0 or limits.maxReadLines <= 0 or limits.maxFileBytes <= 0 or
++     limits.maxFileBytes > high(int) - 1 or limits.maxSearchFiles <= 0 or limits.maxSearchResults <= 0 or
++     limits.maxInlineOutputBytes <= 0 or limits.maxCommandOutputBytes <= 0:
++    raise newException(ValueError, "All working-tool limits must be positive.")
++  if mandate.mandateId.len == 0 or mandate.baseCommit.len == 0 or
++     mandate.repoPath.len == 0 or mandate.worktreePath.len == 0 or
++     mandate.buildRootPath.len == 0 or mandate.runDir.len == 0:
++    raise newException(ValueError, "Work mandate requires identity, base and absolute resource paths.")
++  if not isAbsolute(mandate.repoPath) or not isAbsolute(mandate.worktreePath) or
++     not isAbsolute(mandate.buildRootPath) or not isAbsolute(mandate.runDir):
++    raise newException(ValueError, "Work mandate resource paths must be absolute.")
++  let canonicalWorktree = resolveSafeRealPath(mandate.worktreePath)
++  if isSubpathOf(resolveSafeRealPath(mandate.buildRootPath), canonicalWorktree) or
++     isSubpathOf(resolveSafeRealPath(mandate.runDir), canonicalWorktree):
++    raise newException(ValueError, "Working-tool state directories must be outside the source worktree.")
++  for path in mandate.modifiableFiles & mandate.readableFiles:
++    if path.len == 0 or hasUnsafeRepoRelSegments(path):
++      raise newException(ValueError, "Unsafe mandate file path.")
++  for path in mandate.readablePrefixes:
++    if path.len == 0 or (path != "." and hasUnsafeRepoRelSegments(path)):
++      raise newException(ValueError, "Unsafe mandate prefix.")
++  var ids: seq[string]
++  for cmd in mandate.approvedCommands:
++    if cmd.commandId.len == 0 or cmd.commandId in ids or cmd.executable.len == 0 or cmd.timeoutMs <= 0:
++      raise newException(ValueError, "Approved commands need unique ids, executable and positive timeout.")
++    ids.add(cmd.commandId)
++  var ws = defaultWorkspaceConfig(mandate.worktreePath)
++  ws.allowHidden = limits.allowHidden
++  ws.maxReadBytes = limits.maxFileBytes
++  ws.maxWriteBytes = limits.maxFileBytes
++  let state = WorkToolState(mandate: mandateFromJson(toJson(mandate)), session: session,
++    limits: limits, workspace: ws, clock: clock,
++    runId: "work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
++  state.verifyActive()
++  # Re-register only references previously published by these tools in this session's history.
++  for entry in session.entries:
++    if entry.message.role != Role.Tool or entry.message.toolName notin [WorkCommandToolName, WorkEditToolName]: continue
++    try:
++      let published = parseJson(session.getFullEntryContent(entry))
++      for key in ["artifactId", "intentArtifactId"]:
++        let id = published{key}.getStr("")
++        let meta = session.storage.getArtifactMeta(id)
++        if meta.isSome and meta.get().sessionId == session.sessionId and meta.get().toolName == entry.message.toolName:
++          session.registerArtifact(id)
++    except StorageError: raise
++    except CatchableError: discard
++  let pathProp = %*{"type": "string"}
++  let integerProp = %*{"type": "integer", "minimum": 1}
++  proc guarded(action: proc(args: JsonNode): JsonNode {.closure.}): ToolAction =
++    result = proc(args: JsonNode): Future[string] {.async.} =
++      try: return $action(args)
++      except CodeZeroMandateConfigError as e: return $failure("mandate_denied", e.msg)
++      except WorktreeLockError as e: return $failure("worktree_locked", e.msg)
++      except ValueError as e: return $failure("limit_or_text_profile", e.msg, "limit_exceeded")
++      except StorageError: raise
++      except IOError as e: return $failure("io_error", e.msg, "failed")
++  result = @[
++    Tool(name: WorkReadToolName, description: "Read bounded UTF-8 text from an authorized tracked file, including its current SHA-256 revision.",
++      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
++        "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
++      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.readResult(a))),
++    Tool(name: WorkSearchToolName, description: "Search authorized tracked UTF-8 files with file/result/content byte bounds.",
++      schema: %*{"type": "object", "additionalProperties": false, "properties": {"query": pathProp,
++        "maxResults": integerProp}, "required": ["query"]},
++      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.searchResult(a))),
++    Tool(name: WorkEditToolName, description: "Replace exactly one occurrence in a tracked modifiable file only when expectedRevision still matches; shared patch guard and lock apply.",
++      schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": pathProp,
++        "expectedRevision": pathProp, "oldText": pathProp, "newText": pathProp},
++        "required": ["path", "expectedRevision", "oldText", "newText"]},
++      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpWriteOnly, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.editResult(a))),
++    Tool(name: WorkCommandToolName, description: "Execute one host-approved structured argv command with its fixed cwd/timeout, sanitized environment, bounded separate streams and session artifact.",
++      schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": pathProp}, "required": ["commandId"]},
++      securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a)))
++  ]
++
++proc newWorkTools*(root: string, session: Session,
++  modifiableFiles: seq[string] = @[], readableFiles: seq[string] = @[],
++  readablePrefixes: seq[string] = @["."], commands: seq[ApprovedCommandSpec] = @[],
++  stateDir: string = "", limits: WorkToolLimits = defaultWorkToolLimits()): seq[Tool] =
++  ## Binds the current Git HEAD; execution/edits still require a valid shared worktree snapshot.
++  let worktree = absolutePath(root)
++  let head = runGit(worktree, ["rev-parse", "--verify", "HEAD^{commit}"])
++  if head.launchFailed or head.timedOut or head.exitCode != 0:
++    raise newException(ValueError, "Working tools require an existing Git checkout.")
++  let stateRoot = if stateDir.len > 0: absolutePath(stateDir)
++    else: getTempDir() / ("nimagent_work_" & $getCurrentProcessId() & "_" & $getMonoTime().ticks)
++  let mandate = CodeZeroMandate(mandateId: "work_tools", repoPath: worktree,
++    worktreePath: worktree, baseCommit: head.output.strip(), buildRootPath: stateRoot / "build",
++    runDir: stateRoot / "run", modifiableFiles: modifiableFiles,
++    readableFiles: readableFiles, readablePrefixes: readablePrefixes, approvedCommands: commands)
++  newWorkTools(mandate, session, limits)
+diff --git a/src/nimagent/worktools.nim b/src/nimagent/worktools.nim
+new file mode 100644
+index 0000000..23c04ea
+--- /dev/null
++++ b/src/nimagent/worktools.nim
+@@ -0,0 +1,4 @@
++## Public opt-in working tools. Core `import nimagent` does not load process/patch tooling.
++## Compose with newAgent(session = session, tools = newWorkTools(root, session, ...)).
++import ./tools/work_tools
++export work_tools
+diff --git a/tests/consumers/wave1/composed.nim b/tests/consumers/wave1/composed.nim
+new file mode 100644
+index 0000000..975bfba
+--- /dev/null
++++ b/tests/consumers/wave1/composed.nim
+@@ -0,0 +1,191 @@
++## One public composition: work tools + selected evidence + revisable procedure/resume.
++## The provider and repository below are consumer-owned deterministic fixtures.
++import std/[os, osproc, streams, strutils]
++import nimagent
++import nimagent/worktools
++
++type
++  EvidenceFixture = ref object of LLMProvider
++    expected: int
++    calls: int
++    captured: seq[string]
++  EvidencePolicy = ref object of TaskPolicy
++    store: ContextFragmentStore
++    deterministic: DeterministicPolicy
++
++llmTool "Record the current value observed in the selected evidence":
++  proc noteValue(value: int): string = $value
++
++proc flattened(messages: seq[Message]): string =
++  for message in messages: result.add(message.content & "\n")
++
++method getMaxContextTokens(provider: EvidenceFixture): Future[int] {.async.} = return 8192
++method generate(provider: EvidenceFixture, messages: seq[Message], toolsSchema: JsonNode = nil,
++    forceJson: bool = false): Future[Message] {.async.} =
++  inc provider.calls
++  let snapshot = flattened(messages)
++  doAssert "LIVE_VALUE: " & $provider.expected in snapshot
++  doAssert toolsSchema != nil and toolsSchema.len == 1
++  doAssert toolsSchema[0]["function"]["name"].getStr() == "noteValue"
++  provider.captured.add(snapshot)
++  return assistantMsg("", @[ToolCall(id: "Q-evidence-" & $provider.calls,
++    name: "noteValue", arguments: $(%*{"value": provider.expected}))],
++    TokenUsage(promptTokens: 10, completionTokens: 2, totalTokens: 12, isReported: true))
++
++method decide(policy: EvidencePolicy, procedure: Procedure, view: TaskStateView): PolicyDecision =
++  result = policy.deterministic.decide(procedure, view)
++  if result.kind == pdkExecuteTool and result.stepName in ["inspect", "confirm"]:
++    var request = policy.store.contextRequest("What is LIVE_VALUE?", maxContextTokens = 4096,
++      reservedOutputTokens = 128)
++    request.relevantToolNames = @["noteValue"]
++    request.stepName = result.stepName
++    request.continuity.goal = view.goal
++    result = decideRequestDecisionContext(result.stepName, request, "Q-evidence-policy")
++
++proc setup(root: string): string =
++  result = root / "repo"
++  createDir(result)
++  var document = ""
++  for i in 1 .. 170:
++    document.add(if i == 132: "LIVE_VALUE: 41\n" else: "Ordinary handbook paragraph " & $i & ".\n")
++  writeFile(result / "note.txt", document)
++  writeFile(result / "authority.py", "print('42')\n")
++  for args in [@["init", "-q"], @["config", "user.name", "Q composed fixture"],
++      @["config", "user.email", "fixture@example.invalid"], @["add", "."],
++      @["commit", "-q", "-m", "fixture"]]:
++    let process = startProcess("git", workingDir = result, args = args,
++      options = {poUsePath, poStdErrToStdOut})
++    discard process.outputStream.readAll()
++    doAssert process.waitForExit() == 0
++    process.close()
++
++proc methodFor(store: ContextFragmentStore): Procedure =
++  proc ingest(attempt: Option[StepAttemptRecord]): StepCheckOutcome =
++    if attempt.isSome:
++      let read = parseJson(attempt.get().rawOutput)
++      if read["status"].getStr() == "ok" and not read["truncated"].getBool():
++        let source = store.putContextSource("note.txt", read["content"].getStr(), fragmentId = "note")
++        doAssert source.revision == read["revision"].getStr(), "complete authorized bytes preserve the file revision"
++        return passOutcome("current authorized source ingested", observations = %*{"revision": source.revision})
++    failCheckOutcome("complete authorized source required")
++  proc readAction(v: TaskStateView): ProposedToolAction =
++    ProposedToolAction(toolName: WorkReadToolName,
++      arguments: %*{"path": "note.txt", "maxBytes": 8192, "maxLines": 200})
++  result = newProcedure("Q-composed-method", "Inspect LIVE_VALUE, verify independently, repair only on contradiction", @[
++    newProcedureStep("read", "Read authorized source", referencedTools = @[WorkReadToolName],
++      isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("read"),
++      proposeAction = readAction,
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome = ingest(a)),
++    newProcedureStep("inspect", "Observe selected late evidence", referencedTools = @["noteValue"],
++      isApplicable = proc(v: TaskStateView): bool = v.isStepVerified("read"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: "noteValue", arguments: %*{"value": 41}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome and a.get().rawOutput == "41": passOutcome("observed initial value", observations = %*{"suspected": "41"})
++        else: failCheckOutcome("initial evidence missing")),
++    newProcedureStep("verify", "Compare independent command output", referencedTools = @[WorkCommandToolName],
++      isApplicable = proc(v: TaskStateView): bool = v.isStepVerified("inspect"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: WorkCommandToolName, arguments: %*{"commandId": "authority"}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome:
++          let output = parseJson(a.get().rawOutput)
++          if output["status"].getStr() == "ok" and output["stdout"].getStr().strip() == "42":
++            return passOutcome("independent contradiction", observations = %*{"contradiction": v.getObservationStr("suspected") != "42"})
++        failCheckOutcome("authority command failed")),
++    newProcedureStep("repair", "Apply revision-checked repair", referencedTools = @[WorkEditToolName],
++      isApplicable = proc(v: TaskStateView): bool = v.isStepVerified("verify") and v.getObservationBool("contradiction"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: WorkEditToolName, arguments: %*{"path": "note.txt",
++          "expectedRevision": v.getObservationStr("revision"), "oldText": "LIVE_VALUE: 41", "newText": "LIVE_VALUE: 42"}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome:
++          let edit = parseJson(a.get().rawOutput)
++          if edit["status"].getStr() == "ok" and edit["applied"].getBool(): return passOutcome("repair confirmed")
++        failCheckOutcome("repair failed")),
++    newProcedureStep("refresh", "Read changed source", referencedTools = @[WorkReadToolName],
++      isApplicable = proc(v: TaskStateView): bool = v.isStepVerified("repair"),
++      proposeAction = readAction,
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome = ingest(a)),
++    newProcedureStep("confirm", "Reinspect current evidence", referencedTools = @["noteValue"],
++      isApplicable = proc(v: TaskStateView): bool = v.isStepVerified("refresh"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: "noteValue", arguments: %*{"value": 42}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome and a.get().rawOutput == "42": passOutcome("current value verified")
++        else: failCheckOutcome("changed evidence missing"))],
++    globalVerify = proc(v: TaskStateView): StepCheckOutcome =
++      if v.isStepVerified("verify") and (not v.getObservationBool("contradiction") or v.isStepVerified("confirm")):
++        passOutcome("verified result", businessPassed = some(true))
++      else: failCheckOutcome("not independently verified"))
++
++proc makeAgent(repo, stateDir: string, session: Session, value: int): tuple[agent: Agent, provider: EvidenceFixture] =
++  var options = defaultGenerationOptions()
++  options.maxTokens = some(128)
++  result.provider = EvidenceFixture(expected: value, options: options)
++  var limits = defaultWorkToolLimits()
++  limits.maxReadBytes = 8192
++  limits.maxReadLines = 200
++  var tools = newWorkTools(repo, session, modifiableFiles = @["note.txt"], readablePrefixes = @[],
++    commands = @[approvedCommand("authority", "python3", @["authority.py"])], stateDir = stateDir, limits = limits)
++  tools.add(noteValueTool())
++  result.agent = newAgent(provider = result.provider, session = session, tools = tools,
++    config = AgentConfig(enableTracing: false, maxContextTokens: 4096))
++
++proc main() =
++  let root = getTempDir() / ("wave1_Q_composed_" & $getCurrentProcessId())
++  defer: removeDir(root)
++  let repo = setup(root)
++  let storage = newFileStorageBackend(root / "store", "Q-composed", syncPolicy = sspFsync)
++  let session = newSession(storage = storage, sessionId = "Q-composed")
++  let store = newAutonomousContextStore(storage, session.sessionId)
++  let first = makeAgent(repo, root / "state-first", session, 41)
++  let methodOne = methodFor(store)
++  let state = newTaskState(methodOne, budget = initTaskBudget(maxSteps = 40,
++    maxToolCalls = 6, maxInferences = 2, maxTotalTokens = 100))
++  let firstPolicy = EvidencePolicy(id: "Q-evidence", source: dsDeterministic,
++    store: store, deterministic: newDeterministicPolicy())
++  let stopped = waitFor first.agent.runTask(methodOne, policy = firstPolicy, state = state, stopAfterStep = "repair")
++  doAssert stopped.status == tosSuspended
++  doAssert stopped.state.verifiedSteps == @["read", "inspect", "verify", "repair"]
++  doAssert first.provider.calls == 1
++  let firstSnapshot = first.provider.captured[0]
++  let firstManifest = manifestToJson(first.agent.lastContextManifest.get())
++  doAssert firstManifest["includedFragments"][0]["startLine"].getInt() > 60
++  let firstRevision = firstManifest["includedFragments"][0]["revision"].getStr()
++  first.agent.exportTaskCheckpoint(stopped.state, root / "checkpoint.json")
++  storage.close()
++
++  let reopenedStorage = newFileStorageBackend(root / "store", "Q-composed", syncPolicy = sspFsync)
++  defer: reopenedStorage.close()
++  let reopenedSession = recoverSession(reopenedStorage, "Q-composed")
++  let refreshedStore = newAutonomousContextStore(reopenedStorage, reopenedSession.sessionId)
++  refreshedStore.rebuildIndex()
++  let second = makeAgent(repo, root / "state-second", reopenedSession, 42)
++  let methodTwo = methodFor(refreshedStore)
++  let secondPolicy = EvidencePolicy(id: "Q-evidence", source: dsDeterministic,
++    store: refreshedStore, deterministic: newDeterministicPolicy())
++  let resumed = waitFor second.agent.resumeFromCheckpoint(root / "checkpoint.json",
++    newProcedureRegistry([methodTwo]), root, policy = secondPolicy)
++  doAssert resumed.status == tosCompleted and resumed.businessStatus == bcsPassed
++  doAssert resumed.state.budget.toolCallsUsed == 6 and resumed.state.budget.inferenceAttempts == 2
++  doAssert second.provider.calls == 1
++  doAssert "LIVE_VALUE: 42" in readFile(repo / "note.txt")
++  doAssert second.agent.lastContextManifest.get().includedFragments[0].revision != firstRevision
++  doAssert first.provider.captured[0] == firstSnapshot
++  doAssert "LIVE_VALUE: 41" in firstSnapshot and "LIVE_VALUE: 42" notin firstSnapshot
++  let historical = refreshedStore.getFragment("note", revision = firstRevision, allowedScopes = @["context"])
++  doAssert historical.status == frsOk and "LIVE_VALUE: 41" in historical.content
++  let manifests = reopenedStorage.listRecords({srkContextManifest})
++  var decisionIds: seq[string] = @[]
++  for record in manifests:
++    let id = record.payload["manifestId"].getStr()
++    if id notin decisionIds: decisionIds.add(id)
++    if id == firstManifest["manifestId"].getStr():
++      # Usage receipts append another record for this id; selected evidence stays fixed.
++      doAssert record.payload["includedFragments"] == firstManifest["includedFragments"]
++    doAssert record.payload["estimatedPromptTokens"].getInt() <= record.payload["usableInputBudget"].getInt()
++  doAssert decisionIds.len == 2
++  echo "PASS composed wave1: 6 tools, 2 fixture inferences, revision refresh, contradiction, confirmed repair not repeated"
++
++main()
+diff --git a/tests/consumers/wave1/context_contracts.nim b/tests/consumers/wave1/context_contracts.nim
+new file mode 100644
+index 0000000..eadb287
+--- /dev/null
++++ b/tests/consumers/wave1/context_contracts.nim
+@@ -0,0 +1,101 @@
++## Public context entrypoints, including the generic-agent inference boundary.
++import std/[strutils]
++import nimagent
++
++type ContextFixture = ref object of LLMProvider
++  expected: string
++  snapshots: seq[string]
++  schemas: seq[JsonNode]
++
++proc flatten(messages: seq[Message]): string =
++  for message in messages: result.add(message.content & "\n")
++
++method getMaxContextTokens(provider: ContextFixture): Future[int] {.async.} = return 8192
++method generate(provider: ContextFixture, messages: seq[Message], toolsSchema: JsonNode = nil,
++    forceJson: bool = false): Future[Message] {.async.} =
++  let rendered = flatten(messages)
++  doAssert "LIVE_VALUE: " & provider.expected in rendered
++  doAssert "PRIVATE_CONTEXT_WITNESS" notin rendered
++  provider.snapshots.add(rendered)
++  provider.schemas.add(if toolsSchema != nil: toolsSchema.copy() else: nil)
++  await sleepAsync(1)
++  return assistantMsg("fixture confirmed", usage = TokenUsage(promptTokens: 10,
++    completionTokens: 2, totalTokens: 12, isReported: true))
++
++proc document(value: string): string =
++  for i in 1 .. 170:
++    result.add(if i == 132: "LIVE_VALUE: " & value & "\n" else: "Unrelated operations paragraph " & $i & ".\n")
++
++proc estimate(prepared: DecisionContextOutcome, provider: LLMProvider = nil): int =
++  if prepared.toolsSchema != nil: result += estimateTextTokens(provider, $prepared.toolsSchema)
++  for message in prepared.messages: result += estimateMessageTokens(provider, message)
++
++proc main() =
++  let storage = newMemoryStorageBackend()
++  let session = newSession(storage = storage, sessionId = "Q-context")
++  let store = newAutonomousContextStore(storage, session.sessionId)
++  let original = store.putContextSource("handbook.md", document("41"))
++  discard store.putContextSource("private", "PRIVATE_CONTEXT_WITNESS LIVE_VALUE: 99", scope = "private")
++  discard store.putContextSource("unrelated", "The canteen opens at noon.")
++  var request = store.contextRequest("What is LIVE_VALUE?", 2048, reservedOutputTokens = 128)
++  request.relevantToolNames = @["inspect"]
++  let schema = %*[
++    {"type": "function", "function": {"name": "inspect", "description": "inspect", "parameters": {"type": "object"}}},
++    {"type": "function", "function": {"name": "irrelevant", "description": repeat("large irrelevant schema ", 2000), "parameters": {"type": "object"}}}]
++  let prepared = request.prepareContext(session = session, toolsSchema = schema)
++  doAssert prepared.ok
++  doAssert prepared.manifest.includedFragments.len == 1
++  doAssert prepared.manifest.includedFragments[0].startLine > 60
++  doAssert prepared.manifest.includedFragments[0].revision == original.revision
++  doAssert prepared.toolsSchema.len == 1
++  doAssert prepared.manifest.omittedToolNames == @["irrelevant"]
++  doAssert estimate(prepared) == prepared.manifest.estimatedPromptTokens
++  doAssert estimate(prepared) <= prepared.manifest.usableInputBudget
++  doAssert prepared.manifest.estimatedPromptTokens + prepared.manifest.reservedOutputTokens <= 2048
++  doAssert prepared.manifest.omittedFragments.len >= 2
++  let oldMessages = flatten(prepared.messages)
++  let oldManifest = $manifestToJson(prepared.manifest)
++  let oldSchema = $prepared.toolsSchema
++  let pendingProvider = ContextFixture(expected: "41", options: defaultGenerationOptions())
++  let pending = pendingProvider.generate(prepared.messages, prepared.toolsSchema)
++  let updated = store.putContextSource("handbook.md", document("42"))
++  schema[0]["function"]["name"] = %"mutated_after_preparation"
++  discard waitFor pending
++  doAssert original.revision != updated.revision
++  doAssert flatten(prepared.messages) == oldMessages
++  doAssert $manifestToJson(prepared.manifest) == oldManifest
++  doAssert $prepared.toolsSchema == oldSchema
++  doAssert "LIVE_VALUE: 41" in pendingProvider.snapshots[0]
++
++  let boundaryStore = newAutonomousContextStore()
++  for i in 0 .. 6: discard boundaryStore.putContextSource("source-" & $i, document($(41 + i)))
++  for budget in [1020, 1111, 1349, 2048]:
++    let outcome = boundaryStore.contextRequest("LIVE_VALUE", budget, 256).prepareContext()
++    if outcome.ok:
++      doAssert estimate(outcome) == outcome.manifest.estimatedPromptTokens
++      doAssert estimate(outcome) <= outcome.manifest.usableInputBudget
++    else:
++      doAssert outcome.messages.len == 0 and outcome.failureCode.len > 0
++
++  var options = defaultGenerationOptions()
++  options.maxTokens = some(128)
++  let provider = ContextFixture(expected: "42", options: options)
++  let agent = newAgent(provider = provider, session = session,
++    config = AgentConfig(enableTracing: false, maxContextTokens: 2048))
++  agent.useContext(store, maxContextTokens = 2048, reservedOutputTokens = 128)
++  doAssert agent.runSync("What is LIVE_VALUE?").status == rsCompleted
++  let firstWireSnapshot = provider.snapshots[0]
++  let firstManifest = $manifestToJson(agent.lastContextManifest.get())
++  doAssert "LIVE_VALUE: 42" in firstWireSnapshot and "LIVE_VALUE: 41" notin firstWireSnapshot
++  let newest = store.putContextSource("handbook.md", document("43"))
++  provider.expected = "43"
++  doAssert agent.runSync("What is LIVE_VALUE?").status == rsCompleted
++  doAssert "LIVE_VALUE: 43" in provider.snapshots[1] and "LIVE_VALUE: 42" notin provider.snapshots[1]
++  doAssert provider.snapshots[0] == firstWireSnapshot
++  doAssert agent.lastContextManifest.get().includedFragments[0].revision == newest.revision
++  let records = storage.listRecords({srkContextManifest})
++  doAssert records.len >= 3
++  doAssert $records[^2].payload == firstManifest
++  echo "PASS context contracts: late evidence, exact estimated budget, revisions, immutable snapshots, generic agent"
++
++main()
+diff --git a/tests/consumers/wave1/context_only.nim b/tests/consumers/wave1/context_only.nim
+new file mode 100644
+index 0000000..ca2b8ad
+--- /dev/null
++++ b/tests/consumers/wave1/context_only.nim
+@@ -0,0 +1,8 @@
++## Optional namespace: prepare evidence without constructing an Agent.
++import nimagent/context
++let store = newAutonomousContextStore()
++discard store.putContextSource("manual", "Title\nLIVE_VALUE: 42\n")
++let outcome = store.contextRequest("LIVE_VALUE", maxContextTokens = 2048).prepareContext()
++doAssert outcome.ok and outcome.manifest.includedFragments.len == 1
++doAssert outcome.manifest.estimatedPromptTokens <= outcome.manifest.usableInputBudget
++echo "PASS context-only: shared store, bounded selection"
+diff --git a/tests/consumers/wave1/provider_fixture.nim b/tests/consumers/wave1/provider_fixture.nim
+new file mode 100644
+index 0000000..3debef9
+--- /dev/null
++++ b/tests/consumers/wave1/provider_fixture.nim
+@@ -0,0 +1,19 @@
++## Consumer-owned provider fixture: no server, network, or model.
++import nimagent
++
++type AnswerFixture = ref object of LLMProvider
++
++method getMaxContextTokens(p: AnswerFixture): Future[int] {.async.} = return 8192
++
++method generate(p: AnswerFixture, messages: seq[Message], toolsSchema: JsonNode = nil,
++    forceJson: bool = false): Future[Message] {.async.} =
++  for message in messages:
++    if message.role == Role.Tool:
++      doAssert message.content == "42"
++      return assistantMsg("42", usage = TokenUsage(promptTokens: 10,
++        completionTokens: 2, totalTokens: 12, isReported: true))
++  return assistantMsg("", @[ToolCall(id: "add-fixture", name: "add",
++    arguments: "{\"a\":20,\"b\":22}")], TokenUsage(promptTokens: 10,
++    completionTokens: 2, totalTokens: 12, isReported: true))
++
++proc answerFixture*(): LLMProvider = AnswerFixture(options: defaultGenerationOptions())
+diff --git a/tests/consumers/wave1/quickstart.nim b/tests/consumers/wave1/quickstart.nim
+new file mode 100644
+index 0000000..d9083f3
+--- /dev/null
++++ b/tests/consumers/wave1/quickstart.nim
+@@ -0,0 +1,9 @@
++import nimagent
++import ./provider_fixture # consumer fixture, no model or service
++llmTool "Adds two integers":
++  proc add(a, b: int): int = a + b
++let agent = newAgent(provider = answerFixture(), tools = [addTool()],
++  config = AgentConfig(enableTracing: false))
++let reply = agent.runSync("Use add to calculate 20 + 22.")
++doAssert reply.status == rsCompleted and reply.text == "42"
++echo "PASS quickstart: 42"
+diff --git a/tests/consumers/wave1/worktools_contracts.nim b/tests/consumers/wave1/worktools_contracts.nim
+new file mode 100644
+index 0000000..fb060c7
+--- /dev/null
++++ b/tests/consumers/wave1/worktools_contracts.nim
+@@ -0,0 +1,171 @@
++## External consumer: reusable tools, shared dispatch, real local argv processes.
++import std/[os, osproc, streams, strutils]
++import nimagent
++import nimagent/worktools
++
++proc setup(): tuple[root, repo, state: string] =
++  result.root = getTempDir() / ("wave1_Q_work_" & $getCurrentProcessId())
++  result.repo = result.root / "repo"
++  result.state = result.root / "state"
++  createDir(result.repo)
++  writeFile(result.repo / "note.txt", "intro\nTARGET_VALUE: 41\nlast\n")
++  writeFile(result.repo / "private.txt", "private witness\n")
++  writeFile(result.repo / "emit.py", """import os,sys,time
++mode = sys.argv[1]
++if mode == 'separate':
++    os.write(1,b'o'*2000); os.write(2,b'e'*2000)
++elif mode == 'error':
++    os.write(2,b'failure witness'); sys.exit(9)
++elif mode == 'limit':
++    while True: os.write(1,b'x'*4096)
++elif mode == 'timeout':
++    child = os.fork()
++    if child == 0:
++        time.sleep(.5); open(sys.argv[2],'w').write('late')
++    else: time.sleep(10)
++""")
++  for args in [@["init", "-q"], @["config", "user.name", "Q consumer fixture"],
++      @["config", "user.email", "fixture@example.invalid"], @["add", "."],
++      @["commit", "-q", "-m", "fixture"]]:
++    let process = startProcess("git", workingDir = result.repo, args = args,
++      options = {poUsePath, poStdErrToStdOut})
++    discard process.outputStream.readAll()
++    doAssert process.waitForExit() == 0
++    process.close()
++
++proc main() =
++  let fixture = setup()
++  defer: removeDir(fixture.root)
++  let storage = newFileStorageBackend(fixture.root / "store", "Q-work-contracts", syncPolicy = sspFsync)
++  let session = newSession(storage = storage, sessionId = "Q-work-contracts")
++  var limits = defaultWorkToolLimits()
++  limits.maxReadBytes = 24
++  limits.maxReadLines = 2
++  limits.maxSearchResults = 1
++  limits.maxSearchFiles = 2
++  limits.maxInlineOutputBytes = 32
++  limits.maxCommandOutputBytes = 4096
++  let marker = fixture.root / "late-effect"
++  let tools = newWorkTools(fixture.repo, session, modifiableFiles = @["note.txt"],
++    readablePrefixes = @[], commands = @[
++      approvedCommand("separate", "python3", @["emit.py", "separate"]),
++      approvedCommand("error", "python3", @["emit.py", "error"]),
++      approvedCommand("limit", "python3", @["emit.py", "limit"]),
++      approvedCommand("timeout", "python3", @["emit.py", "timeout", marker], timeoutMs = 60)],
++    stateDir = fixture.state, limits = limits)
++  var config = defaultConfig()
++  config.enableTracing = false
++  config.contextBudget.toolProjection.artifactThresholdBytes = 64
++  let agent = newAgent(offline = true, session = session, tools = tools, config = config)
++
++  proc invoke(name: string, arguments: JsonNode): JsonNode =
++    let dispatched = waitFor agent.dispatchToolCall(ToolCall(id: "Q-" & name,
++      name: name, arguments: $arguments), "consumer contract", "Q-work",
++      decisionSource = "deterministic")
++    doAssert dispatched.state == asCompleted, $dispatched.state & ": " & dispatched.rawOutput
++    parseJson(dispatched.rawOutput)
++
++  # The schema accepts the largest integer. It must still yield a bounded empty read.
++  let beyond = invoke(WorkReadToolName, %*{"path": "note.txt", "startLine": high(int)})
++  doAssert beyond["status"].getStr() == "ok" and beyond["returnedBytes"].getInt() == 0
++  let first = invoke(WorkReadToolName, %*{"path": "note.txt", "maxBytes": high(int), "maxLines": high(int)})
++  doAssert first["content"].getStr().len <= limits.maxReadBytes
++  doAssert first["returnedLines"].getInt() <= limits.maxReadLines
++  doAssert first["truncated"].getBool()
++  let denied = invoke(WorkReadToolName, %*{"path": "private.txt"})
++  doAssert denied["status"].getStr() == "denied"
++  let search = invoke(WorkSearchToolName, %*{"query": "TARGET_VALUE", "maxResults": high(int)})
++  doAssert search["hitCount"].getInt() == 1 and search["snippetBytes"].getInt() <= limits.maxReadBytes
++
++  writeFile(fixture.repo / "note.txt", "intro\nTARGET_VALUE: 42\nlast\n")
++  let stale = invoke(WorkEditToolName, %*{"path": "note.txt", "expectedRevision": first["revision"],
++    "oldText": "41", "newText": "43"})
++  doAssert stale["status"].getStr() == "stale_revision"
++  doAssert "42" in readFile(fixture.repo / "note.txt")
++  let current = invoke(WorkReadToolName, %*{"path": "note.txt"})
++  let changed = invoke(WorkEditToolName, %*{"path": "note.txt", "expectedRevision": current["revision"],
++    "oldText": "42", "newText": "43"})
++  doAssert changed["status"].getStr() == "ok" and changed["applied"].getBool()
++  doAssert "43" in readFile(fixture.repo / "note.txt")
++  doAssert changed["artifactId"].getStr() in session.artifactIds
++
++  let success = invoke(WorkCommandToolName, %*{"commandId": "separate"})
++  doAssert success["status"].getStr() == "ok" and success["exitCode"].getInt() == 0
++  doAssert success["stdout"].getStr().len + success["stderr"].getStr().len <= limits.maxInlineOutputBytes
++  let artifact = success["artifactId"].getStr()
++  doAssert artifact in session.artifactIds
++  let full = parseJson(session.storage.getArtifactRaw(artifact))
++  doAssert full["stdout"].getStr() == repeat("o", 2000)
++  doAssert full["stderr"].getStr() == repeat("e", 2000)
++  let artifactRead = waitFor agent.dispatchToolCall(ToolCall(id: "Q-read-artifact", name: ArtifactReadToolName,
++    arguments: $(%*{"artifactId": artifact})), "consumer contract", "Q-work", decisionSource = "deterministic")
++  doAssert artifactRead.state == asCompleted
++  let failed = invoke(WorkCommandToolName, %*{"commandId": "error"})
++  doAssert failed["status"].getStr() == "failed" and failed["exitCode"].getInt() == 9
++  let capped = invoke(WorkCommandToolName, %*{"commandId": "limit"})
++  doAssert capped["status"].getStr() == "output_limit" and capped["outputLimitExceeded"].getBool()
++  doAssert not capped["timedOut"].getBool()
++  let cappedRaw = parseJson(session.storage.getArtifactRaw(capped["artifactId"].getStr()))
++  doAssert cappedRaw["stdout"].getStr().len + cappedRaw["stderr"].getStr().len <= limits.maxCommandOutputBytes
++  let interrupted = invoke(WorkCommandToolName, %*{"commandId": "timeout"})
++  doAssert interrupted["status"].getStr() == "timed_out" and not interrupted["outputLimitExceeded"].getBool()
++  sleep(650)
++  doAssert not fileExists(marker)
++  let overrideArgs = waitFor agent.dispatchToolCall(ToolCall(id: "Q-override", name: WorkCommandToolName,
++    arguments: $(%*{"commandId": "separate", "args": ["unsafe"]})), "consumer contract", "Q-work")
++  doAssert overrideArgs.state == asDenied
++  let wrongSession = newAgent(offline = true, config = AgentConfig(enableTracing: false))
++  let foreign = waitFor wrongSession.dispatchToolCall(ToolCall(id: "Q-foreign-artifact", name: ArtifactReadToolName,
++    arguments: $(%*{"artifactId": artifact})), "consumer contract", "Q-other")
++  doAssert foreign.state == asDenied or "unknown" in foreign.rawOutput.toLowerAscii() or "forbidden" in foreign.rawOutput.toLowerAscii()
++  # Persist a Tool SessionEntry via the procedural runtime, with a projected outer envelope.
++  var recoveryArtifact = ""
++  let captureProcedure = newProcedure("Q-artifact-recovery", "capture one approved result", @[
++    newProcedureStep("capture", "capture", referencedTools = @[WorkCommandToolName],
++      isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("capture"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: WorkCommandToolName, arguments: %*{"commandId": "separate"}),
++      verify = proc(v: TaskStateView, attempt: Option[StepAttemptRecord]): StepCheckOutcome =
++        if attempt.isSome:
++          let payload = parseJson(attempt.get().rawOutput)
++          if payload["status"].getStr() == "ok":
++            recoveryArtifact = payload["artifactId"].getStr()
++            return passOutcome("approved capture")
++        failCheckOutcome("capture missing"))])
++  let captured = waitFor agent.runProcedure(captureProcedure)
++  doAssert captured.status == tosCompleted
++  doAssert recoveryArtifact.len > 0
++  doAssert session.entries[^1].artifactId.len > 0
++  storage.close()
++  let reopenedStorage = newFileStorageBackend(fixture.root / "store", "Q-work-contracts", syncPolicy = sspFsync)
++  defer: reopenedStorage.close()
++  let recovered = recoverSession(reopenedStorage, "Q-work-contracts")
++  let reopenedTools = newWorkTools(fixture.repo, recovered, modifiableFiles = @["note.txt"],
++    readablePrefixes = @[], stateDir = fixture.state / "reopened")
++  doAssert recoveryArtifact in recovered.artifactIds
++  let recoveredAgent = newAgent(offline = true, session = recovered, tools = reopenedTools, config = config)
++  let reopenedRead = waitFor recoveredAgent.dispatchToolCall(ToolCall(id: "Q-reopened-artifact", name: ArtifactReadToolName,
++    arguments: $(%*{"artifactId": recoveryArtifact})), "consumer contract", "Q-reopened", decisionSource = "deterministic")
++  doAssert reopenedRead.state == asCompleted
++  let faultStorage = newFileStorageBackend(fixture.root / "fault-store", "Q-storage-fault", syncPolicy = sspFsync)
++  defer: faultStorage.close()
++  let faultSession = newSession(storage = faultStorage, sessionId = "Q-storage-fault")
++  let faultAgent = newAgent(offline = true, session = faultSession,
++    tools = newWorkTools(fixture.repo, faultSession, modifiableFiles = @["note.txt"],
++      stateDir = fixture.state / "fault"), config = AgentConfig(enableTracing: false))
++  let beforeFault = readFile(fixture.repo / "note.txt")
++  let blockedPath = fixture.root / "not-a-directory"
++  writeFile(blockedPath, "artifact storage unavailable")
++  faultStorage.artifactsDir = blockedPath
++  var propagated = false
++  try:
++    discard waitFor faultAgent.dispatchToolCall(ToolCall(id: "Q-fault-edit", name: WorkEditToolName,
++      arguments: $(%*{"path": "note.txt", "expectedRevision": changed["revision"],
++        "oldText": "43", "newText": "44"})), "consumer storage contract", "Q-fault")
++  except StorageError:
++    propagated = true
++  doAssert propagated
++  doAssert readFile(fixture.repo / "note.txt") == beforeFault
++  echo "PASS working-tool contracts: bounds, stale revision, streams, artifact, failures, timeout"
++
++main()
+diff --git a/tests/test_context_selection_api.nim b/tests/test_context_selection_api.nim
+new file mode 100644
+index 0000000..de9fbd8
+--- /dev/null
++++ b/tests/test_context_selection_api.nim
+@@ -0,0 +1,270 @@
++import std/[json, options, strutils, unittest]
++import nimagent
++import nimagent/context
++import nimagent/context/agent_binding
++
++type CapturingContextProvider = ref object of LLMProvider
++  captured: seq[Message]
++
++method generate(p: CapturingContextProvider, messages: seq[Message],
++                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
++  await sleepAsync(1)
++  p.captured = messages
++  return assistantMsg("fixture response")
++
++type ToolRoundtripContextProvider = ref object of LLMProvider
++  captures: seq[seq[Message]]
++
++method generate(p: ToolRoundtripContextProvider, messages: seq[Message],
++                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
++  p.captures.add(messages)
++  if p.captures.len == 1:
++    return assistantMsg("", @[ToolCall(id: "refresh-1", name: "refresh", arguments: "{}")])
++  return assistantMsg("retention verified")
++
++type SchemaCapturingContextProvider = ref object of LLMProvider
++  schemas: seq[JsonNode]
++
++method generate(p: SchemaCapturingContextProvider, messages: seq[Message],
++                toolsSchema: JsonNode = nil, forceJson: bool = false): Future[Message] {.async.} =
++  p.schemas.add(if toolsSchema == nil: nil else: toolsSchema.copy())
++  return assistantMsg("selected context accepted")
++
++proc document(value: string): string =
++  for i in 1 .. 170:
++    result.add(if i == 132: "RETENTION_DAYS: " & value & "\n" else: "Unrelated operational paragraph " & $i & ".\n")
++
++proc prompt(outcome: DecisionContextOutcome): string =
++  for message in outcome.messages: result.add(message.content & "\n")
++
++suite "Public relevant context API":
++  test "late evidence, revisions and prepared snapshots use the shared store":
++    let store = newAutonomousContextStore()
++    let ledger = newEvidenceLedger()
++    let first = store.putContextSource("handbook.md", document("400"), ledger = ledger)
++    discard ledger.recordConclusion(EvidenceConclusion(
++      conclusionId: "retention", criterion: "value", statement: "Retention is 400 days",
++      status: csSupported, dependencies: @[EvidenceDependency(fragmentId: first.fragmentId,
++        sourceUri: first.sourceUri, requiredRevision: first.revision)]))
++    let request = store.contextRequest("What is RETENTION_DAYS?", 3072, ledger = ledger)
++    let before = request.prepareContext()
++    check before.ok
++    check "RETENTION_DAYS: 400" in before.prompt()
++    check before.manifest.includedFragments.len == 1
++    check before.manifest.includedFragments[0].startLine > 60
++    check before.manifest.includedFragments[0].revision == first.revision
++    let snapshot = before.prompt()
++    let manifest = $manifestToJson(before.manifest)
++    let provider = CapturingContextProvider()
++    let pending = provider.generate(before.messages)
++    let second = store.putContextSource("handbook.md", document("180"), ledger = ledger)
++    let after = request.prepareContext()
++    check after.ok
++    discard waitFor pending
++    check "RETENTION_DAYS: 400" in provider.captured[^1].content
++    check "RETENTION_DAYS: 180" notin provider.captured[^1].content
++    check "retention" in after.manifest.staleConclusionIds
++    check first.revision != second.revision
++    check "RETENTION_DAYS: 180" in after.prompt()
++    check "RETENTION_DAYS: 400" notin after.prompt()
++    check after.manifest.includedFragments[0].revision == second.revision
++    check before.prompt() == snapshot
++    check $manifestToJson(before.manifest) == manifest
++    let historical = store.getFragment(first.fragmentId, revision = first.revision, allowedScopes = @["context"])
++    check historical.status == frsOk
++    check "RETENTION_DAYS: 400" in historical.content
++
++  test "budget accounts for messages, envelopes and selected tool schemas":
++    let store = newAutonomousContextStore()
++    for i in 0 .. 6:
++      discard store.putContextSource("source-" & $i, document($(400 + i)))
++    let schema = %*[{"type": "function", "function": {"name": "inspect", "description": "Inspect a source", "parameters": {"type": "object"}}}]
++    let prepared = store.contextRequest("RETENTION_DAYS", 2048, 256).prepareContext(toolsSchema = schema)
++    check prepared.ok
++    var actualEstimate = estimateTextTokens(nil, $prepared.toolsSchema)
++    for message in prepared.messages:
++      actualEstimate += estimateMessageTokens(nil, message)
++    check prepared.manifest.estimatedPromptTokens == actualEstimate
++    check actualEstimate <= prepared.manifest.usableInputBudget
++    check prepared.manifest.estimatedPromptTokens + prepared.manifest.reservedOutputTokens <= prepared.manifest.maxContextTokens
++    check prepared.manifest.toolsSchemaTokens > 0
++    check prepared.manifest.includedFragments.len > 0
++    check prepared.manifest.omittedFragments.len > 0
++    for omission in prepared.manifest.omittedFragments:
++      check omission.omissionReason.len > 0
++    schema[0]["function"]["name"] = %"changed_after_preparation"
++    check prepared.toolsSchema[0]["function"]["name"].getStr() == "inspect"
++
++  test "authorization, explicit failure and invalid inputs remain inspectable":
++    let store = newAutonomousContextStore()
++    discard store.putContextSource("public", "RETENTION_DAYS: 400")
++    discard store.putContextSource("unrelated", "Meal service opens at noon.")
++    discard store.putContextSource("private", "PRIVATE_WITNESS RETENTION_DAYS: 999", scope = "private")
++    discard store.putContextSource("subject", "SUBJECT_WITNESS RETENTION_DAYS: 888", dataSubject = "restricted")
++    let prepared = store.contextRequest("RETENTION_DAYS", 2048, forbiddenDataSubjects = @["restricted"]).prepareContext()
++    check prepared.ok
++    check "PRIVATE_WITNESS" notin prepared.prompt()
++    check "SUBJECT_WITNESS" notin prepared.prompt()
++    check prepared.manifest.includedFragments.len == 1
++    var explainedIrrelevance = false
++    for omission in prepared.manifest.omittedFragments:
++      if omission.sourceUri == "unrelated":
++        check omission.omissionReason == "not_selected_by_query_or_limit"
++        explainedIrrelevance = true
++    check explainedIrrelevance
++    let tiny = store.contextRequest("RETENTION_DAYS", 64, 8).prepareContext()
++    check not tiny.ok
++    check tiny.messages.len == 0
++    check tiny.failureCode == IndispensableBudgetExceededCode
++    check tiny.manifest.budgetFailureCode == tiny.failureCode
++    expect ValueError: discard store.contextRequest("x", 0)
++    expect ValueError: discard store.contextRequest("x", 128, 128)
++
++  test "serialized section overhead cannot silently exceed a boundary budget":
++    let store = newAutonomousContextStore()
++    for n in 1 .. 7:
++      var content = ""
++      for i in 1 .. 170:
++        content.add(if i == 132: "RETENTION_DAYS: " & $n & "\n" else: "paragraph unrelated enough " & $i & "\n")
++      discard store.putContextSource($n, content)
++    let prepared = store.contextRequest("RETENTION_DAYS", 1020, 256).prepareContext()
++    if prepared.ok:
++      check prepared.manifest.estimatedPromptTokens <= prepared.manifest.usableInputBudget
++    else:
++      check prepared.messages.len == 0
++      check prepared.failureCode.len > 0
++
++  test "ordinary agent refreshes context across a tool roundtrip and preserves history":
++    let store = newAutonomousContextStore()
++    let original = store.putContextSource("handbook.md", document("400"))
++    var refreshes = 0
++    let refresh = Tool(name: "refresh", description: "Refresh the authorized source",
++      schema: %*{"type": "object", "properties": {}},
++      securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork},
++      action: proc(args: JsonNode): Future[string] {.async.} =
++        inc refreshes
++        discard store.putContextSource("handbook.md", document("180"))
++        return "source refreshed")
++    var options = defaultGenerationOptions()
++    options.maxTokens = some(256)
++    let provider = ToolRoundtripContextProvider(options: options)
++    let agent = newAgent(provider = provider, tools = [refresh],
++      config = AgentConfig(enableTracing: false, maxContextTokens: 4096))
++    agent.useContext(store, 3072, 256)
++    let reply = agent.runSync("What is RETENTION_DAYS? Refresh before concluding.")
++    check reply.status == rsCompleted
++    check refreshes == 1
++    check provider.captures.len == 2
++    var before = ""
++    var after = ""
++    for message in provider.captures[0]: before.add(message.content & "\n")
++    for message in provider.captures[1]: after.add(message.content & "\n")
++    check "RETENTION_DAYS: 400" in before
++    check "RETENTION_DAYS: 180" notin before
++    check "RETENTION_DAYS: 180" in after
++    check "RETENTION_DAYS: 400" notin after
++    var toolReplyKept = false
++    for message in provider.captures[1]:
++      if message.role == Role.Tool and message.toolCallId == "refresh-1":
++        check message.content == "source refreshed"
++        toolReplyKept = true
++    check toolReplyKept
++    check agent.lastContextManifest.isSome
++    check agent.lastContextManifest.get().selectedMessageIds.len > 0
++    check agent.lastContextManifest.get().estimatedPromptTokens <=
++      agent.lastContextManifest.get().usableInputBudget
++    let manifests = agent.storage.listRecords({srkContextManifest})
++    check manifests.len == 2 # Only final requests, not intermediate history projections.
++    check manifests[0].payload["includedFragments"][0]["revision"].getStr() == original.revision
++    check manifests[1].payload["includedFragments"][0]["revision"].getStr() != original.revision
++    discard store.putContextSource("recovery.md", "RTO_SECONDS: 45")
++    let nextReply = agent.runSync("What is RTO_SECONDS?")
++    check nextReply.status == rsCompleted
++    check provider.captures.len == 3
++    check agent.lastContextManifest.get().includedFragments.len == 1
++    check agent.lastContextManifest.get().includedFragments[0].sourceUri == "recovery.md"
++
++  test "irrelevant tool schemas do not exhaust the generic history budget before selection":
++    let store = newAutonomousContextStore()
++    discard store.putContextSource("source", "RETENTION_DAYS: 400")
++    var request = store.contextRequest("RETENTION_DAYS", 2048, 128)
++    request.relevantToolNames = @["small"]
++    let small = Tool(name: "small", description: "small", schema: %*{
++      "type": "object", "properties": {}}, securityLevel: secStandard, permissions: {tpSafe},
++      action: proc(args: JsonNode): Future[string] {.async.} = return "ok")
++    let huge = Tool(name: "irrelevant", description: repeat("heavy schema description ", 2000),
++      schema: %*{"type": "object", "properties": {}}, securityLevel: secStandard,
++      permissions: {tpSafe}, action: proc(args: JsonNode): Future[string] {.async.} = return "ok")
++    var options = defaultGenerationOptions()
++    options.maxTokens = some(128)
++    let provider = SchemaCapturingContextProvider(options: options)
++    let agent = newAgent(provider = provider, tools = [small, huge],
++      config = AgentConfig(enableTracing: false, maxContextTokens: 2048))
++    let prepared = request.prepareContext(toolsSchema = agent.getEffectiveToolsSchema(), provider = provider)
++    check prepared.ok
++    agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest = request
++    let reply = agent.runSync("RETENTION_DAYS")
++    check reply.status == rsCompleted
++    check provider.schemas.len == 1
++    if provider.schemas.len == 1:
++      check provider.schemas[0].len == 1
++      check provider.schemas[0][0]["function"]["name"].getStr() == "small"
++    check agent.lastContextManifest.isSome
++    if agent.lastContextManifest.isSome:
++      let manifest = agent.lastContextManifest.get()
++      check manifest.selectedToolNames == @["small"]
++      check manifest.omittedToolNames == @["irrelevant"]
++      check manifest.estimatedPromptTokens <= manifest.usableInputBudget
++
++  test "optional completed dialogue yields to live evidence without changing retained history":
++    # Cover both starvation (ok but no fragment) and false indispensable failure.
++    for repetitions in [1625, 1725]:
++      let store = newAutonomousContextStore()
++      discard store.putContextSource("source", "RETENTION_DAYS: 400")
++      var options = defaultGenerationOptions()
++      options.maxTokens = some(128)
++      let provider = CapturingContextProvider(options: options)
++      var cfg = AgentConfig(enableTracing: false, maxContextTokens: 2048)
++      cfg.contextBudget.compactionTriggerRatio = 1.0
++      let agent = newAgent(provider = provider, config = cfg)
++      let oldText = "OLD_COMPLETED_TURN_WITNESS " & repeat("old ", repetitions)
++      let oldUser = agent.session.appendMessage(userMsg(oldText))
++      let oldAssistant = agent.session.appendMessage(assistantMsg("old completed answer"))
++      var preparations = 0
++      agent.contextRequestFactory = proc(active: Agent): DecisionContextRequest =
++        inc preparations
++        store.contextRequest("What is RETENTION_DAYS?", 2048, 128)
++      let reply = agent.runSync("What is RETENTION_DAYS?")
++      check reply.status == rsCompleted
++      check preparations == 1
++      var transmitted = ""
++      for message in provider.captured: transmitted.add(message.content & "\n")
++      check "RETENTION_DAYS: 400" in transmitted
++      check "What is RETENTION_DAYS?" in transmitted
++      check "OLD_COMPLETED_TURN_WITNESS" notin transmitted
++      check agent.lastContextManifest.isSome
++      if agent.lastContextManifest.isSome:
++        let manifest = agent.lastContextManifest.get()
++        check manifest.includedFragments.len == 1
++        check oldUser.turnId in manifest.omittedTurnIds
++        check oldUser.messageId notin manifest.selectedMessageIds
++        check oldAssistant.messageId notin manifest.selectedMessageIds
++        var counted = 0
++        for message in provider.captured: counted += estimateMessageTokens(provider, message)
++        check counted == manifest.estimatedPromptTokens
++        check counted <= manifest.usableInputBudget
++      var oldUserRetained = false
++      var oldAssistantRetained = false
++      for entry in agent.session.entries:
++        if entry.messageId == oldUser.messageId:
++          check entry.message.content == oldText
++          oldUserRetained = true
++        if entry.messageId == oldAssistant.messageId:
++          check entry.message.content == "old completed answer"
++          oldAssistantRetained = true
++      check oldUserRetained and oldAssistantRetained
++      let manifests = agent.storage.listRecords({srkContextManifest})
++      check manifests.len == 1 # Only the final prepared request, not failed retries.
++      if manifests.len == 1 and agent.lastContextManifest.isSome:
++        check manifests[0].payload["manifestId"].getStr() == agent.lastContextManifest.get().manifestId
++        check manifests[0].payload["includedFragments"].len == 1
+diff --git a/tests/test_simple_procedures.nim b/tests/test_simple_procedures.nim
+new file mode 100644
+index 0000000..aafb916
+--- /dev/null
++++ b/tests/test_simple_procedures.nim
+@@ -0,0 +1,158 @@
++## Focused public-API recipe: existing procedure, policies, checkpoints and journal.
++import std/[os, osproc, strutils, unittest]
++import nimagent
++import ../examples/example_procedure_resume
++
++type
++  DiagnosisProvider = ref object of LLMProvider
++    calls: int
++  DiagnosisThenDeterministic = ref object of TaskPolicy
++    model: LLMProcedurePolicy
++    deterministic: DeterministicPolicy
++
++method generate(p: DiagnosisProvider, messages: seq[Message], toolsSchema: JsonNode = nil,
++    forceJson: bool = false): Future[Message] {.async.} =
++  inc p.calls
++  return assistantMsg("", @[ToolCall(id: "diagnose-fixture", name: "diagnose", arguments: "{}")],
++    TokenUsage(promptTokens: 11, completionTokens: 3, totalTokens: 14, isReported: true))
++
++method decide(p: DiagnosisThenDeterministic, procedure: Procedure, view: TaskStateView): PolicyDecision =
++  if not view.isStepVerified("diagnose") and view.latestUnverifiedAttempt("diagnose").isNone:
++    p.model.decide(procedure, view)
++  else:
++    p.deterministic.decide(procedure, view)
++
++proc fixtureTool(name, output: string): Tool =
++  Tool(name: name, description: "deterministic observation fixture", schema: %*{
++    "type": "object", "properties": {"suspected": {"type": "string"}}},
++    securityLevel: secStandard, permissions: {tpSafe, tpReadOnly},
++    action: proc(args: JsonNode): Future[string] {.async.} = return output)
++
++proc diagnosticAgent(observed = "backend", provider: LLMProvider = nil): Agent =
++  newAgent(offline = provider == nil, provider = provider,
++    config = AgentConfig(enableTracing: false), tools = [
++      fixtureTool("diagnose", "cache"), fixtureTool("verifyDiagnosis", observed),
++      fixtureTool("checkBackend", "confirmed")])
++
++proc tempRoot(tag: string): string =
++  result = getTempDir() / ("nimagent_f3_" & tag & "_" & $getCurrentProcessId())
++  createDir(result)
++
++proc effectProcedure(reconcileReceipt: bool, root: string): Procedure =
++  var reconcile: proc(v: TaskStateView, a: ActionRecord): Option[StepCheckOutcome] {.closure.} = nil
++  if reconcileReceipt:
++    reconcile = proc(v: TaskStateView, a: ActionRecord): Option[StepCheckOutcome] =
++      if fileExists(root / "effect.receipt") and readFile(root / "effect.receipt") == "committed-v1":
++        some(passOutcome("durable receipt confirms effect", criterion = "receipt_matches",
++          proofRef = "effect.receipt", proofVersion = "committed-v1"))
++      else: none(StepCheckOutcome)
++  newProcedure("receipt-procedure", "Confirm one effect before completion", @[
++    newProcedureStep("effect", "Commit once", referencedTools = @["commitEffect"],
++      isApplicable = proc(v: TaskStateView): bool = not v.isStepVerified("effect"),
++      proposeAction = proc(v: TaskStateView): ProposedToolAction =
++        ProposedToolAction(toolName: "commitEffect", arguments: %*{}),
++      verify = proc(v: TaskStateView, a: Option[StepAttemptRecord]): StepCheckOutcome =
++        if a.isSome and a.get.rawOutput == "committed": passOutcome("effect confirmed")
++        else: failCheckOutcome("effect not confirmed"),
++      reconcile = reconcile)])
++
++proc effectAgent(root: string, crash: bool, storage: StorageBackend): Agent =
++  var cfg = defaultConfig()
++  cfg.enableTracing = false
++  cfg.workspaceRoot = root
++  let tool = Tool(name: "commitEffect", description: "fixture: append one durable effect",
++    schema: %*{"type": "object", "properties": {}}, securityLevel: secStandard,
++    permissions: {tpSafe}, action: proc(args: JsonNode): Future[string] {.async.} =
++      let count = if fileExists(root / "effect.count"): parseInt(readFile(root / "effect.count")) else: 0
++      writeFile(root / "effect.count", $(count + 1))
++      writeFile(root / "effect.receipt", "committed-v1")
++      if crash:
++        proc c_exit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
++        c_exit(41)
++      return "committed")
++  newAgent(offline = true, tools = [tool], storage = storage, config = cfg)
++
++# A real child process exits after its effect, before dispatch records completion.
++if paramCount() == 2 and paramStr(1) == "--crash-dir":
++  let root = paramStr(2)
++  let storage = newFileStorageBackend(root / "store", "F3-indeterminate", syncPolicy = sspFsync)
++  discard waitFor effectAgent(root, true, storage).runProcedure(effectProcedure(false, root))
++  quit(42)
++
++suite "Simple revisable procedures through the public facade":
++  test "simple path uses two observations without a model or an imposed planning step":
++    resetProviderInstantiationCount()
++    let agent = diagnosticAgent("cache")
++    let result = waitFor agent.runProcedure(newDiagnosticProcedure())
++    check result.status == tosCompleted
++    check result.businessStatus == bcsPassed
++    check result.state.verifiedSteps == @["diagnose", "verify"]
++    check result.state.budget.toolCallsUsed == 2
++    check result.state.budget.inferenceAttempts == 0
++    check providerInstantiationCount() == 0
++
++  test "contradiction changes the next admissible action before accepting the diagnosis":
++    let result = waitFor diagnosticAgent().runProcedure(newDiagnosticProcedure())
++    check result.status == tosCompleted
++    check result.businessStatus == bcsPassed
++    check result.state.toView().getObservationBool("contradiction")
++    check result.state.verifiedSteps == @["diagnose", "verify", "check_backend"]
++    check result.state.budget.toolCallsUsed == 3
++
++  test "only the uncertain diagnosis requests a model; deterministic verification retains the budget":
++    let provider = DiagnosisProvider(options: defaultGenerationOptions())
++    let agent = diagnosticAgent(provider = provider)
++    let procedure = newDiagnosticProcedure()
++    let state = newTaskState(procedure, budget = initTaskBudget(maxSteps = 12,
++      maxToolCalls = 3, maxInferences = 1, maxTotalTokens = 20))
++    let policy = DiagnosisThenDeterministic(id: "diagnosis-only-model", source: dsDeterministic,
++      model: newLLMProcedurePolicy(), deterministic: newDeterministicPolicy())
++    let result = waitFor agent.runTask(procedure, policy = policy, state = state)
++    check result.status == tosCompleted
++    check provider.calls == 1
++    check result.state.budget.inferenceAttempts == 1
++    check result.state.budget.tokensUsed.totalTokens == 14
++    check result.state.budget.toolCallsUsed == 3
++    check result.state.verifiedSteps == @["diagnose", "verify", "check_backend"]
++
++  test "confirmed effect is not repeated after controlled stop and portable checkpoint resume":
++    let root = tempRoot("confirmed")
++    defer: removeDir(root)
++    let firstStore = newFileStorageBackend(root / "store", "F3-confirmed", syncPolicy = sspFsync)
++    let firstAgent = effectAgent(root, false, firstStore)
++    let procedure = effectProcedure(false, root)
++    let result = waitFor firstAgent.runProcedure(procedure, stopAfterStep = "effect")
++    check result.status == tosSuspended
++    check result.state.verifiedSteps == @["effect"]
++    firstAgent.exportTaskCheckpoint(result.state, root / "checkpoint.json")
++    firstStore.close()
++    let secondStore = newFileStorageBackend(root / "store", "F3-confirmed", syncPolicy = sspFsync)
++    defer: secondStore.close()
++    let secondAgent = effectAgent(root, false, secondStore)
++    let resumed = waitFor secondAgent.resumeFromCheckpoint(root / "checkpoint.json",
++      newProcedureRegistry([procedure]), root)
++    check resumed.status == tosCompleted
++    check resumed.state.budget.toolCallsUsed == result.state.budget.toolCallsUsed
++    check readFile(root / "effect.count") == "1"
++
++  test "crashed effect remains indeterminate until a passive receipt reconciliation confirms it":
++    let root = tempRoot("indeterminate")
++    defer: removeDir(root)
++    let (_, code) = execCmdEx(quoteShell(getAppFilename()) & " --crash-dir " & quoteShell(root))
++    check code == 41
++    let storage = newFileStorageBackend(root / "store", "F3-indeterminate", syncPolicy = sspFsync)
++    defer: storage.close()
++    let agent = effectAgent(root, false, storage)
++    let unresolved = waitFor agent.runProcedure(effectProcedure(false, root))
++    check unresolved.status == tosNeedsReconciliation
++    check unresolved.pendingReconciliationActions.len == 1
++    check unresolved.state.verifiedSteps.len == 0
++    check readFile(root / "effect.count") == "1"
++    let stillUnresolved = waitFor agent.runProcedure(effectProcedure(false, root))
++    check stillUnresolved.status == tosNeedsReconciliation
++    check readFile(root / "effect.count") == "1"
++    let reconciled = waitFor agent.runProcedure(effectProcedure(true, root))
++    check reconciled.status == tosCompleted
++    check reconciled.state.verifiedSteps == @["effect"]
++    check agent.journal.indeterminateActions().len == 0
++    check readFile(root / "effect.count") == "1"
+diff --git a/tests/test_work_tools.nim b/tests/test_work_tools.nim
+new file mode 100644
+index 0000000..695ffa2
+--- /dev/null
++++ b/tests/test_work_tools.nim
+@@ -0,0 +1,175 @@
++## Acceptance of reusable work tools through the shared dispatch, without Code Zero apps.
++import std/[os, strutils, json, options, unittest, osproc]
++import nimagent
++import nimagent/worktools
++
++type FailingArtifactStorage = ref object of MemoryStorageBackend
++method putArtifact(b: FailingArtifactStorage,
++  sessionId, runId, actionId, toolName, rawContent, status: string,
++  exitCode: Option[int] = none(int), preferredArtifactId: string = ""): StoredArtifactMeta =
++  raiseStorageError("fixture artifact write failure")
++method getArtifactMeta(b: FailingArtifactStorage, artifactId: string): Option[StoredArtifactMeta] =
++  raiseStorageError("fixture artifact metadata failure")
++
++let root = getTempDir() / ("work_tools_F1_" & $getCurrentProcessId())
++createDir(root)
++let repo = root / "repo"
++createDir(repo)
++writeFile(repo / "sample.txt", "first line\nNEEDLE_VALUE: 42\nlast line\n")
++writeFile(repo / "readonly.txt", "readable, never writable\n")
++writeFile(repo / "private.txt", "not in narrow read mandate\n")
++writeFile(repo / "big.txt", repeat("x", 1280))
++writeFile(repo / "emit.py", """import os, sys, time
++mode = sys.argv[1]
++if mode == 'ok':
++    sys.stdout.write('OUT\\n'); sys.stdout.flush()
++    sys.stderr.write('ERR\\n'); sys.stderr.flush()
++elif mode == 'fail':
++    sys.stderr.write('failure witness\\n'); sys.exit(7)
++elif mode == 'large':
++    sys.stdout.write('a' * 1500); sys.stderr.write('b' * 1500)
++elif mode == 'limit':
++    while True: os.write(1, b'z' * 4096)
++elif mode == 'drift':
++    open('sample.txt', 'w').write('command changed tracked source\n')
++elif mode == 'timeout':
++    print('before timeout', flush=True)
++    time.sleep(30)
++""")
++for args in [@["init", "-q"], @["config", "user.name", "F1 fixture"],
++             @["config", "user.email", "fixture@example.invalid"], @["add", "."],
++             @["commit", "-q", "-m", "fixture"]]:
++  # Test fixture setup only, argv through Python avoids shell interpolation of paths.
++  var pythonArgs = @[
++    "-c", "import subprocess,sys; subprocess.run(['git','-C',sys.argv[1],*sys.argv[2:]],check=True)", repo]
++  pythonArgs.add(args)
++  # Host setup uses the same executable/argv invocation helper exposed by stdlib.
++  let p = startProcess("python3", args = pythonArgs, options = {poUsePath})
++  doAssert p.waitForExit() == 0
++  p.close()
++
++let session = newSession(sessionId = "F1-acceptance")
++var limits = defaultWorkToolLimits()
++limits.maxFileBytes = 1024
++limits.maxReadBytes = 32
++limits.maxReadLines = 2
++limits.maxSearchResults = 2
++limits.maxSearchFiles = 10
++limits.maxInlineOutputBytes = 40
++limits.maxCommandOutputBytes = 4096
++let tools = newWorkTools(repo, session,
++  modifiableFiles = @["sample.txt"], readableFiles = @["readonly.txt", "big.txt"],
++  readablePrefixes = @[],
++  commands = @[
++    approvedCommand("ok", "python3", @["emit.py", "ok"]),
++    approvedCommand("fail", "python3", @["emit.py", "fail"]),
++    approvedCommand("large", "python3", @["emit.py", "large"]),
++    approvedCommand("limit", "python3", @["emit.py", "limit"]),
++    approvedCommand("timeout", "python3", @["emit.py", "timeout"], timeoutMs = 50),
++    approvedCommand("missing", "/missing-F1-executable"),
++    approvedCommand("drift", "python3", @["emit.py", "drift"])
++  ], stateDir = root / "state", limits = limits)
++let agent = newAgent(offline = true, session = session, tools = tools,
++  config = AgentConfig(enableTracing: false))
++
++proc invoke(name: string, args: JsonNode): JsonNode =
++  let dispatched = waitFor agent.dispatchToolCall(
++    ToolCall(id: "F1-" & name, name: name, arguments: $args), "fixture", "F1-run",
++    decisionSource = "deterministic")
++  doAssert dispatched.state == asCompleted, dispatched.rawOutput
++  parseJson(dispatched.rawOutput)
++
++suite "Reusable working tools, public namespace and shared dispatch":
++  test "read/search bounds, exact revisions and scope refusal":
++    expect ValueError:
++      discard newWorkTools(repo, session, stateDir = repo / "unsafe-state")
++    let read = invoke(WorkReadToolName, %*{"path": "sample.txt", "maxBytes": 9999, "maxLines": 9999})
++    check read["status"].getStr() == "ok"
++    check read["content"].getStr().len <= limits.maxReadBytes
++    check read["returnedLines"].getInt() <= limits.maxReadLines
++    check read["revision"].getStr().len == 64
++    let exhausted = invoke(WorkReadToolName, %*{"path": "sample.txt", "startLine": high(int)})
++    check exhausted["status"].getStr() == "ok"
++    check exhausted["content"].getStr().len == 0
++    check exhausted["returnedLines"].getInt() == 0
++    let hits = invoke(WorkSearchToolName, %*{"query": "NEEDLE_VALUE"})
++    check hits["hitCount"].getInt() == 1
++    check hits["snippetBytes"].getInt() <= limits.maxReadBytes
++    check hits["hits"][0]["revision"] == read["revision"]
++    check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
++    check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
++
++  test "revision-checked edit preserves a newer edit and uses the patch profile":
++    let before = invoke(WorkReadToolName, %*{"path": "sample.txt"})
++    writeFile(repo / "sample.txt", "newer edit\nNEEDLE_VALUE: 43\n")
++    let stale = invoke(WorkEditToolName, %*{"path": "sample.txt", "expectedRevision": before["revision"],
++      "oldText": "42", "newText": "44"})
++    check stale["status"].getStr() == "stale_revision"
++    check "43" in readFile(repo / "sample.txt")
++    let current = invoke(WorkReadToolName, %*{"path": "sample.txt"})
++    let edited = invoke(WorkEditToolName, %*{"path": "sample.txt", "expectedRevision": current["revision"],
++      "oldText": "43", "newText": "44"})
++    check edited["status"].getStr() == "ok"
++    check edited["applied"].getBool()
++    check "44" in readFile(repo / "sample.txt")
++    check edited["artifactId"].getStr() in session.artifactIds
++    let readonly = invoke(WorkReadToolName, %*{"path": "readonly.txt"})
++    check readonly["content"].getStr() == readFile(repo / "readonly.txt")
++    check readonly["revision"].getStr() == sha256Hex(readonly["content"].getStr())
++    let noRoomForLf = invoke(WorkReadToolName, %*{"path": "readonly.txt", "maxBytes": readFile(repo / "readonly.txt").len - 1})
++    check noRoomForLf["truncated"].getBool()
++    check invoke(WorkEditToolName, %*{"path": "readonly.txt", "expectedRevision": readonly["revision"],
++      "oldText": "readable", "newText": "changed"})["status"].getStr() == "denied"
++
++  test "command streams, failure, timeout and hard capture limit remain distinct":
++    let ok = invoke(WorkCommandToolName, %*{"commandId": "ok"})
++    check ok["status"].getStr() == "ok"
++    check ok["stdout"].getStr() == "OUT\\n"
++    check ok["stderr"].getStr() == "ERR\\n"
++    let failed = invoke(WorkCommandToolName, %*{"commandId": "fail"})
++    check failed["status"].getStr() == "failed"
++    check failed["exitCode"].getInt() == 7
++    check invoke(WorkCommandToolName, %*{"commandId": "timeout"})["status"].getStr() == "timed_out"
++    let capped = invoke(WorkCommandToolName, %*{"commandId": "limit"})
++    check capped["status"].getStr() == "output_limit"
++    check capped["outputLimitExceeded"].getBool()
++    let raw = parseJson(session.storage.getArtifactRaw(capped["artifactId"].getStr()))
++    check raw["stdout"].getStr().len + raw["stderr"].getStr().len <= limits.maxCommandOutputBytes
++    check invoke(WorkCommandToolName, %*{"commandId": "missing"})["status"].getStr() == "launch_failed"
++    check invoke(WorkCommandToolName, %*{"commandId": "unapproved"})["status"].getStr() == "denied"
++
++  test "large structured output is inspectable by the standard session artifact reader":
++    let large = invoke(WorkCommandToolName, %*{"commandId": "large"})
++    check large["stdout"].getStr().len + large["stderr"].getStr().len <= limits.maxInlineOutputBytes
++    check large["inlineTruncated"].getBool()
++    let id = large["artifactId"].getStr()
++    check id in session.artifactIds
++    let raw = parseJson(session.storage.getArtifactRaw(id))
++    check raw["stdout"].getStr().len == 1500
++    check raw["stderr"].getStr().len == 1500
++    let read = waitFor agent.dispatchToolCall(ToolCall(id: "F1-artifact", name: ArtifactReadToolName,
++      arguments: $(%*{"artifactId": id})), "fixture", "F1-run", decisionSource = "deterministic")
++    check read.state == asCompleted
++    check "workCommand" in read.rawOutput or "stdout" in read.rawOutput
++
++  test "command argv and directories remain host-declared; direct model overrides fail validation":
++    let bad = waitFor agent.dispatchToolCall(ToolCall(id: "F1-overrides", name: WorkCommandToolName,
++      arguments: $(%*{"commandId": "ok", "args": ["-c", "malicious"]})), "fixture", "F1-run")
++    check bad.state == asDenied
++    check bad.errorKind == ekValidation
++    let changed = invoke(WorkCommandToolName, %*{"commandId": "drift"})
++    check changed["status"].getStr() == "indeterminate"
++    check not changed["worktreeExclusiveVerified"].getBool()
++
++  test "durable artifact failures propagate during calls and history reconstruction":
++    let broken = newSession(sessionId = "F1-storage-failure", storage = FailingArtifactStorage())
++    let brokenAgent = newAgent(offline = true, session = broken,
++      tools = newWorkTools(repo, broken, modifiableFiles = @["sample.txt"],
++        commands = @[approvedCommand("ok", "python3", @["emit.py", "ok"])], stateDir = root / "broken-state"),
++      config = AgentConfig(enableTracing: false))
++    expect StorageError:
++      discard waitFor brokenAgent.dispatchToolCall(ToolCall(id: "storage-failure", name: WorkCommandToolName,
++        arguments: $(%*{"commandId": "ok"})), "fixture", "F1-storage-failure")
++    discard broken.appendMessage(toolMsg("{\"artifactId\":\"missing\"}", "replay", WorkCommandToolName))
++    expect StorageError:
++      discard newWorkTools(repo, broken, modifiableFiles = @["sample.txt"], stateDir = root / "replay-state")
+diff --git a/tests/wave1_acceptance.py b/tests/wave1_acceptance.py
+new file mode 100644
+index 0000000..50d14bd
+--- /dev/null
++++ b/tests/wave1_acceptance.py
+@@ -0,0 +1,145 @@
++"""Installed external consumer acceptance for composable work/context/procedure APIs.
++
++No model, server, or third-party Python package. Consumer fixtures use the public
++SDK. Source and installed-package locations are separate and the install source
++is moved before any compilation. --baseline-only qualifies the starting facade.
++"""
++import argparse
++import hashlib
++import io
++import json
++import os
++from pathlib import Path
++import re
++import shutil
++import subprocess
++import tarfile
++import tempfile
++import time
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def command(args, cwd, env):
++    start = time.monotonic()
++    result = subprocess.run(list(map(str, args)), cwd=cwd, env=env, text=True,
++                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240)
++    if result.returncode:
++        raise AssertionError(f"command failed ({result.returncode}): {args}\n{result.stdout}")
++    return result.stdout, round(time.monotonic() - start, 3)
++
++
++def sdk_imports(source):
++    imports = set()
++    for line in source.read_text().splitlines():
++        if line.startswith("import "):
++            imports.update(re.findall(r"\bnimagent(?:/[A-Za-z0-9_/]+)?", line))
++    return sorted(imports)
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--source-repo", type=Path, default=ROOT)
++    parser.add_argument("--report", type=Path, default=ROOT / "build/Q/wave1-evidence.json")
++    parser.add_argument("--baseline-only", action="store_true")
++    parser.add_argument("--worktools-only", action="store_true")
++    parser.add_argument("--only", choices=["quickstart", "procedure-example", "procedure-contracts", "worktools", "context-only", "context", "composed"])
++    args = parser.parse_args()
++    source_repo = args.source_repo.resolve()
++    env = os.environ.copy()
++    for key in list(env):
++        if key.endswith("API_KEY") or key.startswith("NIMAGENT_COSTS_"):
++            env.pop(key)
++    revision, _ = command(["git", "rev-parse", "HEAD"], source_repo, env)
++    version, _ = command(["nim", "--version"], source_repo, env)
++    evidence = {"revision": revision.strip(), "nim_version": version.splitlines()[0],
++                "baseline_only": args.baseline_only, "worktools_only": args.worktools_only, "installed_source_moved": False,
++                "real_model_calls": 0, "scope": "deterministic consumer fixtures, no reasoning benchmark",
++                "checks": []}
++    with tempfile.TemporaryDirectory(prefix="nimagent-wave1-consumer-") as directory:
++        directory = Path(directory).resolve()
++        assert not directory.is_relative_to(source_repo), "TMPDIR must be outside source checkout"
++        source = directory / "install-source"
++        source.mkdir()
++        archive = subprocess.check_output(["git", "archive", "--format=tar", revision.strip()], cwd=source_repo)
++        with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
++            stream.extractall(source, filter="data")
++        packages = directory / "packages"
++        install_log, _ = command(["nimble", f"--nimbleDir:{packages}", "-y", "install"], source, env)
++        installed = next((packages / "pkgs2").glob("nimagent-*/nimagent.nim")).parent
++        retired_source = directory / "install-source-retired"
++        source.rename(retired_source)
++        evidence["installed_source_moved"] = True
++        consumer = directory / "consumer"
++        consumer.mkdir()
++        assert not consumer.is_relative_to(source_repo)
++        for path in (retired_source / "tests/consumers/wave1").glob("*.nim"):
++            shutil.copy2(path, consumer / path.name)
++        for folder, name in [("examples", "example_procedure_resume.nim"),
++                             ("tests", "test_simple_procedures.nim")]:
++            origin = retired_source / folder / name
++            if origin.exists():
++                (consumer / folder).mkdir(exist_ok=True)
++                shutil.copy2(origin, consumer / folder / name)
++        programs = [("quickstart", "quickstart.nim", "PASS quickstart: 42")]
++        if (consumer / "examples/example_procedure_resume.nim").exists():
++            programs += [("procedure-example", "examples/example_procedure_resume.nim", "check_backend"),
++                         ("procedure-contracts", "tests/test_simple_procedures.nim", "[OK]")]
++        if not args.baseline_only:
++            programs += [("worktools", "worktools_contracts.nim", "PASS working-tool contracts")]
++        if not args.baseline_only and not args.worktools_only:
++            # Reuse public entrypoints; context and composition need the integrated candidates.
++            programs += [("context-only", "context_only.nim", "PASS context-only"),
++                         ("context", "context_contracts.nim", "PASS context contracts"),
++                         ("composed", "composed.nim", "PASS composed wave1")]
++        if not args.baseline_only and not args.worktools_only:
++            assert len(programs) == 7, "Full wave1 qualification requires the procedure example and contracts"
++        if args.only:
++            programs = [entry for entry in programs if entry[0] == args.only]
++            assert programs, "Requested program is not enabled in this phase"
++        for profile, flags in [("offline", ["-d:nimagentProfile=offline", "-u:ssl"]),
++                               ("standard", ["-d:ssl"])]:
++            for name, program, marker in programs:
++                path = consumer / program
++                assert path.exists(), f"missing consumer: {program}"
++                imports = sdk_imports(path)
++                assert set(imports) <= {"nimagent", "nimagent/worktools", "nimagent/context"}, imports
++                cache = directory / f"cache-{profile}-{name}"
++                binary = consumer / f"{profile}-{name}"
++                cmd = ["nim", "c", "--processing:filenames", "--listFullPaths:on", *flags,
++                       f"--nimblePath:{packages / 'pkgs2'}", f"--nimcache:{cache}",
++                       f"-o:{binary}", program]
++                log, compile_seconds = command(cmd, consumer, env)
++                output, run_seconds = command([binary], consumer, env)
++                assert marker in output, output
++                if name == "procedure-contracts":
++                    assert output.count("[OK]") == 5 and "[FAILED]" not in output, output
++                modules = sorted(set(re.findall(r"import: (.+\.nim) \[Processing\]", log)))
++                sdk_modules = sorted(str(Path(p).relative_to(installed)) for p in modules if str(installed) in p)
++                assert not any("codezero/agent_app.nim" in p or "nimagent/deep" in p or
++                               "nimagent/lab/" in p or "sql_store.nim" in p for p in sdk_modules), sdk_modules
++                if name == "context-only":
++                    assert not any(p in sdk_modules for p in ["nimagent/agent.nim",
++                        "nimagent/core/runtime.nim", "nimagent/core/execution.nim",
++                        "nimagent/core/task_runtime.nim"]), sdk_modules
++                if profile == "offline":
++                    assert not any("httpclient" in p or "openssl" in p for p in modules), modules
++                    assert "nimagent/memory/vector_memory.nim" not in sdk_modules, sdk_modules
++                linked, _ = command(["ldd", binary], consumer, env)
++                if profile == "offline":
++                    assert "libssl" not in linked and "libsqlite" not in linked, linked
++                entry = {"name": name, "profile": profile, "explicit_sdk_imports": imports,
++                         "sdk_module_count": len(sdk_modules), "total_module_count": len(modules),
++                         "sdk_modules": sdk_modules, "binary_bytes": binary.stat().st_size,
++                         "compile_seconds": compile_seconds, "run_seconds": run_seconds,
++                         "output": output.strip(), "linked": linked.strip(), "exit_code": 0,
++                         "consumer_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
++                evidence["checks"].append(entry)
++                print(f"PASS {profile}/{name}: SDK imports={len(imports)} modules={len(sdk_modules)}/{len(modules)}", flush=True)
++    args.report.parent.mkdir(parents=True, exist_ok=True)
++    args.report.write_text(json.dumps(evidence, indent=2) + "\n")
++    print("PASS installed external wave1 consumers:", args.report)
++
++
++if __name__ == "__main__":
++    main()

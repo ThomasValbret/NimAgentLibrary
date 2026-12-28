@@ -1,0 +1,17 @@
+{
+  "number": 541,
+  "version": "aab2a8a335b3c0757364c587d1d0add6a1b144f5",
+  "environment": "system",
+  "command": [
+    "python3",
+    "scripts/qa/catalogue_recover_report.py",
+    "--card",
+    "540",
+    "--plan-sha256",
+    "b7998704734fc62ac144b2dde253b52a0738c540b8a20ba1c14062df62900926",
+    "--source-run",
+    "run-20261226T061458-ffe6657220943706"
+  ],
+  "timeout_seconds": 1800,
+  "stop_on_error": true
+}

@@ -1,0 +1,599 @@
+{
+  "base": "8cfb6d6474975e4e2ac521e1254cc9334bd02623",
+  "geminiSource": "f183e7ccdac7ec0c19da76299478693e70638805",
+  "sourceSha": "edf76804cb506c4edcf99e43ee2e70a0955d7d57",
+  "prs": [
+    34,
+    35
+  ],
+  "command": "bash scripts/qa/integration_ci.sh",
+  "exit": 0,
+  "environment": "Nim 2.4.0, Linux amd64, Docker network none, HTTP loopback fixtures",
+  "realProviderPosts": 0,
+  "spendEUR": 0,
+  "authorizedCeilingEUR": 2,
+  "liveInference": "Skipped by design. The recipe's static skip label does not reflect the authorized ceiling for this run.",
+  "geminiTargetedSuites": {
+    "test_normalization": {
+      "ok": 19,
+      "failed": 0,
+      "skipped": []
+    },
+    "test_providers_protocol": {
+      "ok": 10,
+      "failed": 0,
+      "skipped": []
+    },
+    "test_run_result": {
+      "ok": 8,
+      "failed": 0,
+      "skipped": []
+    },
+    "test_runtime_invariants": {
+      "ok": 8,
+      "failed": 0,
+      "skipped": []
+    }
+  },
+  "geminiTransportObservations": {
+    "modes": [
+      "ReAct JSON",
+      "stream SSE"
+    ],
+    "bySource": {
+      "8cfb6d6474975e4e2ac521e1254cc9334bd02623": {
+        "complete": {
+          "status": "rsCompleted",
+          "code": "",
+          "text": "Finished",
+          "posts": 2,
+          "executions": 1
+        },
+        "truncated": {
+          "status": "rsCompleted",
+          "code": "",
+          "text": "Finished",
+          "posts": 2,
+          "executions": 1
+        },
+        "ambiguous": {
+          "status": "rsCompleted",
+          "code": "",
+          "text": "Finished",
+          "posts": 1,
+          "executions": 0
+        }
+      },
+      "f183e7ccdac7ec0c19da76299478693e70638805": {
+        "complete": {
+          "status": "rsCompleted",
+          "code": "",
+          "text": "Finished",
+          "posts": 2,
+          "executions": 1
+        },
+        "truncated": {
+          "status": "rsPartial",
+          "code": "output_truncated",
+          "text": "First",
+          "posts": 1,
+          "executions": 0
+        },
+        "ambiguous": {
+          "status": "rsFailed",
+          "code": "provider_error",
+          "text": "",
+          "posts": 0,
+          "executions": 0
+        }
+      },
+      "edf76804cb506c4edcf99e43ee2e70a0955d7d57": {
+        "complete": {
+          "status": "rsCompleted",
+          "code": "",
+          "text": "Finished",
+          "posts": 2,
+          "executions": 1
+        },
+        "truncated": {
+          "status": "rsPartial",
+          "code": "output_truncated",
+          "text": "First",
+          "posts": 1,
+          "executions": 0
+        },
+        "ambiguous": {
+          "status": "rsFailed",
+          "code": "provider_error",
+          "text": "",
+          "posts": 0,
+          "executions": 0
+        }
+      }
+    }
+  },
+  "anthropicMessagesJson": {
+    "modes": [
+      "Direct",
+      "ReAct"
+    ],
+    "store": "FileStorageBackend reopened by separate process",
+    "input": [
+      "text",
+      "image",
+      "tool_use",
+      "text"
+    ],
+    "partialText": "Début fin",
+    "toolExecutions": 0,
+    "resumedBefore": "Début fin",
+    "resumedAfter": [
+      "text",
+      "image",
+      "text"
+    ],
+    "oldHistoryWithoutParts": "PASS"
+  },
+  "exhaustive": {
+    "ok": 874,
+    "failed": 0,
+    "skipped": [
+      "[SKIPPED] independent reference filesystem server reads the expected local bytes"
+    ]
+  },
+  "integrationGates": {
+    "integration": [
+      {
+        "step": "isolation",
+        "exit": 0,
+        "logSha256": "d41611fbe362c51d48a51b69e4cf4a1e6fa240a9af1207e54355af513938f190"
+      },
+      {
+        "step": "toolchain",
+        "exit": 0,
+        "logSha256": "bf4a496f9b291066f97899e0aaddd96025c0e0898c32f4531b1ba1c974dbc2b2"
+      },
+      {
+        "step": "whitespace",
+        "exit": 0,
+        "logSha256": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a"
+      },
+      {
+        "step": "legal",
+        "exit": 0,
+        "logSha256": "cb77cb42c2b42b53f955c3da795702fb9a5a4def60f2db7c5ae8ad24274ce55b"
+      },
+      {
+        "step": "metadata",
+        "exit": 0,
+        "logSha256": "dc3707898bcb3f08c6f94c1ceca90259656065f8b7bc2b3bd3bb9e3725be5ef8"
+      },
+      {
+        "step": "sqlite",
+        "exit": 0,
+        "logSha256": "326af6e089501b1c0a24b5b2c24c423900abeb34a096d4520a703508afee1fa8"
+      },
+      {
+        "step": "exhaustive",
+        "exit": 0,
+        "logSha256": "8deada459dbb17308cb5a974ccc396e3ff86dc325b3ab215d28f4e0e291dde8c"
+      },
+      {
+        "step": "a1",
+        "exit": 0,
+        "logSha256": "fe23cb5c73f5bb7d275140d935b2edd0e6ba4f1e455fd403499fb6fb9aed686e"
+      },
+      {
+        "step": "a2",
+        "exit": 0,
+        "logSha256": "988f03d87805760a7875da25a01686b669d297f38dea1c18bf5c44c25547afc1"
+      },
+      {
+        "status": "SKIPPED",
+        "recipeMessage": "SKIPPED live inference: no authorized API budget"
+      }
+    ],
+    "A1": [
+      {
+        "step": "checkout",
+        "exit": 0,
+        "logSha256": "51bc9a682e095b0f153587ea75fee11345894348311f01ebdb38d1d6629c5089"
+      },
+      {
+        "step": "toolchain",
+        "exit": 0,
+        "logSha256": "9a37709fe9a31ab03620fe9a48eabf812657ad7abb7dc04638d71702a5701689"
+      },
+      {
+        "step": "network",
+        "exit": 0,
+        "logSha256": "d7376da42ddbb3c26d0fad358428939455bf87feca86f65d275e621db181733e"
+      },
+      {
+        "step": "whitespace",
+        "exit": 0,
+        "logSha256": "9d03e35cbb097cf9e9e6925e2c830c92edaee47786507f3e91e8436abce43a93"
+      },
+      {
+        "step": "test_autonomy_goals",
+        "exit": 0,
+        "logSha256": "b631ba363e74bc6128602c95556cf1fe2ee780c4647a9f775bf320c17377ef8e"
+      },
+      {
+        "step": "test_simple_procedures",
+        "exit": 0,
+        "logSha256": "89ef2e4e32acdead32c024589069a693cd1aad754187008d24b34fb3f98fcfb2"
+      },
+      {
+        "step": "test_sdk_simple_api",
+        "exit": 0,
+        "logSha256": "959af07a81979d5156fe681f4324c2c761ee4d2fd6b19c93a1fb0390e3400aff"
+      },
+      {
+        "step": "test_run_result",
+        "exit": 0,
+        "logSha256": "3bf66f747ed0fd2852e1d89142b24379f7d095ad8e9f470114df59d4f1beb072"
+      },
+      {
+        "step": "install",
+        "exit": 0,
+        "logSha256": "189f03e03603bba4791e2456f59767e5baab8a47b834dfd960788178e45aeefe"
+      },
+      {
+        "step": "offline_simple",
+        "exit": 0,
+        "logSha256": "768cbfb3d0bf8e64feb747f4bf6290714e09e0a59b08c52872a634e65ba8e1de"
+      },
+      {
+        "step": "offline_durable",
+        "exit": 0,
+        "logSha256": "053f3b62226bd22de90f92f12f1efb71868626b9411b945c99af159895d77aa0"
+      },
+      {
+        "step": "standard_simple",
+        "exit": 0,
+        "logSha256": "1ce90cdff1e121d7432fbab5a0c213b3b725aec0236048967baf4e71c5acdc35"
+      },
+      {
+        "step": "standard_durable",
+        "exit": 0,
+        "logSha256": "38046829d5e927cf62e372399e52293dc79fc2392d2413c16475a2c204d3478b"
+      },
+      {
+        "step": "openai_simple",
+        "exit": 0,
+        "logSha256": "04cf9fb96ccecdf48be40b4c324a8a9ef6a327e420f2e61bc8c2206a8f16c80f"
+      },
+      {
+        "step": "openai_durable",
+        "exit": 0,
+        "logSha256": "2978bc5b44e1ccd1fbb72ae12927317326170fb5d313dd8e6cec6a8d1d9c4b0c"
+      },
+      {
+        "step": "installed_simple",
+        "exit": 0,
+        "logSha256": "55f9b5c1e19fd56364e0b37dd589f94716fa0f5c1917373ae4889a3a95db1f81"
+      },
+      {
+        "step": "durable_process_one",
+        "exit": 0,
+        "logSha256": "5db72f0b33752f0b0bff51f2585a018d01c5ffd9e9762632ce033e015489fc2c"
+      },
+      {
+        "step": "durable_process_two",
+        "exit": 0,
+        "logSha256": "129d32a9dc2ecadeed1a84f706ed60a2b0657cfc60fe224482452547e1394e77"
+      },
+      {
+        "step": "examples",
+        "exit": 0,
+        "logSha256": "d51185d986c05c5e2ce613b81a49f4f67552e294b2ab915d27f26aa43acdeb98"
+      },
+      {
+        "status": "SKIPPED",
+        "recipeMessage": "SKIPPED live inference (deterministic campaign only)"
+      }
+    ],
+    "A2": [
+      {
+        "step": "isolation",
+        "exit": 0,
+        "logSha256": "512a1ecb5f0ae4d63fcfe85d0eaaec502b29801e6f605216ba21a36a61ddf5e0"
+      },
+      {
+        "step": "compiler",
+        "exit": 0,
+        "logSha256": "7966b6a1cd923841fbc3205836a1e1945111171c984079303b5bc5a93a96aec0"
+      },
+      {
+        "step": "diff",
+        "exit": 0,
+        "logSha256": "4b809008732840152c546ea7beedcaa877c63b9c0ad3851c03e938d5b16b080a"
+      },
+      {
+        "step": "test_work_tools",
+        "exit": 0,
+        "logSha256": "912f22fe39cb96d7f051f5c9eefad91c80470542d8b0d1e06f6c703b1c902a9f"
+      },
+      {
+        "step": "test_code_zero",
+        "exit": 0,
+        "logSha256": "37a0250e803b7457e247188f06dec7102224938c5be74c439df41e96f7719104"
+      },
+      {
+        "step": "test_core_and_cli",
+        "exit": 0,
+        "logSha256": "59cea73ca6d96133121a6df9e9efaa8cc00a9daf30f1d901ca5b8f4a3ee1b37e"
+      },
+      {
+        "step": "benchmark",
+        "exit": 0,
+        "logSha256": "4d9dcb5deebed738cc1af1457cf672b58c7b50e5b38e27bdc547739fc7bf1bd4"
+      },
+      {
+        "step": "install",
+        "exit": 0,
+        "logSha256": "264310f3f2a8413d845eaee4d38c8624d0646c51214d63b37f8edf2c2b6b85e8"
+      },
+      {
+        "step": "consumer_dependencies",
+        "exit": 0,
+        "logSha256": "7464a4ad6bbdda1a5c06bd1394307a56e459eac86bf058ad28d314ea75382060"
+      },
+      {
+        "step": "provider_turn_build",
+        "exit": 0,
+        "logSha256": "b53eb9444eb0ef973b897f975b896e34787a48fddf1ff718153c05aa9aae1a82"
+      },
+      {
+        "step": "provider_turn_recovery",
+        "exit": 0,
+        "logSha256": "2e17eb9db46ee5bd40837cb53e8c0676833e0a1174d7fc799b1db6fac78b7d4c"
+      },
+      {
+        "step": "usage_projection_build",
+        "exit": 0,
+        "logSha256": "a297cbb2b3f8e87d35c675ee59d914dc705194e0cc9a26dee1fc17c13a90de1b"
+      },
+      {
+        "step": "usage_projection_no_http",
+        "exit": 0,
+        "logSha256": "8e91b663657796bc0ee9bcb3f14e109533f730e5f2bca4e09f090733efb0ce3f"
+      },
+      {
+        "step": "usage_projection_record",
+        "exit": 0,
+        "logSha256": "b58b85f8809b66c1e8239856706148e5d9e61c6df1f37821731f023890952ea3"
+      },
+      {
+        "step": "usage_projection_drain",
+        "exit": 0,
+        "logSha256": "d41e0c270f201d817bf206a1b657b228bfdc355d5b12d57fffc8977ffd475153"
+      },
+      {
+        "step": "usage_bridge_offline",
+        "exit": 0,
+        "logSha256": "8782c600a8384ec851ff6bad6db7380f7a888c5c2f05e6a6458b4b95edb6a383"
+      },
+      {
+        "step": "usage_bridge_openai",
+        "exit": 0,
+        "logSha256": "8c06c3a5c101f50f8789b11952716024b8643c7993fbe0b9f48fab8488e871c5"
+      },
+      {
+        "step": "usage_bridge_standard",
+        "exit": 0,
+        "logSha256": "1854f10555a1d31ca2fe5fa185ea02d980aa24418b19e1c99ea0f76a3ee07321"
+      },
+      {
+        "step": "b3_installed_lookup",
+        "exit": 0,
+        "logSha256": "73fcd5ad2eb145c35975b6d7773551e28a517ae55574199ab6694faed8bf7218"
+      },
+      {
+        "step": "b3_installed_build",
+        "exit": 0,
+        "logSha256": "9c0e7351a345f81fbe5d696713ef56ea2f17ce4bdc2b0c12806e9e7d3891e3eb"
+      },
+      {
+        "step": "corrective_editor",
+        "exit": 0,
+        "logSha256": "069a950441469a1d6c3771862debbab75a2d9fd222fa4d5896845ee7f073bd5c"
+      },
+      {
+        "step": "corrective_lookup",
+        "exit": 0,
+        "logSha256": "bacd0a688b267da4ac41ee94a4686ab4109739b6f1155e01f14720cd10243630"
+      },
+      {
+        "step": "b3_replay_build",
+        "exit": 0,
+        "logSha256": "dd37ea0a22d73c905959c4cb3ec038633287de434735ba72afa9873403109ce3"
+      },
+      {
+        "step": "b3_mechanics",
+        "exit": 0,
+        "logSha256": "7036bfa578d799b20d4e941d6859fe5918f02be2bdd28b82989f2481dc363e3c"
+      },
+      {
+        "step": "b3_fixture_controls",
+        "exit": 0,
+        "logSha256": "07e801d1d3e4604b9f1896d650c5122aa38350bedaabdeaacb5bc5b013e4b90d"
+      },
+      {
+        "step": "corrective_resume_build",
+        "exit": 0,
+        "logSha256": "a707763f6f513bde92c201aad9871952543c6a003d8309bfb1fb3886744fbc59"
+      },
+      {
+        "step": "corrective_start",
+        "exit": 0,
+        "logSha256": "86a87b4d95501399fe5e99b021e9d6f8ad1228df05cf30147688604dfe2d6116"
+      },
+      {
+        "step": "corrective_resume",
+        "exit": 0,
+        "logSha256": "fba6c89e4a63c16dfe56066e1b15b8ba2e105b4271f9786eb19125cc8b34afcd"
+      },
+      {
+        "step": "b3_installed_consumer",
+        "exit": 0,
+        "logSha256": "efed3cf0149ab519878d6ab00fb3e460dd2960c2da5e939e3c782b3b641952a5"
+      },
+      {
+        "step": "composed_editor_build",
+        "exit": 0,
+        "logSha256": "bc740fa1c0d25ba42a6e22e0cc3abd418bc9af5a6f2b0197406060bbb136a51f"
+      },
+      {
+        "step": "composed_hashline_write",
+        "exit": 0,
+        "logSha256": "cb1b6808095e57a2e7bf0d1a933267b04a1c9dffa5689e2ddf25a32ad665818b"
+      },
+      {
+        "step": "composed_hashline_reopen",
+        "exit": 0,
+        "logSha256": "7c26aa257bf1292474e6663e10c9e098818cd9837ec15a2b7a9c234ec1742398"
+      },
+      {
+        "step": "composed_patch_write",
+        "exit": 0,
+        "logSha256": "e4d1ada9759e58c5d7e281d722bdae9eead407668d678048c9167f6c1621ace3"
+      },
+      {
+        "step": "composed_patch_reopen",
+        "exit": 0,
+        "logSha256": "9849f19dd6780db7a7b3345f0b32fb8b497dcb28ae9be1ec2deacd09d4877973"
+      },
+      {
+        "step": "corrective_switch",
+        "exit": 0,
+        "logSha256": "f0ca116b75ecf850c0037e723cd0a045b0d30983cf92a4525a760c3e955b207c"
+      },
+      {
+        "step": "adaptive_nimagentMinimal",
+        "exit": 0,
+        "logSha256": "1287464a22c988f1a0b76673084702e77e52c5bd9069741ed48ce6feaecdee3c"
+      },
+      {
+        "step": "adaptive_nimagentProfile=offline",
+        "exit": 0,
+        "logSha256": "ad19655440053105a9be9e880d64bfbc8b185adfd4299a57e5f6feaaef012d1c"
+      },
+      {
+        "step": "adaptive_nimagentProfile=standard",
+        "exit": 0,
+        "logSha256": "e6b563100ba3359d4579cad18ef564aecc3873003e3e1f97cdfb001799a5cdb7"
+      },
+      {
+        "step": "adaptive_nimagentProfile=openai",
+        "exit": 0,
+        "logSha256": "2c869448a0988a0f21ab72de0c7bcc9a8c44a967d9a869e8def0d7048ca15731"
+      },
+      {
+        "step": "red_oracle",
+        "exit": 0,
+        "logSha256": "c4d48454d830ce90e4e5a414d5c318f5f50c1dede00657e4bda0a0e1e239b661"
+      },
+      {
+        "step": "consumer_offline",
+        "exit": 0,
+        "logSha256": "186c909d31e9b7c3a5fe3fdbe6bc957130514f54b164bf04b339559b373fecbb"
+      },
+      {
+        "step": "oracle_offline",
+        "exit": 0,
+        "logSha256": "d36408d129d66c473cb42ea2f661a1ef7c5b7cf590d1403f88e484d68297966b"
+      },
+      {
+        "step": "consumer_standard",
+        "exit": 0,
+        "logSha256": "dfaf4a6b75ddc450fe76885728a50264720b5b31ab66b15c73798a873acb70e5"
+      },
+      {
+        "step": "oracle_standard",
+        "exit": 0,
+        "logSha256": "ad64d28a0392e44a35facab991041974efbadf60fc8043a89331ead11ca91e46"
+      },
+      {
+        "step": "consumer_openai",
+        "exit": 0,
+        "logSha256": "d182c5e08c93f18281af8f340a83f7ebabdb5e35f4992b40868a35bb34f83f81"
+      },
+      {
+        "step": "oracle_openai",
+        "exit": 0,
+        "logSha256": "c9dee72edabfd44f15db00865ae6df5e342c5b20fef3add5711cee1611e2bb05"
+      },
+      {
+        "step": "durable_cli",
+        "exit": 0,
+        "logSha256": "349de21eb5fa0c334a51aa3062e1c28074d309e582d525f0f60c90bb9e6c0cd3"
+      },
+      {
+        "step": "prepare_openai",
+        "exit": 0,
+        "logSha256": "8a8547fa357fc4c507ac9c6d44ba0d299949bef5926d72faa9cd9906cc7aa87d"
+      },
+      {
+        "step": "verify_preparation",
+        "exit": 0,
+        "logSha256": "e96147a503d8541de336390b9344aeb7cf190485ee3250e33068c1ebc6f277d6"
+      },
+      {
+        "step": "openai_wire",
+        "exit": 0,
+        "logSha256": "03d2947283fade4d6bb765b5f8ab577e8b775ec2509a49db1dab88c6e463e576"
+      },
+      {
+        "step": "installed_campaign",
+        "exit": 0,
+        "logSha256": "a67614527407762668a5402c7b15cc013cae678d15a5c73ebf0f799fba9ed03c"
+      },
+      {
+        "step": "campaign_preparation",
+        "exit": 0,
+        "logSha256": "7bef60e26caf42c28bc93e0598c9634e66f21dd0a53aef878f9d8c525f6b1e48"
+      },
+      {
+        "step": "campaign_rolling_budget",
+        "exit": 0,
+        "logSha256": "ddc0c05ec8b339447801acccbb0b3a6c6aa7daaab68520763d1567f96144d733"
+      },
+      {
+        "step": "oracle_status",
+        "exit": 0,
+        "logSha256": "18d28796b45f7db0424e63847e3a180c1ba3c6c687968b81cf31683bb0341a88"
+      },
+      {
+        "step": "installed_confinement",
+        "exit": 0,
+        "logSha256": "6e1a065867baae51ab49f88e59e24513bfed31114e03f042b546022ccc84f0c0"
+      }
+    ]
+  },
+  "focusedLogs": [
+    {
+      "file": "run0.log",
+      "sha256": "4fdcdbde4ea3027a9b433540562b774672b62f850fe5687747c07afe24681872"
+    },
+    {
+      "file": "run1.log",
+      "sha256": "b6a79ec9af51b20bdb0c9acd6aa2572c065f872c428152a360af0eb6c3d8df35"
+    },
+    {
+      "file": "run2.log",
+      "sha256": "9b296eb9f1de2f5dd05e8085f03d239e6f87eda9b1eb7f914dd9d474ae329a9e"
+    }
+  ],
+  "focusedSourceOrder": [
+    "f183e7ccdac7ec0c19da76299478693e70638805",
+    "8cfb6d6474975e4e2ac521e1254cc9334bd02623",
+    "edf76804cb506c4edcf99e43ee2e70a0955d7d57"
+  ],
+  "archive": {
+    "path": "/opt/NimAgentLibrary-qualification/provider-turns-edf76804cb50.tar.gz",
+    "sha256": "0d99b12340f593bcfa894174ac30832fccaef6621b30831aba1e429254f5cd1a"
+  },
+  "scope": "Protocol fixtures and public SDK behavior. Ordered multimodal blocks exercised on Anthropic Messages JSON."
+}

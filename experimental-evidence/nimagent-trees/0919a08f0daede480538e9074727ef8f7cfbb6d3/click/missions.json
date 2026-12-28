@@ -1,0 +1,98 @@
+[
+  {
+    "id": "C07B86A",
+    "mission": "Help output wraps too early when a paragraph or its indentation contains terminal styling. Base line breaks on the displayed width and preserve the escape sequences. Check styled prefixes, long words and plain output as well."
+  },
+  {
+    "id": "C124DBA",
+    "mission": "Repair tab completion for fish. Each candidate must occupy a single record, with its optional description separated by a tab. Multiline or tabbed descriptions must not create spurious candidates. Preserve file and directory completion and keep the shell script and producer compatible."
+  },
+  {
+    "id": "C1DAEF1",
+    "mission": "Improve error messages for mistyped subcommands and options. Suggest a close match when one exists, give a deterministic list when several are plausible and preserve the ordinary error for unrelated input. Keep command and option diagnostics consistent."
+  },
+  {
+    "id": "C22D77D",
+    "mission": "When a command fails with a usage error, the help hint can point to an option used for another purpose. Recommend the longest available help alias on the failing command, fall back to a shorter one when needed and omit the hint if none remains. Cover subcommands and custom aliases."
+  },
+  {
+    "id": "C262682",
+    "mission": "Closing or garbage-collecting a temporary text wrapper can unexpectedly close the underlying stream owned by the caller. Allow several wrappers over the same buffer, preserve the buffer on close and cleanup, and keep the test runner’s mixed output available."
+  },
+  {
+    "id": "C338818",
+    "mission": "A progress bar can finish below its total when display updates are throttled. Make its final position and display accurate on normal completion, for both iteration and manual updates. Preserve throttling while the work is in progress."
+  },
+  {
+    "id": "C3551FA",
+    "mission": "Let CliRunner.invoke accept a context_settings mapping so callers can supply context options even when the runner uses the same keyword. Call-specific settings should override the command defaults. Reject duplicate values passed through extra keywords. Check colour handling end to end."
+  },
+  {
+    "id": "C4626CA",
+    "mission": "Extend Choice so it can represent non-string choices including enum members and user-defined values. Normalise tokens with the active context and case policy while returning the original selected object. Make help, metavars and invalid-choice diagnostics agree with accepted input. Support a context-aware get_invalid_choice_message."
+  },
+  {
+    "id": "C4D75E4",
+    "mission": "Shell completion can leak file handles opened by a parent command while resolving a subcommand. Ensure all contexts created for a completion request release their resources after the candidates are computed, including early exits. Do not close caller-owned files."
+  },
+  {
+    "id": "C5B60D2",
+    "mission": "Make click.edit accept a single path-like object and iterables of path-like objects as filenames. Existing string arguments and text editing must keep working. Verify that the external editor receives the intended files."
+  },
+  {
+    "id": "C630C01",
+    "mission": "The help_option decorator loses its usual behaviour when passed a custom Option subclass. Support custom classes with short, long or combined aliases, show the normal help description and exit successfully from each alias. Keep the automatically provided help option working where applicable."
+  },
+  {
+    "id": "C7387F9",
+    "mission": "The terminal pager can lose arguments specified by the user or incorrectly treat unrelated programs as less. Preserve pager arguments in pipe and temporary-file modes and recognise the actual executable and its raw colour flags, including Windows naming conventions."
+  },
+  {
+    "id": "C7A0E6E",
+    "mission": "CliRunner should expose stdout and stderr separately and also provide their interleaved output in the original order by default. Update isolation and result handling together, including empty streams, non-text output and decoding errors. Remove the need to choose one capture mode through mix_stderr."
+  },
+  {
+    "id": "C7B51C5",
+    "mission": "Add a capture option to CliRunner. Default sys capture should intercept Python writes without exposing the host descriptors through fileno(). Optional fd capture on supported systems should also collect low-level writes, stale stream references and output from child processes. Preserve stderr separation and restore descriptors on nested calls or errors. Reject invalid and unsupported modes clearly."
+  },
+  {
+    "id": "C7F063D",
+    "mission": "Validate foreground and background colours consistently in style(). Handle colour names, palette indices from 0 to 255 and RGB triples given as tuples or lists. Reject invalid names, shapes, component types and ranges with an informative ValueError. Preserve valid styling."
+  },
+  {
+    "id": "C83CAE8",
+    "mission": "String defaults supplied through default_map for a parameter taking several values do not behave like equivalent environment input. Support that use for options and arguments, keeping already structured values intact and preserving type conversion."
+  },
+  {
+    "id": "C9FF31D",
+    "mission": "Interactive prompts can wrap incorrectly and backspace into the prompt on Linux. Ensure the line editor receives the full prompt and that prompts directed to stderr do not leak a suffix to stdout. Preserve abort, confirmation and hidden-input behaviour."
+  },
+  {
+    "id": "CA145A5",
+    "mission": "When multiple flags write to the same parameter, a default can overwrite an explicit value. Respect the priority of input sources. When defaults compete prefer explicitly declared defaults, using the last equally explicit declaration to break the tie. Cover negative flags, non-boolean flag values and environment input."
+  },
+  {
+    "id": "CA943BC",
+    "mission": "Removing terminal formatting sometimes leaves control fragments in the text, causing incorrect widths and truncation. Handle complete ANSI sequences, including cursor controls and colon-separated colours. Preserve surrounding text and make repeated stripping harmless."
+  },
+  {
+    "id": "CC87CA9",
+    "mission": "Improve the lifecycle of streams used for paged output. When paging is unnecessary, use the caller’s stream without taking ownership. Flush on error, keep borrowed streams usable and preserve output produced before a generator raises. Maintain existing terminal behaviour."
+  },
+  {
+    "id": "CCFAD96",
+    "mission": "A parameter converter wrapping a Python callable drops the useful explanation when the callable raises ValueError. Preserve that explanation in BadParameter and fall back to the rejected value for an empty exception message. Retain the normal conversion path."
+  },
+  {
+    "id": "CD7653F",
+    "mission": "The usage line for a command without arguments contains stray spacing or an unwanted extra line. Fix it for ordinary and coloured prefixes, including narrow terminals, while preserving the formatting of commands with arguments."
+  },
+  {
+    "id": "CE75F39",
+    "mission": "Applications must be able to name a parameter help without collisions with the generated help option. Keep custom help aliases working, reserve _click_default_help for the generated option and warn if the application claims it. Keep the public command information consistent."
+  },
+  {
+    "id": "CFC71C5",
+    "mission": "Help text breaks inside hyphenated words and argument placeholders. Wrap at whitespace, keeping long words, styled content and usage arguments intact even if a word exceeds the available width. Handle indentation wider than the display without hanging."
+  }
+]

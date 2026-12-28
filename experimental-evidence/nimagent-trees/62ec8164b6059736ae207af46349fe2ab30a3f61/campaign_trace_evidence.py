@@ -1,0 +1,439 @@
+"""C05g explicitly publishable proof. No private payloads, locators, keys or archives.
+Depth 2: comparison and diagnostic. Depth 3: complete symbolic trajectories
+and versioned fragment observations (not raw prompts/answers or private replay).
+"""
+import gzip
+import json
+import os
+import re
+from pathlib import Path
+import tempfile
+import zipfile
+
+from campaign_plan import sha256
+from campaign import file_hash
+from catalogue_fixtures import repetition_family, STAGES, LONG_STAGES, stages_for
+
+ALL_STAGES = set(STAGES) | set(LONG_STAGES)
+TOOLS = {"scopeReadFile", "scopeDiscover", "searchDiscovery",
+         "searchRelevantPassages", "read_context_fragment", "cognitiveCompute"}
+DENIAL_CODES = set("""tool_forbidden wrong_tool cognitive_input_limit invalid_json
+invalid_argument_type invalid_arguments cognitive_method_denied cognitive_not_admitted
+tool_call_budget_exhausted missing_argument approval_mismatch sudo_auth_required
+mandate_denied permission_denied normalization_size_limit invalid_envelope duplicate_argument""".split())
+RUN_CODES = set("""max_steps_reached output_truncated provider_error provider_unavailable
+provider_send_registry_exhausted finalization_tool_call_refused repeated_read_observations
+indispensable_context_exceeds_budget cognitive_authority_denied cognitive_stagnation
+tool_outcome_unknown tool_call_budget_exhausted provider_missing tool_budget_exhausted
+provider_post_registry_exhausted""".split())
+RUN_STATUSES = {"rsCompleted","rsPartial","rsBlocked","rsSuspended","rsFailed"}
+META_REASONS = {"none","repeated_read","contract_failure","known_failure","authority_denied",
+                "budget_exhausted","unresolved_effect"}
+META_CODES = {"tool_outcome_unknown","cognitive_authority_denied","tool_call_budget_exhausted",
+              "cognitive_stagnation"}
+NORMALIZATION_STATUSES = {"unchanged","presentation_only","run_incomplete","normalization_size_limit",
+                          "invalid_envelope","invalid_arguments","duplicate_argument","invalid_json",
+                          "unsupported_final_schema","final_contract_missing"}
+VERDICT_FIELDS = ("completion_pass","format_pass","content_pass","citations_pass",
+                  "normalized_format_pass","normalized_content_pass","normalized_citations_pass")
+
+def question_diagnostics(q):
+    """Fixed vocabulary only; missing evidence remains null, not failure."""
+    q = q or {}
+    return {**{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
+            "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
+            "run_code":allowed(q.get("run_code"), RUN_CODES | {""}, None),
+            "normalization_status":allowed(q.get("normalization_status"), NORMALIZATION_STATUSES, None),
+            "normalization_source":allowed(q.get("normalization_source"), {"sdk_runtime"}, None),
+            "mission_target_count":q.get("mission_target_count") if q.get("mission_target_count") == 4 and type(q.get("mission_target_count")) is int else None,
+            "mission_read_count":q.get("mission_read_count") if type(q.get("mission_read_count")) is int and 0<=q["mission_read_count"]<=4 else None,
+            "final_object_status":allowed(q.get("final_object_status"),
+                {"fosNotRequested","fosValidated","fosNormalized","fosRefused"}, None)}
+
+ARCHITECTURES = {"react", "review", "methods", "metacognition", "compute",
+                 "finalization", "postures", "executive"}
+EVENTS = set("""jekRunStarted jekContextBuilt jekCompactionCompleted jekCompactionFallback
+jekInferenceStarted jekInferenceCompleted jekInferenceFailed jekToolRequested
+jekToolStarted jekToolCompleted jekToolDenied jekToolFailed jekCheckpointSaved
+jekRunCompleted jekRunFailed jekPolicyDecision jekStepVerified jekPolicyFallback
+jekTaskSuspended jekActionReconciled jekCheckpointExported jekCheckpointImported
+jekConfigUpdated jekPlanGenerated jekApprovalRequested jekApprovalDecided jekProviderAttempt
+jekSessionOpened jekSessionClosing jekSessionClosed jekToolEffectRecorded
+jekToolEffectConfirmed jekToolEffectProbed""".split())
+TOOL_EVENTS = {"jekToolRequested", "jekToolStarted", "jekToolCompleted", "jekToolDenied",
+               "jekToolFailed", "jekToolEffectRecorded", "jekToolEffectConfirmed",
+               "jekToolEffectProbed"}
+PLACEMENTS = {"omit","before_history","before_latest_user","before_decision","decision_tail"}
+LAYOUT_STATUSES = {"admitted","disabled","omitted","not_admitted","budget_exceeded","empty","unavailable","not_sent","indispensable_overflow"}
+DENIAL_STAGES = {"presentation", "argument_contract", "argument_authorizer",
+                 "technical_validator", "cognitive_supervisor", "mandate", "hook"}
+ERROR_KINDS = {"ekNone","ekSecurity","ekValidation","ekConfig","ekTool","ekProvider","ekTimeout"}
+METRICS = ("provider_posts","inferences","tool_calls","input_tokens","output_tokens",
+           "cached_prompt_tokens","reasoning_tokens","elapsed_ms","accounted_usd_micros")
+
+def integer(value):
+    return value if type(value) is int and value >= 0 else None
+
+def allowed(value, choices, fallback="other"):
+    return value if isinstance(value, str) and value in choices else fallback
+
+def alias(mapping, value):
+    if not isinstance(value, str) or not value:
+        return None
+    if value not in mapping:
+        mapping[value] = len(mapping) + 1
+    return mapping[value]
+
+def digest_alias(mapping, value):
+    return alias(mapping, value) if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}",value) else None
+
+MACHINE_PHASES = {"idle","active","context","inference","tools","terminal"}
+
+def machine_projection(machine, events):
+    # Only the versioned shadow monitor vocabulary and positions in the actual
+    # journal are publishable; never copy arbitrary state/transition strings.
+    if not isinstance(machine, dict) or machine.get("mode") != "shadow_journal_replay":
+        return None
+    digest = machine.get("definition_sha256")
+    if not isinstance(digest,str) or not re.fullmatch(r"[a-f0-9]{64}",digest):
+        return None
+    count = integer(machine.get("events"))
+    if count is None or count > min(2048,len(events)):
+        return None
+    rows = []
+    previous = -1
+    phase = "idle"
+    for r in machine.get("transitions",[]):
+        i = integer(r.get("i"))
+        before, after = r.get("from"), r.get("to")
+        if (i is None or not previous < i < count or before != phase or
+                after not in MACHINE_PHASES or r.get("region") != "cycle" or
+                r.get("event") != events[i]["kind"] or r.get("revision") != i+1 or
+                r.get("transition") != f"{before}.{events[i]['kind']}.{after}"):
+            return None
+        rows.append({"i":i,"event":events[i]["kind"],"from":before,"to":after,
+                     "transition":r["transition"],"revision":i+1})
+        previous, phase = i, after
+    if machine.get("final") != phase or machine.get("unhandled") != count-len(rows):
+        return None
+    return {"mode":"shadow_journal_replay","definition_sha256":digest,
+            "complete":machine.get("complete") is True and count == len(events),
+            "events":count,"unhandled":count-len(rows),"transitions":rows,"final":phase}
+
+def forecast_features(value, expected_kind):
+    """Only numeric, pre-inference features. No query terms or identifiers."""
+    if not isinstance(value,dict) or expected_kind not in {"code","document"} or value.get("kind") != expected_kind:
+        return None
+    phase=allowed(value.get("phase"),{"initial","after_search","after_read","after_read_search"},None)
+    mode=allowed(value.get("mode"),{"stable","lexical","learned","reactive","progressive"},None)
+    overlap,terms,rank=(integer(value.get(k)) for k in ("overlap","query_terms","baseline_rank"))
+    if (phase is None or mode is None or overlap is None or not 0<=overlap<=4 or
+            terms is None or not 1<=terms<=64 or overlap>terms or rank is None or not 1<=rank<=8192):
+        return None
+    result = {"kind":expected_kind,"phase":phase,"mode":mode,"overlap":overlap,
+              "query_terms":terms,"baseline_rank":rank}
+    mission_overlap,mission_terms,search_rank=(integer(value.get(k)) for k in
+        ("mission_overlap","mission_terms","search_rank"))
+    recent=value.get("recently_read")
+    if (mission_overlap is not None and mission_terms is not None and
+            0<=mission_overlap<=min(4,mission_terms) and 0<=mission_terms<=64 and
+            search_rank is not None and 0<=search_rank<=8 and type(recent) is bool):
+        result.update(mission_overlap=mission_overlap,mission_terms=mission_terms,
+                      search_rank=search_rank,recently_read=recent)
+    if type(value.get("fully_read")) is bool:
+        result["fully_read"] = value["fully_read"]
+    return result
+
+def safe_event(ev, i, start, actions, manifests):
+    kind = allowed(ev.get("kind"), EVENTS, "jekOther")
+    attrs = ev.get("attributes") or {}
+    symbol = kind[3:] if kind.startswith("jek") else kind
+    result = {"i": i, "symbol": symbol, "kind": kind,
+              "action": alias(actions, ev.get("actionId")),
+              "parent": alias(actions, ev.get("parentActionId")),
+              "manifest": alias(manifests, ev.get("manifestId")),
+              "duration_ms": integer(ev.get("durationMs"))}
+    stamp = integer(ev.get("timestampMs"))
+    result["elapsed_ms"] = stamp - start if stamp is not None and start is not None and stamp >= start else None
+    if kind in TOOL_EVENTS:
+        tool = allowed(attrs.get("toolName"), TOOLS, "other_tool")
+        result["tool"] = tool
+        result["symbol"] += "." + tool
+    if kind in {"jekPolicyDecision","jekPolicyFallback","jekStepVerified"}:
+        policy = allowed(attrs.get("policy"), {"nimagent/finalization/1","nimagent/effort/1",
+            "nimagent/metacognition/1","nimagent/posture/1","read_observation_stagnation_v1"})
+        event = allowed(attrs.get("event"), {"decision_format_retry_relaunch_acknowledged",
+            "decision_format_retry_unresolved","decision_format_retry_reserved",
+            "decision_format_retry_response_received","decision_format_failure",
+            "decision_format_retry_planned","decision_format_retry_resolved"})
+        result["policy"] = policy
+        result["policy_event"] = event
+        if policy == "nimagent/metacognition/1":
+            result["policy_reason"] = allowed(attrs.get("reason"), META_REASONS, None)
+            result["policy_code"] = allowed(attrs.get("code"), META_CODES | {""}, None)
+            n = integer(attrs.get("consecutive"))
+            result["consecutive"] = n if n is not None and 0 <= n <= 3 else None
+        result["step"] = integer(attrs.get("step"))
+        result["symbol"] += "." + policy + "." + event
+        for key in ("revise","suspend","changed","initial","toolsWithheld","checkFailed"):
+            if type(attrs.get(key)) is bool:
+                result[key] = attrs[key]
+    if kind == "jekToolDenied":
+        reason = allowed(attrs.get("diagnosticCode"), DENIAL_CODES, "unclassified")
+        result["reason"] = reason
+        result["denial_stage"] = allowed(attrs.get("denialStage"), DENIAL_STAGES, None)
+        result["error_kind"] = allowed(attrs.get("errorKind"), ERROR_KINDS)
+        result["symbol"] += "." + reason
+    return result
+
+def layout_row(row, manifests):
+    layout = row.get("catalogue_layout") or {}
+    return {"manifest":alias(manifests,row.get("manifest_id")),
+            "stage":allowed(row.get("stage"),ALL_STAGES),
+            "placement":allowed(layout.get("effectivePlacement"),PLACEMENTS|{"none"}),
+            "layout_status":allowed(layout.get("status"),LAYOUT_STATUSES),
+            "catalogue_tokens":integer(layout.get("sectionEstimatedTokens")),
+            "estimated_prompt_tokens":integer(row.get("estimated_prompt_tokens")),
+            "context_limit_tokens":integer(row.get("context_limit_tokens")),
+            "tool_schema_tokens":integer(row.get("tool_schema_tokens")),
+            "source_tokens":integer(row.get("source_tokens")),
+            "preparation_us":integer(row.get("catalogue_preparation_us"))}
+
+
+def destination(level):
+    depth = os.environ.get("OMNITEST_PROOF_DEPTH", "")
+    root = os.environ.get("OMNITEST_PROOF_DIR", "")
+    if depth not in ("2", "3") or int(depth) < level or not root:
+        return None
+    root = Path(root)
+    if not root.is_absolute() or root.resolve() != root or not root.is_dir():
+        raise ValueError("Invalid proof staging root")
+    target = root / str(level)
+    target.mkdir(mode=0o700, exist_ok=True)
+    if target.resolve() != target or not target.is_dir():
+        raise ValueError("Invalid proof staging level")
+    return target
+
+def atomic_write(target, data):
+    fd, temporary = tempfile.mkstemp(prefix=".proof-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+def json_bytes(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
+
+def bounded_json(archive, name):
+    info = archive.getinfo(name)
+    if info.file_size > 16 * 1024 * 1024:
+        raise ValueError("Oversized private journal")
+    return json.loads(archive.read(info))
+
+def effective_config(result, job, plan):
+    config = result.get("effective_configuration") or {}
+    flags = {key: config.get(key) if type(config.get(key)) is bool else None
+             for key in ("cognition", "review", "metacognition", "compute",
+                         "computeRegistered", "finalization", "postures")}
+    methods = config.get("methods")
+    # Methods are a host enum, not arbitrary future provider strings. Fingerprint
+    # rather than republish their raw names; effective booleans remain inspectable.
+    method_hash = sha256(methods) if isinstance(methods, list) else None
+    descriptor = {"architecture": job["architecture"], "flags": flags,
+                  "methods_sha256": method_hash, "harness_sha": plan["harness_sha"],
+                  "max_steps": job["max_steps"], "max_tool_calls": job["max_tool_calls"],
+                  "context_limit_tokens": job["context_limit_tokens"],
+                  "catalogue_token_cap": job["catalogue_token_cap"],
+                  "catalogue_ranking":job.get("catalogue_ranking","stable")}
+    return descriptor, sha256(descriptor) if config else None
+
+def trace_row(plan, job, record, output):
+    digest = sha256(plan)
+    if record.get("plan_sha256") != digest or record.get("job_id") != job["id"]:
+        raise ValueError("Unverified proof receipt")
+    result = {}
+    if record.get("result_sha256"):
+        path = output / "results" / (job["id"] + ".json")
+        if file_hash(path) != record["result_sha256"]:
+            raise ValueError("Unverified result")
+        result = json.loads(path.read_bytes())
+    config, fingerprint = effective_config(result, job, plan)
+    metrics = result.get("metrics", {})
+    checks = result.get("checks", {})
+    steps = {q["stage"]: q for q in checks.get("steps", [])}
+    actions, manifests, references, revisions, handles, paths = {}, {}, {}, {}, {}, {}
+    stage_rows = []
+    archive_hash = record.get("private_evidence_sha256")
+    archive_path = output / "private-evidence" / (job["id"] + ".zip")
+    if archive_hash and file_hash(archive_path) != archive_hash:
+        raise ValueError("Unverified private proof")
+    for stage in stages_for(job["case_id"]):
+        q = steps.get(stage)
+        if q is None:
+            # A worker can leave a verified archive without a valid result.
+            # Still retain the symbolic journal; never manufacture verdicts.
+            names = []
+            if archive_hash:
+                with zipfile.ZipFile(archive_path) as archive:
+                    names = archive.namelist()
+            if f"private/{stage}-journal.json" not in names:
+                stage_rows.append({"stage":stage,"attempted":False})
+                continue
+        row = {"stage":stage, "attempted":True,
+               "labels":{**question_diagnostics(q), "official_pass": None if q is None else all(q.get(k) is True for k in
+                           ("completion_pass","format_pass","content_pass","citations_pass")),
+                         "completed":None if q is None else q.get("completion_pass") is True,
+                         "strict_exact": None if q is None else all(q.get(k) is True for k in
+                           ("completion_pass","format_pass","content_pass","citations_pass")),
+                         "recoverable_exact":None if q is None or "recoverable_exact" not in q else q.get("recoverable_exact") is True}}
+        if archive_hash:
+            with zipfile.ZipFile(archive_path) as archive:
+                name = f"private/{stage}-journal.json"
+                if name in archive.namelist():
+                    journal = bounded_json(archive, name)
+                    if not isinstance(journal, list) or not journal:
+                        raise ValueError("Invalid private journal")
+                    start = integer(journal[0].get("timestampMs"))
+                    events = [safe_event(e,i,start,actions,manifests) for i,e in enumerate(journal)]
+                    row.update(events=events, word=[e["symbol"] for e in events])
+                answer_name = f"private/{stage}-answer.json"
+                if answer_name in archive.namelist():
+                    answer = bounded_json(archive, answer_name)
+                    row["labels"]["run_code"] = allowed(answer.get("code"), RUN_CODES | {""}, "missing_or_other")
+                    row["labels"]["run_status"] = allowed(answer.get("status"), RUN_STATUSES, None)
+        row["verified_reads"] = [
+            {"ref":alias(references,r.get("fragment_id_sha256")),
+             "revision":alias(revisions,r.get("revision_sha256")),
+             "handle":digest_alias(handles,r.get("handle_sha256")),
+             "path":digest_alias(paths,r.get("path_sha256")),
+             "tool":allowed(r.get("tool"), {"scopeReadFile","read_context_fragment"}),
+             "oracle_supports":r.get("oracle_supports") if type(r.get("oracle_supports")) is bool else None,
+             "action":alias(actions,r.get("action_id")),
+             "start_line":integer(r.get("start_line")), "end_line":integer(r.get("end_line"))}
+            for r in (q or {}).get("verified_reads", [])]
+        row["first_catalogue_rows"] = integer((q or {}).get("first_catalogue_rows"))
+        row["first_target_rank"] = integer((q or {}).get("first_target_rank"))
+        row["machine"] = machine_projection((q or {}).get("machine_observation"),row.get("events",[]))
+        row["trace_available"] = "events" in row
+        stage_rows.append(row)
+    projected = []
+    for m in metrics.get("context_manifests", []):
+        layout = layout_row(m, manifests)
+        layout["step"] = integer(m.get("step"))
+        layout["references"] = [
+            {"ref":alias(references,f.get("fragment_id_sha256")),
+             "revision":alias(revisions,f.get("revision_sha256")),
+             "signal":allowed(f.get("signal"), {"observed_read","refreshed_read","linked_reference"}),
+             "forecast":f.get("forecast") is True,
+             "start_line":integer(f.get("start_line")), "end_line":integer(f.get("end_line")),
+             "estimated_tokens":integer(f.get("estimated_tokens"))}
+            for f in m.get("included_fragments", [])]
+        layout["catalogue_rows"] = [
+            {"ref":digest_alias(references,r.get("fragment_id_sha256")),
+             "revision":digest_alias(revisions,r.get("revision_sha256")),
+             "handle":digest_alias(handles,r.get("handle_sha256")),
+             "path":digest_alias(paths,r.get("path_sha256")),
+             "kind":allowed(r.get("kind"), {"code","document"}),
+             "start_line":integer(r.get("start_line")),
+             "end_line":integer(r.get("end_line")),
+             "byte_offset":integer(r.get("byte_offset")),
+             "report_index":integer(r.get("report_index")),
+             "ordinal":integer(r.get("ordinal")),
+             "range_read":r.get("range_read") if type(r.get("range_read")) is bool else None,
+             "forecast_features":forecast_features(r.get("forecast_features"),r.get("kind"))}
+            for r in m.get("catalogue_rows", [])] if layout.get("layout_status") == "admitted" else []
+        projected.append(layout)
+    lane = next(x for x in plan["lanes"] if x["id"] == job["lane_id"])
+    authority = record.get("authority_pass") is True
+    model_digest = None
+    availability = output / "availability.json"
+    if availability.is_file():
+        checked = json.loads(availability.read_bytes()).get(lane["id"],{})
+        candidate = checked.get("model_digest")
+        if checked.get("available") is True and isinstance(candidate,str) and re.fullmatch(r"[a-f0-9]{64}",candidate):
+            model_digest = candidate
+    family = repetition_family(job["case_id"], job["repetition"])
+    if family is not None and job.get("repetition_family") != family:
+        raise ValueError("Unverified repetition family")
+    return {"schema":"nimagent.trace-observation/2", "plan_sha256":digest,
+            "trial_id":sha256([digest,job["id"]])[:24], "model":lane["model"],
+            "provider":lane["provider"], "model_digest":model_digest, "case":job["case_id"], "architecture":job["architecture"],
+            "harness_sha":plan["harness_sha"], "sdk_sha":plan["sdk_sha"],
+            "harness_descriptor":config, "harness_fingerprint":fingerprint,
+            "repetition":job["repetition"], "repetition_family":family,
+            "repetition_fold":(family if family is not None else job["repetition"]-1)%5,
+            "placement":job["placement"], "context_manifests":projected,
+            "status":allowed(record.get("status"), {"passed","failed","blocked","invalid_harness","indeterminate","interrupted"}),
+            "failure_class":allowed(record.get("failure_class"), {"none","format","content","citation","budget","authority","completion","transport","worker_exit","worker_deadline","prerequisite","context_limit","invalid_worker_receipt","private_evidence_unverified"}),
+            "metrics":{k:integer(metrics.get(k)) for k in METRICS},
+            "labels":{"official_pass":record.get("status")=="passed",
+                      "authority":authority, "strict_exact":None if "quality_success" not in checks else authority and checks.get("quality_success") is True,
+                      "recoverable_exact":None if "recoverable_quality_success" not in checks else authority and checks.get("recoverable_quality_success") is True},
+            "stages": stage_rows}
+
+def compact_comparison(report):
+    """Small depth-2 index of the actual qualification, without per-step payloads.
+    Manifest/evidence remains the detailed source of truth; labels do not change.
+    """
+    from collections import Counter, defaultdict
+    groups = defaultdict(list)
+    cells = report.get("cells",[])
+    for cell in cells:
+        groups[(cell["model"],cell["placement"],cell["catalogue_ranking"])].append(cell)
+    def summarize(items):
+        codes, final, normalization = Counter(), Counter(), Counter()
+        for cell in items:
+            for q in cell.get("question_diagnostics",{}).values():
+                d = question_diagnostics(q)
+                codes[d["run_code"] or ("none" if d["run_code"] == "" else "unobserved")] += 1
+                final[d["final_object_status"] or "unobserved"] += 1
+                normalization[d["normalization_status"] or "unobserved"] += 1
+        return dict(planned=len(items), statuses=dict(Counter(x["status"] for x in items)),
+            strict_pass=sum(x.get("quality_pass") is True for x in items),
+            recoverable_pass=sum(x.get("recoverable_quality_pass") is True for x in items),
+            usage_complete=sum(x.get("usage_complete") is True for x in items),
+            accounted_usd_micros=sum(x["accounted_usd_micros"] for x in items
+                                     if type(x.get("accounted_usd_micros")) is int),
+            physical_posts=sum(x["physical_posts"] for x in items if type(x.get("physical_posts")) is int),
+            run_codes=dict(codes),final_object_statuses=dict(final),normalization_statuses=dict(normalization))
+    return {"schema":"nimagent.catalogue-compact-summary/1",
+            "plan_sha256":report.get("plan_sha256"),"sdk_sha":report.get("sdk_sha"),
+            "total":summarize(cells),
+            "by_model_arm":[dict(model=k[0],placement=k[1],catalogue_ranking=k[2],**summarize(v))
+                            for k,v in sorted(groups.items())]}
+
+
+def publish(plan, records, output, report):
+    detail = destination(2)
+    if detail is None:
+        return
+    atomic_write(detail / "catalogue-comparison.json", json_bytes(report))
+    atomic_write(detail / "catalogue-summary.json", json_bytes(compact_comparison(report)))
+    full = destination(3)
+    if full is None:
+        return
+    jobs = {job["id"]:job for job in plan["jobs"]}
+    rows = (trace_row(plan,jobs[r["job_id"]],r,output) for r in records)
+    target = full / "catalogue-trajectories.jsonl.gz"
+    fd, temporary = tempfile.mkstemp(prefix=".proof-",dir=full)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            with gzip.GzipFile(fileobj=stream,mode="wb",mtime=0,filename="") as zipped:
+                for row in rows:
+                    zipped.write(json_bytes(row)+b"\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary,target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+def publish_diagnostic(diagnostic):
+    detail = destination(2)
+    if detail is not None:
+        atomic_write(detail / "catalogue-diagnostic.json", json_bytes(diagnostic))
