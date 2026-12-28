@@ -78,6 +78,12 @@ proc gitChecked*(root: string, args: openArray[string]) =
   if response.launchFailed or response.timedOut or response.exitCode != 0:
     raise newException(IOError,"Cannot prepare private repair fixture repository")
 
+proc baseRepairEditor*(mode: string): string =
+  ## Experiment suffixes describe the harness, not a native edit strategy.
+  for suffix in ["_retry", "_reserve", "_window"]:
+    if mode.endsWith(suffix): return mode[0 ..< mode.len - suffix.len]
+  mode
+
 proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
     editFailures: JsonNode = nil, anchorFailures: JsonNode = nil): JsonNode =
   ## Join settled event, durable action, and actual committed tool message.
@@ -116,10 +122,10 @@ proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr})
           if editorMode.len > 0:
-            let strategy = if editorMode in ["compact","compact_inline","hashline_inline","compact_inline_retry"]: "hashline"
-              elif editorMode == "exact_retry": "exact"
-              elif editorMode == "separate": action.toolName["workEdit".len..^1].toLowerAscii
-              else: reply{"strategy"}.getStr(editorMode)
+            let base = baseRepairEditor(editorMode)
+            let strategy = if base in ["compact","compact_inline","hashline_inline"]: "hashline"
+              elif base == "separate": action.toolName["workEdit".len..^1].toLowerAscii
+              else: reply{"strategy"}.getStr(base)
             result[result.len-1]["strategy"] = %strategy
         elif action.toolName.startsWith("workEdit") and editFailures != nil:
           # Only committed tool results. Contract denials are journal events,

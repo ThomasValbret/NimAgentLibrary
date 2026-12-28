@@ -479,11 +479,13 @@ def effective_config(result, job, plan):
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
     if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
     if job.get("harness_source", "").startswith("paired_") and job["case_id"].startswith("catalogue-click-"):
-        descriptor["paired_anchors"] = job["editor_mode"].removesuffix("_retry").removesuffix("_reserve").endswith("_inline")
+        descriptor["paired_anchors"] = job["editor_mode"].removesuffix("_retry").removesuffix("_reserve").removesuffix("_window").endswith("_inline")
         if job["editor_mode"].endswith("_retry"):
             descriptor["truncated_response_retries"] = 1
         descriptor["enriched_feedback"] = True
         descriptor["artifact_threshold_bytes"] = 16384
+        if job["editor_mode"].endswith("_window"):
+            descriptor["work_read_default_lines"] = config.get("work_read_default_lines")
     if "effort_mode" in job: descriptor["effort_mode"] = job["effort_mode"]
     from catalogue_multilingual_fixtures import ALL_DELEGATE_CASES, delegation_profile
     if job.get("case_id") in ALL_DELEGATE_CASES:

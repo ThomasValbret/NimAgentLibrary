@@ -321,8 +321,15 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
     storage.close()
     raise
 
+proc inspectCampaignAgent(agent: Agent, job: CampaignJob): JsonNode =
+  result = inspectAgentModel(agent, parseEnum[AgentModel](job.architecture))
+  if job.caseId in ClickCaseIds and agent.tools.hasTool("workRead"):
+    let limits = agent.tools.getTool("workRead").schema["properties"]["maxLines"]
+    if limits.hasKey("default"):
+      result["work_read_default_lines"] = limits["default"]
+
 proc markAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob): AgentMark =
-  evidence.before.add(inspectAgentModel(agent, parseEnum[AgentModel](job.architecture)))
+  evidence.before.add(inspectCampaignAgent(agent, job))
   AgentMark(event: agent.journal.events.len, posts: agent.session.providerPosts.reservedCount,
     calls: agent.toolCallBudget.reservedCount)
 
@@ -453,7 +460,7 @@ proc collectJournal(evidence: WorkerEvidence, journal: ExecutionJournal, storage
 
 proc collectAgent*(evidence: WorkerEvidence, agent: Agent, job: CampaignJob,
     mark: AgentMark, label: string) =
-  evidence.after.add(inspectAgentModel(agent, parseEnum[AgentModel](job.architecture)))
+  evidence.after.add(inspectCampaignAgent(agent, job))
   # Parent registries already include the full reserved child allocations.
   # Never charge those twice. Journal counters include actual child decisions.
   evidence.posts += agent.session.providerPosts.reservedCount - mark.posts

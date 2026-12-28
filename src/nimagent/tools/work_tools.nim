@@ -31,6 +31,7 @@ type
   WorkToolLimits* = object
     maxReadBytes*: int = 4096
     maxReadLines*: int = 80
+    defaultReadLines*: int ## 0 inherits maxReadLines; explicit requests retain the hard ceiling.
     maxFileBytes*: int = 1048576
     maxSearchFiles*: int = 100
     maxSearchResults*: int = 25
@@ -269,7 +270,9 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
   let text = state.boundedFile(rel)
   let revision = sha256Hex(text)
   let start = max(1, args{"startLine"}.getInt(1))
-  let maxLines = clamp(args{"maxLines"}.getInt(state.limits.maxReadLines), 1, state.limits.maxReadLines)
+  let preferredLines = if state.limits.defaultReadLines > 0: state.limits.defaultReadLines
+                       else: state.limits.maxReadLines
+  let maxLines = clamp(args{"maxLines"}.getInt(preferredLines), 1, state.limits.maxReadLines)
   let maxBytes = clamp(args{"maxBytes"}.getInt(state.limits.maxReadBytes), 1, state.limits.maxReadBytes)
   let lines = sourceLines(text)
   var content = ""
@@ -735,6 +738,8 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
      limits.maxFileBytes > high(int) - 1 or limits.maxSearchFiles <= 0 or limits.maxSearchResults <= 0 or
      limits.maxInlineOutputBytes <= 0 or limits.maxCommandOutputBytes <= 0:
     raise newException(ValueError, "All working-tool limits must be positive.")
+  if limits.defaultReadLines < 0 or limits.defaultReadLines > limits.maxReadLines:
+    raise newException(ValueError, "defaultReadLines must be 0..maxReadLines.")
   if mandate.mandateId.len == 0 or mandate.baseCommit.len == 0 or
      mandate.repoPath.len == 0 or mandate.worktreePath.len == 0 or
      mandate.buildRootPath.len == 0 or mandate.runDir.len == 0:
@@ -875,6 +880,14 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"commandId": commandProp}, "required": ["commandId"]},
       securityLevel: secStandard, permissions: {tpSafe, tpWorkspaceOnly}, action: guarded(proc(a: JsonNode): JsonNode = state.commandResult(a), exclusive = true))
   ]
+
+  if limits.defaultReadLines > 0:
+    # Do not mutate integerProp: startLine and maxBytes use the same node.
+    result[0].schema["properties"]["maxLines"] = %*{"type":"integer", "minimum":1,
+      "default":limits.defaultReadLines,
+      "description":"Omit for " & $limits.defaultReadLines & " lines; explicit requests may use up to " & $limits.maxReadLines & " lines."}
+    result[0].description.add(" Without maxLines, read up to " & $limits.defaultReadLines &
+      " lines. Request maxLines explicitly for a wider window (host ceiling " & $limits.maxReadLines & ").")
 
   if presentation != epStandard:
     # Reuse the same mandate, probe, revision check and publication path.

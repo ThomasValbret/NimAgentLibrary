@@ -19,6 +19,8 @@ import ./paired_exact_retry
 import ./paired_compact_inline_retry
 import ./paired_exact_reserve
 import ./paired_compact_inline_reserve
+import ./paired_exact_window
+import ./paired_compact_inline_window
 
 proc clickHarness*(mode, source: string): HarnessBuilder =
   if source == "paired_" & mode:
@@ -30,6 +32,8 @@ proc clickHarness*(mode, source: string): HarnessBuilder =
     of "exact": return paired_exact.construct
     of "exact_retry": return paired_exact_retry.construct
     of "exact_reserve": return paired_exact_reserve.construct
+    of "exact_window": return paired_exact_window.construct
+    of "compact_inline_window": return paired_compact_inline_window.construct
     of "compact_inline_reserve": return paired_compact_inline_reserve.construct
     of "compact_inline_retry": return paired_compact_inline_retry.construct
     of "patch": return paired_patch.construct
