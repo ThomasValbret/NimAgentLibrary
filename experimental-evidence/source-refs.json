@@ -1,0 +1,898 @@
+{
+  "schema": "nimagent.evidence-source-refs/1",
+  "snapshot_date": "2026-12-28",
+  "nimagent_repository": "https://github.com/ThomasValbret/NimAgentLibrary.git",
+  "nimagent_refs": [
+    {
+      "branch": "audit/0.5.0-usage-autonomie-contexte-memoire",
+      "sha": "17eee1a523c9e9c79528a35a7001ae99cb8112b9"
+    },
+    {
+      "branch": "audit/inventaire-serveur-nim-20261128",
+      "sha": "f6638724bd7fbe72240f5331a782e74975132cb3"
+    },
+    {
+      "branch": "chore/0.3.0-release-truth",
+      "sha": "d5db049ef518c1a028e243f6705c04551c4e32c3"
+    },
+    {
+      "branch": "cursor/audit-fonctionnel-volet2-4d7e",
+      "sha": "0489121a5b6f88a780f5bc09e1f77c0c4f21182f"
+    },
+    {
+      "branch": "cursor/c1-language-registry-58f7",
+      "sha": "6ed65597111ff9226fd41b18aed3306c13fb91b9"
+    },
+    {
+      "branch": "cursor/c2-token-estimator-07b4",
+      "sha": "fae623bf365becf8fa180be47bef65a74de834d0"
+    },
+    {
+      "branch": "cursor/c3-repo-composition-a666",
+      "sha": "51fe1dc72fb5ee09a38d95d913453091acac5dfb"
+    },
+    {
+      "branch": "cursor/campagne-live-qa-receipts-74d5",
+      "sha": "636c11afcc69c129bfafd68418959614dbaf0c5f"
+    },
+    {
+      "branch": "cursor/consolidation-sprint-bf1b",
+      "sha": "c46f3f8af09d5eac1441f409fb31d2e3cc5b0cc6"
+    },
+    {
+      "branch": "cursor/d1-mission-model-tools-3829",
+      "sha": "969b9fd871e77ea6b2f54f551b51fc19a187170c"
+    },
+    {
+      "branch": "cursor/d2-mission-briefing-d1ba",
+      "sha": "884f88b90d61bb052d1ade511955d795b355304d"
+    },
+    {
+      "branch": "cursor/d3-offline-qualification-e161",
+      "sha": "15fbeb16cc22762c115d92320485954ffe8c09b5"
+    },
+    {
+      "branch": "cursor/docworkers-markdown-fc76",
+      "sha": "3a714e1f4808e5b047bc884fc566d1cd2bdd98ac"
+    },
+    {
+      "branch": "cursor/f8-estimator-multimodel-bench-654f",
+      "sha": "fb403825669c25fa8781aef93b2c37dc97b14a3c"
+    },
+    {
+      "branch": "cursor/f9-emblematic-resume-proof-786b",
+      "sha": "de9a73e1a3261424737f1c03ce28cf52a82a6309"
+    },
+    {
+      "branch": "cursor/fill-0.5.1-reference-aebb",
+      "sha": "3172b79ec6c72beffbc13c8394a4b3e47277685f"
+    },
+    {
+      "branch": "cursor/l1-apache-license-07fa",
+      "sha": "5a4ba99dab8fe42f737a66f8c08243e6850f4c33"
+    },
+    {
+      "branch": "cursor/l1-legal-merge-sha-07fa",
+      "sha": "503d892c4649810ffc861751798312dd53778df8"
+    },
+    {
+      "branch": "cursor/l2-durable-file-perms-7f1e",
+      "sha": "a6e2be37e191dba7e68c9dd662defa5fe79fdf8f"
+    },
+    {
+      "branch": "cursor/l3-adversarial-computer-control-1ca9",
+      "sha": "c63c57ca06898ab7ca19da450acdb7cdd7deea40"
+    },
+    {
+      "branch": "cursor/l4-platform-matrix-e8a3",
+      "sha": "bbacd2f7df6340c64ba2afe0070d50088beedc41"
+    },
+    {
+      "branch": "cursor/publication-0.3.0-freeze-f682",
+      "sha": "f0ed1fa9f277a3cabf1f16f4ded915d3de378875"
+    },
+    {
+      "branch": "cursor/release-0.5.1-aebb",
+      "sha": "6a2bf6abbeaaea31b8320b469e655ff0a0390a5d"
+    },
+    {
+      "branch": "cursor/sdk-memoire-jobs-7767",
+      "sha": "41778c37d2a5ca3cde17a60428c35c4586162af4"
+    },
+    {
+      "branch": "cursor/sdk-outils-optionnels-7474",
+      "sha": "ca6b86a3fcd6d0ac580b22fa194903fb1fbcb612"
+    },
+    {
+      "branch": "cursor/sdk-routage-traces-8da8",
+      "sha": "ec5ec985a8d6b91a278b9af8e7fe4c97eefc9b50"
+    },
+    {
+      "branch": "docs/agent-module-catalog",
+      "sha": "b4339df1bc5791e22d123b6e7f01477193fecef4"
+    },
+    {
+      "branch": "docs/graph-host-feasibility",
+      "sha": "7e39fcfaa012f1ef75691163777dd38fd5747306"
+    },
+    {
+      "branch": "docs/modularity-v02-conformance",
+      "sha": "591e849550be0feff8577352a6384ae4d7e1c2e9"
+    },
+    {
+      "branch": "docs/nimagent-showcase-devops",
+      "sha": "45bc6d9bbd9da8dd4242c8a242f59c2c0cae8059"
+    },
+    {
+      "branch": "docs/sdk-external-pilot",
+      "sha": "b3df1d2e63e27b2269abb238dab42e0242d5c33f"
+    },
+    {
+      "branch": "docs/sdk-reference-and-wiki",
+      "sha": "3e02644c79fa29f25cfb6be69d232c7b4e6e7905"
+    },
+    {
+      "branch": "extract/nimred-material",
+      "sha": "6945ff27926c0f1b24a5ba887a412c0b5900fdb9"
+    },
+    {
+      "branch": "feat/a1-final-schema-preflight",
+      "sha": "ba3cc2c75029aab8c4c0d4c1843957a6e65a9a82"
+    },
+    {
+      "branch": "feat/a2-structured-transport",
+      "sha": "fa77bfcb74f51bf0a6cf8697c51d9d1490c25d51"
+    },
+    {
+      "branch": "feat/addressable-context-catalogue-c05",
+      "sha": "937c723c047d6e290dd6cbb1b21153401a02be8d"
+    },
+    {
+      "branch": "feat/agent-callable-cognitive-computations",
+      "sha": "b52f12ed4182943b6b75b58ed1edd893778939df"
+    },
+    {
+      "branch": "feat/agent-callable-deep-research",
+      "sha": "ed3550613604d01a0a02d93f4b658f14bd14501c"
+    },
+    {
+      "branch": "feat/anticipatory-catalogue-forecast",
+      "sha": "d653de1bb9ab75e935bcd0f491b516b107f6407b"
+    },
+    {
+      "branch": "feat/assistant-recipes-frontier-budget",
+      "sha": "0f80c83d8cd1a57dd3e70bd46163c162dd04833e"
+    },
+    {
+      "branch": "feat/authenticated-secret-envelope",
+      "sha": "2ebf3a4f408abf92f4698400b0a80c52d25ed5c5"
+    },
+    {
+      "branch": "feat/bounded-cognitive-finalization",
+      "sha": "0cffe27b6a60aec624eacdbd6e18fcfc7090f5da"
+    },
+    {
+      "branch": "feat/bounded-cognitive-postures",
+      "sha": "fe72d5848e8ac7647223265e3619d7db2356fe24"
+    },
+    {
+      "branch": "feat/bounded-context-recall-facets",
+      "sha": "84578e0a42e8bad75ea26dbb166755e617805c7d"
+    },
+    {
+      "branch": "feat/bounded-metacognitive-transitions",
+      "sha": "a4d783d93e13b1d4e8e769ee6bcd69a21387c879"
+    },
+    {
+      "branch": "feat/bounded-multimodel-deliberation",
+      "sha": "fac8d03577cc0cb4871dbe20a3ab35497f3d16e3"
+    },
+    {
+      "branch": "feat/budget-aware-effort-c04",
+      "sha": "9829868c6c14d3b74806d13a6cdc4958f01583c5"
+    },
+    {
+      "branch": "feat/c05w-bounded-tool-contract-recovery",
+      "sha": "3713605199696b45e25d0e0ba5c32f4c04f25d47"
+    },
+    {
+      "branch": "feat/c05x-inventory-aware-catalogue",
+      "sha": "2f762dd51846eac338b1c7368b8d9c9cbffdb810"
+    },
+    {
+      "branch": "feat/c05y-cycle-catalogue-projection",
+      "sha": "5fd20b7d2eac74fd77336fd94262a092ac55eb98"
+    },
+    {
+      "branch": "feat/c05z-objective-conditioned-catalogue",
+      "sha": "a25a027f3875810c0c017175548e1714e14e2172"
+    },
+    {
+      "branch": "feat/c06a-relational-catalogue",
+      "sha": "3b7f164d2bfa8f81000783f0cfdaf8200009dd1a"
+    },
+    {
+      "branch": "feat/c06b-multilingual-coding",
+      "sha": "d3ff9976f8f14c63db2ac178b834927e1c339e7d"
+    },
+    {
+      "branch": "feat/c06c-path-contract-recovery",
+      "sha": "e68f07b59a72c3d69407ac788ddbeca288abd616"
+    },
+    {
+      "branch": "feat/c06d-parallel-catalogue-trials",
+      "sha": "b254b895529d92b46d152a9458f6ad0be189c42c"
+    },
+    {
+      "branch": "feat/c06e-coverage-catalogue",
+      "sha": "5dedf9d2d79d3381d9f86d071376611cc3248122"
+    },
+    {
+      "branch": "feat/c06f-catalogue-action-handoff",
+      "sha": "326860aef302c2aa846103c7b383486fde97b389"
+    },
+    {
+      "branch": "feat/c06g-catalogue-stage-suppression",
+      "sha": "649174ab2008cc467af4d3984841d1457844eb43"
+    },
+    {
+      "branch": "feat/c06h-search-gated-catalogue",
+      "sha": "76172e52455970c8fb531aab000ed4cfa26a896d"
+    },
+    {
+      "branch": "feat/c06i-catalogue-decision-evidence",
+      "sha": "756f3796cf2bb6ae48436ea52a4c5b28a78dcb08"
+    },
+    {
+      "branch": "feat/c06j-catalogue-family-transfer",
+      "sha": "4ac47ac15c0964d2629bec141256d1a4698c50a4"
+    },
+    {
+      "branch": "feat/c06k-mixed-catalogue-panel",
+      "sha": "45ce709c06af08674d689c4c8e5876169864bafc"
+    },
+    {
+      "branch": "feat/c06l-continuous-model-fair-dispatch",
+      "sha": "61515bfb9c09ef2ee24977ac6de9d0b0d9fa37e9"
+    },
+    {
+      "branch": "feat/c06m-performance-observer-control",
+      "sha": "ddd9e3ef0cc5d8b40b76ded1760c601ce3bef3ac"
+    },
+    {
+      "branch": "feat/c06n-declared-editor-catalogue",
+      "sha": "6fa713611eba9b9c781657580831cd053f58512d"
+    },
+    {
+      "branch": "feat/c06o-inference-resource-leases",
+      "sha": "2e37be005a408bc7e31a69051498e186dacfdfaf"
+    },
+    {
+      "branch": "feat/c06p-structured-response-retry",
+      "sha": "f13e8bf9cfdd0d69daa332b40465656c0d641ea8"
+    },
+    {
+      "branch": "feat/c06q-editor-harness-observers",
+      "sha": "54e0df96d961222bf98f58bfb2cdcfbc588e88b7"
+    },
+    {
+      "branch": "feat/c06r-effort-closure-panel",
+      "sha": "1f037438e0ec8f04e2006e47ae8defeedf0ebf45"
+    },
+    {
+      "branch": "feat/c06t-effort-components-and-phase",
+      "sha": "e6688bef66e18251bd1df83b5d26f11b1232a354"
+    },
+    {
+      "branch": "feat/c06u-harness-graph-phase",
+      "sha": "e841e73264610e159dd80fa1be04b6fe1fc49152"
+    },
+    {
+      "branch": "feat/c06v-autonomous-mission",
+      "sha": "b516dacb5675e258125f6097674aa9a0a62fcec5"
+    },
+    {
+      "branch": "feat/c06w-delegated-diagnostics",
+      "sha": "dcadd10623022bca11f5373d685e9ea158925ecc"
+    },
+    {
+      "branch": "feat/c06x-delegated-observation",
+      "sha": "9ea12e6f78e521ffd13cfa31061f2b51e3fdac0d"
+    },
+    {
+      "branch": "feat/c06y-live-subagent",
+      "sha": "2ebf672c01fd0470d86ed4c00f4ea549a1c2fbf5"
+    },
+    {
+      "branch": "feat/c07a-guided-child-effort",
+      "sha": "1e418fa46b3a781c6901a2e930c1c3b8bdb7633e"
+    },
+    {
+      "branch": "feat/c07c-long-missions",
+      "sha": "dc9a378c2cc38b2f583a47764e0a0385991e5dae"
+    },
+    {
+      "branch": "feat/c07d-search-handoff",
+      "sha": "a28636a71c02c7cfe022a9efd3dea43a7c82a68f"
+    },
+    {
+      "branch": "feat/c07e-click-panel",
+      "sha": "0b507ca155029945ce8f6a76282be12473f68867"
+    },
+    {
+      "branch": "feat/c07h-truncation-recovery",
+      "sha": "0dc23c0b551b6d9ed67cb4e72728816244189c16"
+    },
+    {
+      "branch": "feat/c07i-click-closure",
+      "sha": "c4fa8ed52bfce46c4c2e2309b32cbafce1b6367a"
+    },
+    {
+      "branch": "feat/campaign-context-comparison",
+      "sha": "764e945cbf1fdd764e857f72212b9e1265feef02"
+    },
+    {
+      "branch": "feat/candidate-mission-sandbox",
+      "sha": "6a8c31ddb6d4eb8f8299fb919632c5c7e736910b"
+    },
+    {
+      "branch": "feat/candidate-sandbox-recovery",
+      "sha": "114aba0f0ddbcffef91a1d6a1ccc09353c9f6e99"
+    },
+    {
+      "branch": "feat/catalogue-autonomous-repair",
+      "sha": "b81041ffe557683a837b29744a1b299641351faf"
+    },
+    {
+      "branch": "feat/catalogue-cache-aware-placement-c05f",
+      "sha": "e0980d39f9f7c44bf6cfc35f784d6c1e38625a00"
+    },
+    {
+      "branch": "feat/catalogue-compact-references-c05d",
+      "sha": "b5c206f8cef55c0cac11681ace6e34c211611246"
+    },
+    {
+      "branch": "feat/catalogue-delayed-credit",
+      "sha": "617b75e52b088a79ae0f5afd3edd83755d366282"
+    },
+    {
+      "branch": "feat/catalogue-diagnostic-controlled-recovery",
+      "sha": "1ba4ff12e9d2165444c0ed068580b57cee113321"
+    },
+    {
+      "branch": "feat/catalogue-enriched-prefix",
+      "sha": "6e09ecd716cb7325fbbf50a6d7152a43d577041e"
+    },
+    {
+      "branch": "feat/catalogue-long-trajectories",
+      "sha": "b4a618c5d55fa481d0d9f7fbf024cb052ffbb272"
+    },
+    {
+      "branch": "feat/catalogue-navigation-contract",
+      "sha": "9398c9ec6bd71b71385cedb1478245d8ca8fb321"
+    },
+    {
+      "branch": "feat/catalogue-neural-shadow",
+      "sha": "cf27ddc43942fb4f8036b41c1e8146de9f3a8f0b"
+    },
+    {
+      "branch": "feat/catalogue-paired-qualification",
+      "sha": "c3891cdc6851614332ad67fb6266afcee9918ea5"
+    },
+    {
+      "branch": "feat/catalogue-progressive-mission",
+      "sha": "93bb6bf2d8bba7fba407484e19df5d9f9d17a6c6"
+    },
+    {
+      "branch": "feat/catalogue-reference-attribution-monitor",
+      "sha": "b4d9c38f3fc2379a6dc677170bf65de373ccc896"
+    },
+    {
+      "branch": "feat/catalogue-search-feedback",
+      "sha": "82b19ea4f5496a807839cde76e2f60dea4de5188"
+    },
+    {
+      "branch": "feat/catalogue-type-declarations-c05c",
+      "sha": "4bc7776e41f44d9ccdc738baab6cee114c98ec36"
+    },
+    {
+      "branch": "feat/cognition-constructor-composition",
+      "sha": "cecf4dff7e3c8129faef9109432650b529783743"
+    },
+    {
+      "branch": "feat/cognitive-intent-selection",
+      "sha": "97f514316a68862c07fc32e955d85acff4d55a86"
+    },
+    {
+      "branch": "feat/compiled-controlled-resumption",
+      "sha": "b09c4dbd42d53df6dba6fc1ee30577dd6c525fb6"
+    },
+    {
+      "branch": "feat/composed-capability-entrypoints",
+      "sha": "1b6e855bfad9d03c8a50895a24894eb362a73087"
+    },
+    {
+      "branch": "feat/composed-namespace-kernel-lock",
+      "sha": "27779289d080c3f82a9f2cda550c29cc486b087a"
+    },
+    {
+      "branch": "feat/context-contributors-and-roles",
+      "sha": "be7de3806a77483ad1bd1998a6020277f9c13443"
+    },
+    {
+      "branch": "feat/context-observation-feedback-c03",
+      "sha": "ba3ee5bafda7e8415fae57592f0cd44db235440a"
+    },
+    {
+      "branch": "feat/context-policy-paired-arm-learning",
+      "sha": "d34aab5bbeed406b93a9a83d7a70e3d90a0e8028"
+    },
+    {
+      "branch": "feat/declarative-agent-controls",
+      "sha": "7188c62e3b5f6ce8be2b41189f89bfa4e5ebb221"
+    },
+    {
+      "branch": "feat/disposable-shell-cgroup-limits",
+      "sha": "f5bca00342723c787bb7d867de5d5b2b5ed0d168"
+    },
+    {
+      "branch": "feat/disposable-shell-namespaces",
+      "sha": "712b5298222928d9c8692118a84df2043faffe9c"
+    },
+    {
+      "branch": "feat/document-goal-allmodels",
+      "sha": "fac5db514526001a4ed0dcec2a92c1d44fdc45fa"
+    },
+    {
+      "branch": "feat/document-navigation-tradeoffs",
+      "sha": "3327f31537760bef468cf137d26e297b2f133009"
+    },
+    {
+      "branch": "feat/documentary-catalogue-c05e",
+      "sha": "82122be5033a6a8a7095e2e6e50a80788f5b62c0"
+    },
+    {
+      "branch": "feat/durable-compiled-qualification",
+      "sha": "300d87b60d37c449c701bcd7090f71ef4cacbca1"
+    },
+    {
+      "branch": "feat/durable-tool-effects",
+      "sha": "e82be0e231f0782190dba9dc3e3954faf8839597"
+    },
+    {
+      "branch": "feat/economic-context-c05",
+      "sha": "2bf888f8d0ca7202786caa394158da8a5a404ae9"
+    },
+    {
+      "branch": "feat/effect-coverage",
+      "sha": "22d77b8366c509a295c0b57b57963e287b25a779"
+    },
+    {
+      "branch": "feat/event-driven-discovery",
+      "sha": "cc08789a8c1187c9446706257f755d0670a4eba2"
+    },
+    {
+      "branch": "feat/evidence-driven-research",
+      "sha": "bb3c8e66aa53cfcd2489d78668753dc9b3aef52b"
+    },
+    {
+      "branch": "feat/executable-cognitive-procedures",
+      "sha": "2896e890652b9e05914cb94c8972faeb6067a7a2"
+    },
+    {
+      "branch": "feat/experimental-browser-console",
+      "sha": "2a2100f11b626a4ee3a81a29f0e8667730387811"
+    },
+    {
+      "branch": "feat/experimental-operator-link",
+      "sha": "99591b3f7fa9867827206450395b0599f6817da9"
+    },
+    {
+      "branch": "feat/explicit-agent-construction",
+      "sha": "9cf281771e28fd4560711d0148063871c39a0051"
+    },
+    {
+      "branch": "feat/explicit-native-effects",
+      "sha": "8e7b3e3690c5e1dc3f9d6b4a333377f153d1433f"
+    },
+    {
+      "branch": "feat/generic-cognitive-methods",
+      "sha": "92bbfd8aa7f9140ab06893da313d8ba04e86fe21"
+    },
+    {
+      "branch": "feat/generic-state-machines",
+      "sha": "4aa6b74818ae73da9bf9bb2e6741489d26b84ab5"
+    },
+    {
+      "branch": "feat/git-native-effect-witnesses",
+      "sha": "abf4338eaa9dddf3c01b889f9555694c51c7c27c"
+    },
+    {
+      "branch": "feat/governed-web-research",
+      "sha": "8adb5d900437dd500a544bbfb93a8f2aef986deb"
+    },
+    {
+      "branch": "feat/guarded-procedural-control-flow",
+      "sha": "d9c28dd107188ced36117b2a483d70972e73a694"
+    },
+    {
+      "branch": "feat/host-secret-broker",
+      "sha": "37404b686c13e9517bc37e0bbd698b71d201f602"
+    },
+    {
+      "branch": "feat/linux-kernel-lock",
+      "sha": "0a53ff26e9cb1ef4c355b5e0b99ac0839af28699"
+    },
+    {
+      "branch": "feat/live-documentary-evidence",
+      "sha": "13ae5143b072b8e821df7be03643c45ace5fe835"
+    },
+    {
+      "branch": "feat/live-environment-refresh",
+      "sha": "af52332df9a9a4f988a9d58e927e45d99b1691c1"
+    },
+    {
+      "branch": "feat/local-secure-secret-input",
+      "sha": "1cddf2f7018c1373e481b17f90559a4608d24dc8"
+    },
+    {
+      "branch": "feat/mandatory-effect-envelope",
+      "sha": "8e7b3e3690c5e1dc3f9d6b4a333377f153d1433f"
+    },
+    {
+      "branch": "feat/minimal-coding-agent",
+      "sha": "8f81ab9db61dcd581f28d383f7d63822fadeb16d"
+    },
+    {
+      "branch": "feat/native-effect-probes",
+      "sha": "beaa61f80f17e6e3638037bd2747a871acdd93eb"
+    },
+    {
+      "branch": "feat/native-linux-namespace-supervisor",
+      "sha": "6fd480716bb4fb6d4918b9deeafd562a10bc8130"
+    },
+    {
+      "branch": "feat/omnitest-native-bridge",
+      "sha": "7da7332aa7f3739bde0d8a3aa95b2b97f8516ba0"
+    },
+    {
+      "branch": "feat/optional-confinement-composition",
+      "sha": "827646ded56ba4ccf6392da636363289e7548ac5"
+    },
+    {
+      "branch": "feat/optional-procedural-learning-events",
+      "sha": "1a19499d603cadf4840577ebb5c79799e781ca67"
+    },
+    {
+      "branch": "feat/optional-procedural-plasticity",
+      "sha": "980076553b7f35dc3d22bfb45b4114b149450a31"
+    },
+    {
+      "branch": "feat/procedural-generalization",
+      "sha": "51e307df87a61984e73d0a538f94ae07c63633d5"
+    },
+    {
+      "branch": "feat/procedural-learning-foundation",
+      "sha": "56a3fc0546e6ecf36e8c060290d6bdf669100c5e"
+    },
+    {
+      "branch": "feat/procedural-semantic-induction",
+      "sha": "25d118c6ef9a0518642eaee908140d72c3d35723"
+    },
+    {
+      "branch": "feat/procedural-utility-curation",
+      "sha": "4c3e8c85311e207adde902e1175bddf08cdebb21"
+    },
+    {
+      "branch": "feat/public-module-composition",
+      "sha": "17840cc7eb08def9c3fc463953396d0f90365020"
+    },
+    {
+      "branch": "feat/qualified-procedural-compilation",
+      "sha": "0d3cf7a93791095689df58d241eac0fe2dfed4b9"
+    },
+    {
+      "branch": "feat/ranked-passage-admission",
+      "sha": "67e9679726657fa78ede1cc28882bb611ef446e7"
+    },
+    {
+      "branch": "feat/research-live-qualification",
+      "sha": "4279d2766b18a60fca3676e304358c0777d1094f"
+    },
+    {
+      "branch": "feat/revisioned-vector-context",
+      "sha": "07da6b9faea8330253e943fb6700875fb8a9b49a"
+    },
+    {
+      "branch": "feat/routable-approvals",
+      "sha": "169ef9ad45a87f30e252a47e8262fed6a2bf219e"
+    },
+    {
+      "branch": "feat/scoped-secret-http",
+      "sha": "b9b1387dc5867655b32d503847748bfd613bbe62"
+    },
+    {
+      "branch": "feat/scoped-secret-sse-protocols",
+      "sha": "d2951d7dbd71a12499acbabd19d70462239f412d"
+    },
+    {
+      "branch": "feat/sdk-declarative-harnesses",
+      "sha": "9eee32780a23a3f18c11540465cf4ccdc75b448c"
+    },
+    {
+      "branch": "feat/sdk-structured-final-normalization",
+      "sha": "337e3471803d0a056d05dd68e349a8f40c110cdc"
+    },
+    {
+      "branch": "feat/self-service-live-campaign",
+      "sha": "293e7332ca295b4b3c7e9d8870e531e62c55d8b6"
+    },
+    {
+      "branch": "feat/shell-effect-contract",
+      "sha": "c4374269d2911ec94d9861931da7b62f2fa773ea"
+    },
+    {
+      "branch": "feat/state-machine-session-adapters",
+      "sha": "55f6d1ee6344628cfd062029866782ac8ddc30ae"
+    },
+    {
+      "branch": "feat/structured-cognition-completion",
+      "sha": "896bac4bbc4ff306c455c9d4ee37dc8f841018f4"
+    },
+    {
+      "branch": "feat/structured-evidence-context-learning",
+      "sha": "2e0c739ec0db72c76ebefc809ac035ef8e8c6077"
+    },
+    {
+      "branch": "feat/trace-automaton-induction",
+      "sha": "5ec46b0c8ca6f9ba3526164800e12049349a0e55"
+    },
+    {
+      "branch": "feat/transport-attempt-receipts",
+      "sha": "ecf7832d880d8586aef27049f6eaa2441daee2c3"
+    },
+    {
+      "branch": "feat/tui-declared-completion",
+      "sha": "ef0e9272bf1df17d0a2f976d2d8b95c18c191beb"
+    },
+    {
+      "branch": "feat/tui-goal-windows-intervention",
+      "sha": "39f08f5d41047c2d035a88328daad9c6e9eaf9d9"
+    },
+    {
+      "branch": "feat/tui-operator-intervention",
+      "sha": "61792698a0d8d68b720d8612ac141d5d79c761c0"
+    },
+    {
+      "branch": "feat/universal-effect-policy",
+      "sha": "4b092b9fe3e4e92c0de907c682f6a8446973ac7f"
+    },
+    {
+      "branch": "feat/windows-appcontainer-shell",
+      "sha": "e794e7d4e70980ccb6d139614f22c8baa0917ec8"
+    },
+    {
+      "branch": "feat/windows-candidate-transfer",
+      "sha": "7a06986b97f7da7004a88a086e380d66d8e84200"
+    },
+    {
+      "branch": "feat/windows-disposable-workspace",
+      "sha": "3c1415988b71c6eab7934f84b05601b65c99e85c"
+    },
+    {
+      "branch": "feat/windows-durable-workspace-recovery",
+      "sha": "203704aa0bd784de48d7c0b2008c59fe886d96bb"
+    },
+    {
+      "branch": "feat/windows-generic-process-runner",
+      "sha": "b1bc0d9d127a096086f1cab2d501eee19929195d"
+    },
+    {
+      "branch": "feat/windows-job-crash-witness",
+      "sha": "c07bb5e8383035458d2dd577a25ac80e6d88bcae"
+    },
+    {
+      "branch": "feat/windows-local-candidate-publication",
+      "sha": "8fd0db9fd8b469c8de496115de83df8960347bd0"
+    },
+    {
+      "branch": "feat/windows-lpac-admission",
+      "sha": "a0a6749fc10d6609e580889e271e27658d34739f"
+    },
+    {
+      "branch": "feat/windows-worktree-lock",
+      "sha": "7d06d97130cf56bb725a8787dc62380985f875c8"
+    },
+    {
+      "branch": "fix/c05g-credential-compatibility-diagnostics",
+      "sha": "1e0ad37cb28a4f3d4b0c06937b5dfce5c6cbb094"
+    },
+    {
+      "branch": "fix/c06c-typescript-oracle-portability",
+      "sha": "0ec89d953b41592e4e224475a8b99469c8db8328"
+    },
+    {
+      "branch": "fix/c06z-delegation-receipts",
+      "sha": "1dd5de5639630270f919dd512fba88e234e5af11"
+    },
+    {
+      "branch": "fix/c07b-report-recovery",
+      "sha": "aab2a8a335b3c0757364c587d1d0add6a1b144f5"
+    },
+    {
+      "branch": "fix/c07f-click-recovery",
+      "sha": "9ae3e9f3a9c6f39397f207cd77171cb75de449b5"
+    },
+    {
+      "branch": "fix/campaign-ollama-cloud-preflight",
+      "sha": "984d65ce7df176ca9ff08705f50d447e9cdde15c"
+    },
+    {
+      "branch": "fix/campaign-openai-allowance",
+      "sha": "cbfbdfa65bedf2eb02f60332574e2a82d372f1ad"
+    },
+    {
+      "branch": "fix/campaign-oracle-private-umask",
+      "sha": "e14d995a336dc1ba2d27eb41e6d5558ddfbe329d"
+    },
+    {
+      "branch": "fix/campaign-progress-and-toolchain",
+      "sha": "9357bdce5a28614a7a63d3de7b992841f18ccbd3"
+    },
+    {
+      "branch": "fix/campaign-qualified-resume",
+      "sha": "d78ead9e8cabf4465b18759fbbdb55ef46121727"
+    },
+    {
+      "branch": "fix/campaign-vps-regressions",
+      "sha": "524b9aa72b00620f649c1e3726c6cb964956ab0f"
+    },
+    {
+      "branch": "fix/catalogue-consumer-isolation",
+      "sha": "1c858c536708483c103a2c8159227a30d2ff42b6"
+    },
+    {
+      "branch": "fix/codezero-mandate-qualification",
+      "sha": "6d6a79122a8975c2ca86f342b69c6521cd780210"
+    },
+    {
+      "branch": "fix/cognitive-admission-and-capture",
+      "sha": "280b3feac65feda5c63dea8cd2ab34009debf9dd"
+    },
+    {
+      "branch": "fix/context-relevance-c01-c02",
+      "sha": "89811955cb82c3e97b4f04adbede35c78c8e2a02"
+    },
+    {
+      "branch": "fix/documentary-workspace-provenance",
+      "sha": "9d144afd9e69ed3d88dd38043e7caa72afaddf0b"
+    },
+    {
+      "branch": "fix/first-run-history-contract",
+      "sha": "7de7212398bb49715ce66c8507d4ea3057bacf05"
+    },
+    {
+      "branch": "fix/governed-tool-invocation",
+      "sha": "219b34de8bc59d750ef638e8181444bfb1ae57ae"
+    },
+    {
+      "branch": "fix/memory-admission-and-cli-qualification",
+      "sha": "9e82921268a8c05c4eaab454e01f62614f379cfb"
+    },
+    {
+      "branch": "fix/mission-information-authority",
+      "sha": "70a683af8c87ddecc01da79a794c41158515220b"
+    },
+    {
+      "branch": "fix/operator-integration-pass1",
+      "sha": "f498938d611ec5287b4f1cac3c7ca11295da7ca7"
+    },
+    {
+      "branch": "fix/post-merge-effect-qualification",
+      "sha": "fa997bbc3c32280a033f7e3c5364d3b67a065a50"
+    },
+    {
+      "branch": "fix/postmerge-qualification-181",
+      "sha": "9b05f380b584f3a4fe5454a974f1114f8caa0f1a"
+    },
+    {
+      "branch": "fix/public-tool-boundaries",
+      "sha": "abd69f832972dbfb3c2188d2184cb6142013f236"
+    },
+    {
+      "branch": "fix/research-adaptive-frontier",
+      "sha": "3a15170a36b3836dd6c70ffe3c953e58fee5000e"
+    },
+    {
+      "branch": "fix/retention-referenced-artifacts",
+      "sha": "4e146b698c3ac5f9eb4e8fb650b6243b40d0fe67"
+    },
+    {
+      "branch": "fix/role-config-composition",
+      "sha": "277ce35c02f4ba2247c3e0676657f1b9b6e9779a"
+    },
+    {
+      "branch": "fix/sdk-construction-public-fetch",
+      "sha": "f64e51f3b47872681afc0d3e2723c261c976099b"
+    },
+    {
+      "branch": "fix/sdk-default-normalization-policy",
+      "sha": "49ed18ef9f109920ec73309873ea1574115506f0"
+    },
+    {
+      "branch": "fix/test-transport-deadlock",
+      "sha": "c2e54bcbbd7534a853b8ec64c9ffa512bdeacbaf"
+    },
+    {
+      "branch": "gpt/audit-corrections-ergonomie-20261204",
+      "sha": "d6597b37ccec0e3bbc30f9b9ed598e5b58d1d6d7"
+    },
+    {
+      "branch": "gpt/autonomy-mechanism-20261204",
+      "sha": "0006b9231396eb6d9124479386212e1eef087c63"
+    },
+    {
+      "branch": "gpt/ocr-chain-20261204",
+      "sha": "4af78ba5d08716148d76a80d6a57550dc973ec36"
+    },
+    {
+      "branch": "gpt/web-search-20261204",
+      "sha": "914b1d413c8d0eac2bdae9603c9a867f5ef0d46c"
+    },
+    {
+      "branch": "main",
+      "sha": "d8f24bae76749d8acb6103e6c86337c23f927aee"
+    },
+    {
+      "branch": "omnicards",
+      "sha": "6fd5d74a767afdc5d096787c9c74ea712e03f4f7"
+    },
+    {
+      "branch": "proposal/card-520-coverage",
+      "sha": "9af281e9983389b4ea26e72e21d2637b77cdecb8"
+    },
+    {
+      "branch": "qa/agent-model-ablation",
+      "sha": "9a73a53e20018f94d1f05df78c487f27b301edf3"
+    },
+    {
+      "branch": "qa/c07g-click-edits",
+      "sha": "42e1b762e41cecd9f424f225aaff5a853ba20b6d"
+    },
+    {
+      "branch": "qa/catalogue-placement-cloud-c05g",
+      "sha": "3f47b9ddce8036d18f27daae99512c4a824ad14e"
+    },
+    {
+      "branch": "qa/catalogue-replicated-c05g",
+      "sha": "8f0f46f9c3dfa799edf0198e8f587e76809337a2"
+    },
+    {
+      "branch": "qa/live-campaigns",
+      "sha": "6b36b3e86d09b2011dbe2c81043484321ed6217b"
+    },
+    {
+      "branch": "qa/self-service-campaign-contract",
+      "sha": "0496582fb06b1f1c5cf1dca8b3cf276c5bb3943e"
+    },
+    {
+      "branch": "refactor/agent-construction-contract",
+      "sha": "df6fa3c9f699d1a90d9c35df3cc4267d75efbaed"
+    },
+    {
+      "branch": "refactor/sdk-functional-domains",
+      "sha": "f0e1f4da808e2fc725724252706980a2281bb205"
+    },
+    {
+      "branch": "test/confinement-adversarial-campaign",
+      "sha": "7ea8dfedbe078b461934453460590362963520a8"
+    },
+    {
+      "branch": "test/windows-network-qualification",
+      "sha": "242b0ff1b94b1dfcdfb24488287a11f51c01fa73"
+    }
+  ],
+  "omnitest_repository": "https://github.com/ThomasValbret/Omnitest.git",
+  "omnitest_revision": "7d8cb1ea72ff444056ddc45e17c0640b06ed94b0",
+  "omnitest_run_directories": 155
+}
