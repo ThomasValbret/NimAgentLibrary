@@ -154,9 +154,9 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check not readTool.schema["properties"]["startLine"].hasKey("default")
     check not readTool.schema["properties"]["maxBytes"].hasKey("default")
     let first = waitFor shortAgent.dispatchToolCall(ToolCall(id:"window-default", name:WorkReadToolName,
-      arguments:$(%*{"path":"sample.txt"})), "fixture", "window-run")
+      arguments: $(%*{"path":"sample.txt"})), "fixture", "window-run")
     let wide = waitFor shortAgent.dispatchToolCall(ToolCall(id:"window-wide", name:WorkReadToolName,
-      arguments:$(%*{"path":"sample.txt","maxLines":999})), "fixture", "window-run")
+      arguments: $(%*{"path":"sample.txt","maxLines":999})), "fixture", "window-run")
     require first.state == asCompleted and wide.state == asCompleted
     let narrowRead = parseJson(first.rawOutput)
     let wideRead = parseJson(wide.rawOutput)
