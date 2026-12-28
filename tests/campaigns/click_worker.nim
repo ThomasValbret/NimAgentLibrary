@@ -155,6 +155,7 @@ type ClickControl = ref object of LLMProvider
   retryStale: bool
   retryAnchor: bool
   retryTruncated: bool
+  windowed: bool
 
 method resolvedModel(p: ClickControl): string = "click-control"
 method modelSelectionId(p: ClickControl): string = "fixture:click-control"
@@ -175,12 +176,16 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
   case phase
   of 1:
     tool = "workRead"
-    args = %*{"path":path,"startLine":81,"maxLines":3}
+    args = %*{"path":path,"startLine":81}
+    if not p.windowed: args["maxLines"] = %3
   of 2:
     var view: JsonNode
     for message in messages:
       if message.role == Role.Tool and message.toolName == "workRead": view = parseJson(message.content)
     doAssert view != nil
+    if p.windowed:
+      doAssert view["returnedLines"].getInt in 3..32
+      doAssert view["startLine"].getInt == 81
     let inline = p.mode in ["hashline_inline", "compact_inline"]
     doAssert view.hasKey("anchoredLines") == inline
     let lines = if inline: @[view["anchoredLines"][0][1].getStr,
@@ -220,12 +225,10 @@ proc scriptedClickReceipt*(job: CampaignJob, evidence: WorkerEvidence): CaseOutc
   if job.caseId != "catalogue-click-C22D77D":
     raise newException(ValueError, "Not a Click control")
   let retryTruncated = job.editorMode.endsWith("_retry")
-  let mode = if retryTruncated: job.editorMode[0..^7]
-    elif job.editorMode.endsWith("_reserve"): job.editorMode[0..^9]
-    else: job.editorMode
+  let mode = baseRepairEditor(job.editorMode)
   let provider = ClickControl(mode:mode,options:defaultGenerationOptions(),
     lockProvider:true,lockModel:true,retryStale:job.maxSteps >= 5,
-    retryTruncated:retryTruncated,
+    retryTruncated:retryTruncated, windowed:job.editorMode.endsWith("_window"),
     retryAnchor:job.maxSteps >= 6 and job.raw["harness_source"].getStr.startsWith("paired_") and
       mode notin ["exact","patch"])
   result = runClick(job,evidence,provider)

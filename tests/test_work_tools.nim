@@ -140,6 +140,38 @@ suite "Reusable working tools, public namespace and shared dispatch":
     check invoke(WorkReadToolName, %*{"path": "private.txt"})["status"].getStr() == "denied"
     check invoke(WorkReadToolName, %*{"path": "big.txt"})["status"].getStr() == "limit_exceeded"
 
+  test "preferred read window preserves explicit wider reads and revisions":
+    let shortSession = newSession(sessionId = "F1-read-window")
+    var shortLimits = defaultWorkToolLimits()
+    shortLimits.maxReadLines = 3
+    shortLimits.defaultReadLines = 1
+    let shortTools = newWorkTools(repo, shortSession, modifiableFiles = @["sample.txt"],
+      readablePrefixes = @[], stateDir = root / "short-window", limits = shortLimits)
+    let shortAgent = newAgent(offline = true, session = shortSession, tools = shortTools,
+      config = AgentConfig(enableTracing: false))
+    let readTool = shortAgent.tools.getTool(WorkReadToolName)
+    check readTool.schema["properties"]["maxLines"]["default"].getInt == 1
+    check not readTool.schema["properties"]["startLine"].hasKey("default")
+    check not readTool.schema["properties"]["maxBytes"].hasKey("default")
+    let first = waitFor shortAgent.dispatchToolCall(ToolCall(id:"window-default", name:WorkReadToolName,
+      arguments: $(%*{"path":"sample.txt"})), "fixture", "window-run")
+    let wide = waitFor shortAgent.dispatchToolCall(ToolCall(id:"window-wide", name:WorkReadToolName,
+      arguments: $(%*{"path":"sample.txt","maxLines":999})), "fixture", "window-run")
+    require first.state == asCompleted and wide.state == asCompleted
+    let narrowRead = parseJson(first.rawOutput)
+    let wideRead = parseJson(wide.rawOutput)
+    check narrowRead["returnedLines"].getInt == 1
+    check narrowRead["truncated"].getBool
+    check wideRead["returnedLines"].getInt == 3
+    check not wideRead["truncated"].getBool
+    check narrowRead["revision"] == wideRead["revision"]
+    check narrowRead["anchors"][0] == wideRead["anchors"][0]
+    for invalid in [-1, 4]:
+      var bad = shortLimits
+      bad.defaultReadLines = invalid
+      expect ValueError:
+        discard newWorkTools(repo, shortSession, stateDir = root / "bad-window", limits = bad)
+
   test "catalogue locator is not a filesystem path or a write capability":
     let refId = "cat:0123456789abcdef01234567:1"
     let rejected = waitFor agent.dispatchToolCall(ToolCall(id:"locator-as-path",

@@ -105,6 +105,39 @@ class ClickPanel(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan(**(opts | dict(editor_modes=list(panel.RECOVERY_EDITORS))))
 
+    def test_read_window_panel_and_partial_pairing(self):
+        opts = dict(corpus_profile="click-read-window", editor_modes=list(panel.WINDOW_EDITORS),
+                    repetitions=2, max_steps=32, max_completion_tokens=16384)
+        p = plan(**opts)
+        self.assertEqual((len(p["jobs"]), p["max_posts"]), (144, 4608))
+        for i in range(0, 144, 6):
+            block = p["jobs"][i:i+6]
+            self.assertEqual(len({(j["lane_id"], j["case_id"], j["repetition"]) for j in block}), 1)
+            modes = [j["editor_mode"] for j in block]
+            self.assertEqual(set(modes), set(panel.WINDOW_EDITORS))
+            self.assertEqual({frozenset(modes[:3]), frozenset(modes[3:])},
+                             {frozenset(panel.WINDOW_EDITORS[:3]), frozenset(panel.WINDOW_EDITORS[3:])})
+            self.assertTrue(all(j["harness_source"] == "paired_" + j["editor_mode"]
+                                and j["placement"] == "omit" and j["max_tool_calls"] == 64 for j in block))
+        for mode in ("exact", "compact_inline"):
+            original = (panel.DATA / ("paired_" + mode + ".nim")).read_text()
+            window = (panel.DATA / ("paired_" + mode + "_window.nim")).read_text()
+            self.assertEqual(window.replace(", defaultReadLines: 32", ""), original)
+        cells = campaign.comparison(p, [], [])["cells"][:6]
+        for c in cells:
+            c.update(status="passed", quality_pass=True, usage_complete=True, accounted_usd_micros=1000)
+        by_mode = {c["editor_mode"]: c for c in cells}
+        by_mode["exact_reserve"].update(status="indeterminate", usage_complete=False)
+        report = panel.compare(cells)
+        self.assertEqual(report["schema"], "click-editors/5")
+        self.assertEqual(len(report["funnel"]), 6)
+        self.assertEqual(report["closure_pairs"][0]["matched"], 0)
+        self.assertEqual(report["window_pairs"][0]["matched"], 1)
+        self.assertEqual(report["window_pairs"][1]["matched"], 1)
+        self.assertTrue(all(r["matched"] == 0 for r in report["groups"]))
+        with self.assertRaises(ValueError):
+            plan(**(opts | dict(editor_modes=list(panel.CLOSURE_EDITORS))))
+
     def test_paired_read_plan_changes_only_the_presentation_inside_each_pair(self):
         opts = dict(corpus_profile="click-paired", editor_modes=list(panel.PAIRED_EDITORS),
                     max_steps=32, max_completion_tokens=16384)
