@@ -11,6 +11,7 @@ type
     epStandard, epCompactHashline, epSeparateEditors
   InvalidEdit* = object of ValueError
     line*: int
+    anchorReason*: string
 
 proc editDescription*(strategy: EditStrategy): string =
   result = "Use an exact repository-relative path, not a catalogue ref or absolute path. "
@@ -81,26 +82,27 @@ proc declaredEditStrategy*(args: JsonNode): EditStrategy =
     raise newException(InvalidEdit, "Supply exactly the fields of the declared strategy")
 
 proc hashlineText*(text: string, edits: JsonNode, limit: int): string =
+  proc reject(reason, message: string, line = 0) {.noreturn.} =
+    let error = newException(InvalidEdit, message)
+    error.anchorReason = reason
+    error.line = line
+    raise error
   var starts = @[0]
   for i, ch in text:
     if ch == '\n' and i+1 < text.len: starts.add(i+1)
   starts.add(text.len)
   proc index(anchor: string): int =
     let colon = anchor.find(':')
-    if colon < 1: raise newException(InvalidEdit, "Expected a numbered workRead anchor")
+    if colon < 1: reject("syntax", "Expected a numbered workRead anchor")
     var n: int
     try: n = parseInt(anchor[0..<colon])
-    except ValueError: raise newException(InvalidEdit, "Invalid anchor number")
+    except ValueError: reject("syntax", "Invalid anchor number")
     if n <= 0 or n >= starts.len:
-      var error = newException(InvalidEdit, "Anchor outside file")
-      error.line = clamp(n,1,starts.len-1)
-      raise error
+      reject("outside_file", "Anchor outside file", clamp(n,1,starts.len-1))
     var stop = starts[n]
     if stop > 0 and text[stop-1] == '\n': dec stop
     if anchor != lineAnchor(n, text[starts[n-1]..<stop]):
-      var error = newException(InvalidEdit, "Anchor digest differs at its declared line")
-      error.line = n
-      raise error
+      reject("digest", "Anchor digest differs at its declared line", n)
     n
   var cursor = 0
   var previousLast = 0
@@ -108,17 +110,17 @@ proc hashlineText*(text: string, edits: JsonNode, limit: int): string =
     let first = index(edit["first"].getStr)
     let last = index(edit["last"].getStr)
     if first <= previousLast or last < first:
-      raise newException(InvalidEdit, "Overlapping or unordered anchors")
+      reject("order", "Overlapping or unordered anchors")
     previousLast = last
     var lo = starts[first-1]
     var hi = starts[last]
     case edit["op"].getStr
     of "replace": discard
     of "before", "after":
-      if first != last: raise newException(InvalidEdit, "Insertions require one anchor")
+      if first != last: reject("insertion_range", "Insertions require one anchor")
       if edit["op"].getStr == "before": hi = lo
       else: lo = hi
-    else: raise newException(InvalidEdit, "Unknown hashline operation")
+    else: reject("operation", "Unknown hashline operation")
     var replacement = edit["text"].getStr
     # Inclusive replacement consumes the selected line terminator. Preserve it
     # for ordinary line edits; explicit literal mode retains the former API.

@@ -639,6 +639,48 @@ suite "Hashline replacement boundary":
       discard hashlineText(source,%*[{"op":"replace","first":anchor,"last":anchor,"text":"new"}],3)
 
 suite "Optional editor presentations":
+  test "paired reads preserve source bytes, use absolute anchors and leave partial lines unanchored":
+    let target = repo / "sample.txt"
+    let source = "head\r\n  abc\r\néclair\r\n"
+    writeFile(target, source)
+    let a = newAgent(offline=true, config=AgentConfig(enableTracing:false))
+    defer: a.storage.close()
+    let editor = a.bindWorkTools(repo, @["sample.txt"], esHashline,
+      limits=WorkToolLimits(pairedAnchors:true, enrichedFeedback:true))
+    var calls = 0
+    proc callPaired(name: string, args: JsonNode): JsonNode =
+      inc calls
+      let action = waitFor a.dispatchToolCall(ToolCall(id:"paired-" & $calls, name:name,
+        arguments: $args), "paired", a.journal.newRunId())
+      doAssert action.state == asCompleted
+      parseJson(action.rawOutput)
+    let page = callPaired("workRead", %*{"path":"sample.txt","startLine":2,"maxBytes":10})
+    check page["revision"].getStr == sha256Hex(source)
+    check not page.hasKey("content") and not page.hasKey("anchors")
+    check page["anchoredLines"] == %*[[lineAnchor(2,"  abc\r"),"  abc\r"]]
+    check page["partialLine"].getStr == "\néc"
+    check page["returnedLines"].getInt == 1
+    check page["truncated"].getBool
+    let first = page["anchoredLines"][0][0]
+    let edit = %*{"path":"sample.txt","expectedRevision":page["revision"],
+      "edits":[{"op":"replace","first":first,"last":first,"text":"  updated"}]}
+    for (anchor, reason) in [("bad","syntax"), ("8:00000000","outside_file"), ("2:00000000","digest")]:
+      edit["edits"][0]["first"] = %anchor
+      let rejection = callPaired("workEdit",edit)
+      check rejection{"code"}.getStr == "invalid_anchor"
+      check rejection{"anchorReason"}.getStr == reason
+      check readFile(target) == source
+    edit["edits"][0]["first"] = first
+    check callPaired("workEdit",edit)["applied"].getBool
+    check readFile(target) == "head\r\n  updated\r\néclair\r\n"
+    check callPaired("workEdit",edit)["code"].getStr == "stale_revision"
+    editor.selectEditStrategy(a, esExact)
+    check "anchoredLines" in a.tools.getTool("workRead").description
+    let after = callPaired("workRead", %*{"path":"sample.txt"})
+    check after["anchoredLines"].len == 3
+    check after["anchoredLines"][2][0].getStr == lineAnchor(3,"éclair\r")
+    check after["partialLine"].getStr == "\n"
+
   test "compact defaults preserve explicit ranges, revisions and line endings":
     expect ValueError: discard newWorkEditor(esExact, epCompactHashline)
     expect ValueError: discard newWorkEditor(esPatch, epSeparateEditors)

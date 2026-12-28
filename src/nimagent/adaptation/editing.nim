@@ -26,7 +26,9 @@ proc diagnoseWorkTool*(tool, output: string): Diagnosis =
       return observation(ofState,"no_change",efNone,ccVerify)
     # Bind the evidence to the actual response, including its page or search hits.
     return observation(ofState,"resource_observed",efObserved,ccContinue,
-      evidence=(if tool == WorkReadToolName: $(%*[body{"path"},body{"revision"},body{"startLine"},body{"content"}])
+      evidence=(if tool == WorkReadToolName and body.hasKey("anchoredLines"):
+                  $(%*[body{"path"},body{"revision"},body{"startLine"},body["anchoredLines"],body{"partialLine"}])
+                elif tool == WorkReadToolName: $(%*[body{"path"},body{"revision"},body{"startLine"},body{"content"}])
                 elif tool == WorkSearchToolName and body.hasKey("hits"): $(body["hits"]) else: ""))
   case code
   of "stale_revision": observation(ofState,code,efNone,ccRefresh)

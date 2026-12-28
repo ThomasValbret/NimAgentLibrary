@@ -25,6 +25,109 @@ def plan(**overrides):
 
 
 class ClickPanel(unittest.TestCase):
+    def test_paired_read_plan_changes_only_the_presentation_inside_each_pair(self):
+        opts = dict(corpus_profile="click-paired", editor_modes=list(panel.PAIRED_EDITORS),
+                    max_steps=32, max_completion_tokens=16384)
+        p = plan(**opts)
+        self.assertEqual((len(p["jobs"]), p["max_posts"]), (128,4096))
+        order = Counter()
+        for i in range(0,128,8):
+            block = p["jobs"][i:i+8]
+            self.assertEqual(len({(j["lane_id"],j["case_id"],j["repetition"]) for j in block}),1)
+            modes = [j["editor_mode"] for j in block]
+            self.assertEqual(set(modes), set(panel.PAIRED_EDITORS))
+            for mode in ("hashline","compact"):
+                self.assertEqual(abs(modes.index(mode) - modes.index(mode+"_inline")), 1)
+                order[mode,modes.index(mode) < modes.index(mode+"_inline")] += 1
+            for j in block:
+                self.assertEqual(j["harness_source"], "paired_" + j["editor_mode"])
+                self.assertEqual((j["placement"],j["max_tool_calls"]), ("omit",64))
+        self.assertEqual(set(order.values()), {8})
+        for mode in panel.PAIRED_EDITORS:
+            path = panel.DATA / ("paired_" + mode + ".nim")
+            text = path.read_text()
+            self.assertEqual([s for s in text.splitlines() if s.startswith("import")], ["import nimagent"])
+            self.assertNotIn("mission", text.lower())
+            if mode.endswith("_inline"):
+                original = panel.DATA / ("paired_" + mode.removesuffix("_inline") + ".nim")
+                self.assertEqual(text.replace(", pairedAnchors: true", ""), original.read_text())
+        with self.assertRaises(ValueError):
+            plan(**(opts | dict(editor_modes=list(panel.EDITORS))))
+        with self.assertRaises(ValueError):
+            plan(**(opts | dict(corpus_profile="click-pilot")))
+
+    def test_partial_panel_preserves_settled_pairs_only(self):
+        p = plan(corpus_profile="click-paired", editor_modes=list(panel.PAIRED_EDITORS))
+        cells = campaign.comparison(p, [], [])["cells"][:8]
+        for c in cells:
+            c.update(status="passed", quality_pass=True, usage_complete=True, completion_tokens=100,
+                     accounted_usd_micros=1000, question_diagnostics={"initial":{"repair_edit_failures":{}}})
+        by = {c["editor_mode"]:c for c in cells}
+        by["hashline"].update(status="failed",quality_pass=False,
+                              question_diagnostics={"initial":{"repair_edit_failures":{"invalid_anchor":3}}})
+        by["compact_inline"]["completion_tokens"] = 75
+        by["separate"].update(status="blocked", quality_pass=False)
+        result = panel.compare(cells)
+        self.assertTrue(all(g["matched"] == 0 for g in result["groups"]))
+        pairs = {g["editor"]:g for g in result["anchor_pairs"]}
+        self.assertEqual(pairs["hashline"]["inline_only"],1)
+        self.assertEqual(pairs["hashline"]["hashline"]["invalid_anchors"],3)
+        self.assertIsNone(pairs["hashline"]["hashline"]["usd_micros_per_success"])
+        self.assertIsNone(pairs["hashline"]["both_pass_completion_tokens_delta"])
+        self.assertEqual(pairs["compact"]["both_pass_completion_tokens_delta"], -25)
+        by["compact"]["usage_complete"] = False
+        self.assertEqual(panel.compare(cells)["anchor_pairs"][1]["matched"], 0)
+        by["hashline_inline"].update(status="indeterminate",quality_pass=False)
+        self.assertEqual(panel.compare(cells)["anchor_pairs"][0]["matched"], 0)
+
+    def test_signal_needs_a_reference_and_a_distinct_cpu_limit(self):
+        check = Mock(return_value=oracle.Verdict(0, "passed", 0))
+        limit = oracle.CPU_SECONDS * 1000
+        for code in (-9, 124, 137, 152):
+            self.assertEqual(oracle.classify(code, "").exit_code, 2)
+        self.assertEqual(oracle.classify(-9, "", check).exit_code, 2)
+        self.assertEqual(oracle.classify(137, "bwrap: failure", check).exit_code, 2)
+        check.assert_not_called()
+        # A long wall time alone cannot establish the cause of SIGKILL.
+        for code, ms in [(137,limit + 2000),(137,120),(152,80)]:
+            self.assertEqual(oracle.classify(code, "", check, wall_ms=ms),
+                             oracle.Verdict(3,"unconfirmed_kill",code,0,ms))
+        self.assertEqual(oracle.classify(152, "", check, wall_ms=limit),
+                         oracle.Verdict(1,"candidate_cpu_limit",152,0,limit))
+        check.return_value = oracle.Verdict(2,"isolation",1)
+        self.assertEqual(oracle.classify(137, "", check).exit_code,2)
+        check.return_value = oracle.Verdict(124,"timeout",124)
+        self.assertEqual(oracle.classify(152, "", check, wall_ms=limit).exit_code,124)
+
+    def test_inconclusive_exit_is_unscored_and_anchor_details_are_bounded(self):
+        repair = dict(hidden_exit_code=3, hidden_pass=False,
+                      hidden_verdict=dict(kind="unconfirmed_kill", process_exit=137,
+                                          reference_exit=0,process_wall_ms=35100),
+                      edit_failures={"invalid_anchor":2,"malformed_hunk_header":1},
+                      anchor_failures={"digest":1,"order":1})
+        diag = question_diagnostics({"repair":repair})
+        self.assertIsNone(diag["repair_hidden_pass"])
+        self.assertEqual(diag["repair_hidden_verdict"]["process_wall_ms"],35100)
+        self.assertEqual(question_diagnostics(diag)["repair_anchor_failures"],repair["anchor_failures"])
+        for bad in [{"digest":1},{"PRIVATE":2},{"order":True,"digest":1}]:
+            repair["anchor_failures"] = bad
+            self.assertNotIn("repair_anchor_failures",question_diagnostics({"repair":repair}))
+        p = plan(corpus_profile="click-paired", editor_modes=list(panel.PAIRED_EDITORS))
+        job = p["jobs"][1]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out/"results").mkdir()
+            f = out/"results"/(job["id"]+".json")
+            f.write_text(json.dumps(dict(checks=dict(quality_success=False, steps=[
+                dict(stage="initial",repair=repair,completion_pass=True,content_pass=False)]))))
+            record = dict(job_id=job["id"], status="blocked", failure_class="verification_inconclusive",
+                          plan_sha256=campaign.sha256(p), result_sha256=campaign.offline.file_hash(f))
+            row = campaign.proof.trace_row(p,job,record,out)
+            for labels in [row["labels"],row["stages"][0]["labels"]]:
+                self.assertIsNone(labels["official_pass"])
+                self.assertIsNone(labels["strict_exact"])
+            self.assertTrue(row["harness_descriptor"]["paired_anchors"])
+
     def test_pilot_retains_matching_and_separates_tool_and_model_limits(self):
         p = plan(corpus_profile="click-pilot", max_steps=32, max_completion_tokens=16384)
         self.assertEqual(len(p["jobs"]), 144)
@@ -226,6 +329,14 @@ class ClickPanel(unittest.TestCase):
                     panel.verify_workspace(job, result, root, cache)
                 repair["hidden_verdict"]["reference_exit"] = 0
                 receipt.write_text(json.dumps(repair["hidden_verdict"]))
+                repair.update(hidden_exit_code=3,
+                              hidden_verdict=dict(exit_code=3, kind="unconfirmed_kill",
+                                                  process_exit=137, reference_exit=0))
+                receipt.write_text(json.dumps(repair["hidden_verdict"]))
+                with self.assertRaises(ValueError):
+                    panel.verify_workspace(job, result, root, cache)
+                result.update(status="blocked", failure_class="verification_inconclusive")
+                panel.verify_workspace(job, result, root, cache)
                 actions.reverse()
                 with self.assertRaises(ValueError):
                     panel.verify_workspace(job, result, root, cache)

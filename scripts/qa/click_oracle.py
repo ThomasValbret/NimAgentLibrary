@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from typing import NamedTuple
 import urllib.request
 import zipfile
@@ -23,6 +24,7 @@ CASES = {"catalogue-click-" + r["id"]: r for r in json.loads((DATA / "controls.j
 MISSIONS = {r["id"]: r["mission"] for r in json.loads((DATA / "missions.json").read_text())}
 WHEELS = json.loads((DATA / "wheels.json").read_text())
 PUBLIC = ["tests/test_context.py", "tests/test_chain.py"]
+CPU_SECONDS = 34
 
 
 def require(ok, message):
@@ -135,6 +137,7 @@ class Verdict(NamedTuple):
     kind: str
     process_exit: int
     reference_exit: int | None = None
+    process_wall_ms: int | None = None
 
 
 def source_delta(before, after):
@@ -152,25 +155,34 @@ def source_delta(before, after):
                 largest_added=max(added, default=0))
 
 
-def classify(code, text, reference_check=None):
-    """Treat a broken Click import as an ordinary loss only with a passing control."""
+def classify(code, text, reference_check=None, *, wall_ms=None, cpu_seconds=CPU_SECONDS):
+    """Recheck ambiguous child statuses independently on the clean reference."""
     if text.startswith("bwrap:"):
         return Verdict(2, "isolation", code)
     if code == 0 and " passed" in text:
         return Verdict(0, "passed", code)
     if code in (1, 2):
         return Verdict(1, "tests_failed" if code == 1 else "collection_failed", code)
-    if (code == 4 and reference_check is not None
-            and "ImportError while loading conftest" in text and "src/click/" in text):
+    import_error = (code == 4 and "ImportError while loading conftest" in text
+                    and "src/click/" in text)
+    # 137 and 152 are child statuses propagated by bwrap. A signal to bwrap itself
+    # (-9), host timeout or failed isolation must never take this branch.
+    if reference_check is not None and (import_error or code in (137, 152)):
         control = reference_check()
         if control.exit_code == 0:
-            return Verdict(1, "candidate_import", code, control.process_exit)
+            if import_error:
+                return Verdict(1, "candidate_import", code, control.process_exit)
+            if code == 152 and wall_ms is not None and wall_ms >= cpu_seconds * 1000 - 100:
+                return Verdict(1, "candidate_cpu_limit", code, control.process_exit, wall_ms)
+            # A bare SIGKILL is insufficient evidence of an agent failure.
+            return Verdict(3, "unconfirmed_kill", code, control.process_exit, wall_ms)
         return Verdict(124 if control.exit_code == 124 else 2, "reference_failed", code,
-                       control.process_exit)
+                       control.process_exit, wall_ms)
     return Verdict(2, "unexpected_exit", code)
 
 
-def run_tests(cache, source, suite, tests, *, visible=False, negative=False, reference=None):
+def run_tests(cache, source, suite, tests, *, visible=False, negative=False, reference=None,
+              cpu_seconds=CPU_SECONDS):
     import resource
     # No credential directory, history, agent state, reference source, host temp
     # or inherited handles in this view. The SDK's parent retains all authority.
@@ -193,14 +205,18 @@ def run_tests(cache, source, suite, tests, *, visible=False, negative=False, ref
         argv += ["--chdir","/project","--seccomp",str(policy.fileno()),"--","/usr/bin/python3",
                  "-B","-S","-m","pytest","-p","no:cacheprovider","-q","--tb=short",*tests]
         def limits():
-            for kind, bound in [(resource.RLIMIT_AS,1024**3),(resource.RLIMIT_CPU,35),
+            for kind, bound in [(resource.RLIMIT_AS,1024**3),(resource.RLIMIT_CPU,cpu_seconds),
                                 (resource.RLIMIT_FSIZE,8388608),(resource.RLIMIT_NOFILE,256)]:
-                resource.setrlimit(kind,(bound,bound))
+                resource.setrlimit(kind,(bound, bound + 1 if kind == resource.RLIMIT_CPU else bound))
+        # Bubblewrap's own CPU accounting can exclude the test process.
+        # Measure wall time independently and retain the child's status.
+        start = time.monotonic()
         try:
             p = subprocess.run(argv,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                                timeout=55,pass_fds=(policy.fileno(),),preexec_fn=limits)
         except subprocess.TimeoutExpired:
             return Verdict(124, "timeout", 124)
+        wall_ms = round(1000 * (time.monotonic() - start))
         log.seek(0)
         text = log.read(8388608).decode("utf-8","replace")
         if p.returncode and visible:
@@ -212,7 +228,11 @@ def run_tests(cache, source, suite, tests, *, visible=False, negative=False, ref
         # No recursion on a broken reference and no second candidate execution.
         def check():
             return run_tests(cache, reference, suite, tests)
-        return classify(p.returncode, text, check if reference is not None else None)
+        verdict = classify(p.returncode, text, check if reference is not None else None,
+                           wall_ms=wall_ms, cpu_seconds=cpu_seconds)
+        if visible and verdict.kind == "candidate_cpu_limit":
+            print("CPU limit reached during verification. Check termination of the edited code.")
+        return verdict._replace(process_wall_ms=wall_ms)
 
 
 def qualify(cache, cases):
@@ -236,9 +256,17 @@ def qualify(cache, cases):
                                             (b"import missing_click_control_module", before, PUBLIC)]:
                     path.write_bytes(original + b"\n" + fault + b"\n")
                     broken = run_tests(cache, root, suite, tests, reference=after)
-                    require(broken == Verdict(1, "candidate_import", 4, 0),
+                    require(broken[:4] == (1, "candidate_import", 4, 0),
                             f"Click import control failed: {broken}")
-            print(case["id"], "broken candidate import controls passed", flush=True)
+                path.write_bytes(original + b"\nwhile True:\n    pass\n")
+                loop = run_tests(cache, root, after, case["tests"], reference=after, cpu_seconds=1)
+                require(loop[:4] == (1, "candidate_cpu_limit", 152, 0),
+                        f"Click candidate CPU control failed: {loop}")
+                path.write_bytes(original + b"\nimport os\nos._exit(137)\n")
+                unknown = run_tests(cache, root, after, case["tests"], reference=after)
+                require(unknown[:4] == (3, "unconfirmed_kill", 137, 0),
+                        f"Click unexplained exit control failed: {unknown}")
+            print(case["id"], "broken import and CPU controls passed", flush=True)
         print(case["id"], "public and hidden controls passed", flush=True)
 
 

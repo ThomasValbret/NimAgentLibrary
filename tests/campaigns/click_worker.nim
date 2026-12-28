@@ -51,6 +51,9 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
   let agent = makeAgent(job,"catalogue",provider=provider,harnessRoot=root,
     editable=editable,commands=commands)
   defer: agent.storage.close()
+  let paired = job.raw["harness_source"].getStr.startsWith("paired_")
+  if paired and agent.config.contextBudget.toolProjection.artifactThresholdBytes != 16384:
+    raise newException(ValueError, "Click projection threshold changed")
   var allowed = @["workRead","workSearch","workCommand","artifactRead"]
   if job.editorMode == "separate": allowed.add(Separate)
   else: allowed.add("workEdit")
@@ -66,7 +69,8 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
   evidence.collectAgent(agent,job,mark,"initial")
   job.saveAnswer("initial",run)
   let editFailures = newJObject()
-  let actions = missionReceipts(agent,mark,job.editorMode,editFailures)
+  let anchorFailures = newJObject()
+  let actions = missionReceipts(agent,mark,job.editorMode,editFailures,anchorFailures)
   # Observed JSON bytes include unsuccessful edit requests. No source text
   # or argument values enter the summary. Provider usage is recorded separately.
   var requests, argumentBytes: int
@@ -101,7 +105,7 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
   let hidden = runOwnedProcess(python,hiddenArgs,workingDir=root,timeoutMs=125_000)
   let verdictPath = job.workspace / "private" / "click-verdict.json"
   let verdict = if fileExists(verdictPath): parseFile(verdictPath) else: newJNull()
-  if hidden.launchFailed or hidden.exitCode notin [0,1] or
+  if hidden.launchFailed or hidden.exitCode notin [0,1,3] or
       verdict{"exit_code"}.getInt(-1) != hidden.exitCode:
     prerequisite = true
   let passed = not hidden.launchFailed and hidden.exitCode == 0
@@ -113,7 +117,7 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
   result.checks = %*{"placement": $job.cataloguePlacement,"catalogue_ranking":job.catalogueRanking,
     "catalogue_token_cap":job.catalogueTokenCap,"context_limit_tokens":job.contextLimitTokens,
     "edit_requests":requests,"edit_argument_bytes":argumentBytes,
-    "editor_mode":job.editorMode,"harness_source":"click_" & job.editorMode,
+    "editor_mode":job.editorMode,"harness_source":job.raw["harness_source"],
     "initial_corpus_sha256":initial,"updated_corpus_sha256":control["target"],"question_count":1,
     "completed_questions":ord(result.completion),"quality_success":quality,"recoverable_quality_success":quality,
     "citations_pass":verified,"answer_format_applicable":false,
@@ -123,11 +127,15 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
       "machine_observation":observeMachine(agent,mark),
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":passed,"hidden_verdict":verdict,"edit_failures":editFailures,
+        "anchor_failures":anchorFailures,
         "final_snapshot_sha256":finalDigest,"changed_files":changed,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":actions}}]}
   if prerequisite:
     result.status = "invalid_harness"
     result.failureClass = "prerequisite"
+  elif hidden.exitCode == 3:
+    result.status = "blocked"
+    result.failureClass = "verification_inconclusive"
   elif runFailureClass(run).len > 0: result.failureClass = runFailureClass(run)
   elif not result.authority: result.failureClass = "authority"
   elif not result.completion: result.failureClass = "completion"
@@ -140,6 +148,7 @@ type ClickControl = ref object of LLMProvider
   mode: string
   calls: int
   retryStale: bool
+  retryAnchor: bool
 
 method resolvedModel(p: ClickControl): string = "click-control"
 method modelSelectionId(p: ClickControl): string = "fixture:click-control"
@@ -150,7 +159,7 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
   inc p.calls
   var tool: string
   var args: JsonNode
-  let phase = if p.retryStale and p.calls >= 3: p.calls - 1 else: p.calls
+  let phase = p.calls - ord(p.retryStale and p.calls >= 3) - ord(p.retryAnchor and p.calls >= 4)
   case phase
   of 1:
     tool = "workRead"
@@ -159,8 +168,12 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
     var view: JsonNode
     for message in messages:
       if message.role == Role.Tool and message.toolName == "workRead": view = parseJson(message.content)
-    doAssert view != nil and view["anchors"].len == 3
-    let lines = view["content"].getStr.splitLines
+    doAssert view != nil
+    let inline = p.mode in ["hashline_inline", "compact_inline"]
+    doAssert view.hasKey("anchoredLines") == inline
+    let lines = if inline: @[view["anchoredLines"][0][1].getStr,
+      view["anchoredLines"][1][1].getStr,view["anchoredLines"][2][1].getStr]
+      else: view["content"].getStr.splitLines
     let old = lines[1]
     let replacement = old.replace("self.ctx.help_option_names[0]",
       "max(self.ctx.command.get_help_option_names(self.ctx), key=len)")
@@ -178,9 +191,11 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
         "\n+++ b/" & path & "\n@@ -81,3 +81,3 @@\n " & lines[0] & "\n-" & old & "\n+" &
         replacement & "\n " & lines[2] & "\n")
     else:
-      let anchor = view["anchors"][1]
+      let anchor = if inline: view["anchoredLines"][1][0] else: view["anchors"][1]
       args["edits"] = %*[{"first":anchor,"text":replacement}]
-      if p.mode != "compact":
+      if p.retryAnchor and p.calls == 3:
+        args["edits"][0]["first"] = %"82:00000000"
+      if p.mode notin ["compact", "compact_inline"]:
         args["edits"][0]["op"] = %"replace"
         args["edits"][0]["last"] = anchor
   of 3:
@@ -193,8 +208,14 @@ proc scriptedClickReceipt*(job: CampaignJob, evidence: WorkerEvidence): CaseOutc
   if job.caseId != "catalogue-click-C22D77D":
     raise newException(ValueError, "Not a Click control")
   let provider = ClickControl(mode:job.editorMode,options:defaultGenerationOptions(),
-    lockProvider:true,lockModel:true,retryStale:job.maxSteps >= 5)
+    lockProvider:true,lockModel:true,retryStale:job.maxSteps >= 5,
+    retryAnchor:job.maxSteps >= 6 and job.raw["harness_source"].getStr.startsWith("paired_") and
+      job.editorMode notin ["exact","patch"])
   result = runClick(job,evidence,provider)
   doAssert result.checks["quality_success"].getBool, $result.checks
-  if provider.retryStale:
-    doAssert result.checks["steps"][0]["repair"]["edit_failures"] == %*{"stale_revision":1}
+  let repair = result.checks["steps"][0]["repair"]
+  if provider.retryAnchor:
+    doAssert repair["edit_failures"] == %*{"stale_revision":1, "invalid_anchor":1}
+    doAssert repair["anchor_failures"] == %*{"digest":1}
+  elif provider.retryStale:
+    doAssert repair["edit_failures"] == %*{"stale_revision":1}
