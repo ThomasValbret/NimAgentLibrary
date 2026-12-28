@@ -2111,3 +2111,9 @@ delegation settings separate.
 historical Python checkouts, with no catalogue module. It reports editor
 choices, argument lengths, strict and functional outcomes, matched token
 deltas and the cost of unsuccessful attempts.
+
+### C07f Click recovery pilot
+
+[Campaign 545](c07f_click_recovery.md) retains these six consumers, checks
+candidate import failures against an isolated reference and records actual
+source changes separately from historical patch size.

@@ -6,10 +6,13 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+from typing import NamedTuple
 import urllib.request
 import zipfile
 
@@ -127,7 +130,47 @@ def network_filter(stream):
         lib.seccomp_release(ctx)
 
 
-def run_tests(cache, source, suite, tests, *, visible=False, negative=False):
+class Verdict(NamedTuple):
+    exit_code: int
+    kind: str
+    process_exit: int
+    reference_exit: int | None = None
+
+
+def source_delta(before, after):
+    """Zero-context source hunks only. Never copy a patch into a receipt."""
+    proc = subprocess.run(["git", "diff", "--no-index", "--no-ext-diff", "--no-textconv",
+                           "--text", "--no-color", "--no-renames", "--unified=0", "--",
+                           str(before.resolve()/"src"), str(after.resolve()/"src")],
+                          cwd=before, stdout=subprocess.PIPE, timeout=10)
+    require(proc.returncode in (0, 1), "Cannot measure Click source changes")
+    hunks = re.findall(rb"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@", proc.stdout, re.M)
+    require(bool(hunks) == bool(proc.returncode), "Unmeasured Click source change")
+    removed = [int(a or 1) for a, _ in hunks]
+    added = [int(b or 1) for _, b in hunks]
+    return dict(removed=sum(removed), added=sum(added), largest_removed=max(removed, default=0),
+                largest_added=max(added, default=0))
+
+
+def classify(code, text, reference_check=None):
+    """Treat a broken Click import as an ordinary loss only with a passing control."""
+    if text.startswith("bwrap:"):
+        return Verdict(2, "isolation", code)
+    if code == 0 and " passed" in text:
+        return Verdict(0, "passed", code)
+    if code in (1, 2):
+        return Verdict(1, "tests_failed" if code == 1 else "collection_failed", code)
+    if (code == 4 and reference_check is not None
+            and "ImportError while loading conftest" in text and "src/click/" in text):
+        control = reference_check()
+        if control.exit_code == 0:
+            return Verdict(1, "candidate_import", code, control.process_exit)
+        return Verdict(124 if control.exit_code == 124 else 2, "reference_failed", code,
+                       control.process_exit)
+    return Verdict(2, "unexpected_exit", code)
+
+
+def run_tests(cache, source, suite, tests, *, visible=False, negative=False, reference=None):
     import resource
     # No credential directory, history, agent state, reference source, host temp
     # or inherited handles in this view. The SDK's parent retains all authority.
@@ -157,28 +200,45 @@ def run_tests(cache, source, suite, tests, *, visible=False, negative=False):
             p = subprocess.run(argv,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
                                timeout=55,pass_fds=(policy.fileno(),),preexec_fn=limits)
         except subprocess.TimeoutExpired:
-            return 124
+            return Verdict(124, "timeout", 124)
         log.seek(0)
         text = log.read(8388608).decode("utf-8","replace")
         if p.returncode and visible:
             print(text[-1300:],flush=True)
-        if p.returncode == 0 and " passed" in text:
-            return 0
         if negative and (p.returncode != 1 or " failed" not in text):
             print(text[-1300:],flush=True)
-            return 2
-        if text.startswith("bwrap:") or p.returncode not in (1,2):
-            return 2
-        return 1
+            return Verdict(2, "negative_control_failed", p.returncode)
+        # A fresh namespace, the same tests and only the pinned reference source.
+        # No recursion on a broken reference and no second candidate execution.
+        def check():
+            return run_tests(cache, reference, suite, tests)
+        return classify(p.returncode, text, check if reference is not None else None)
 
 
-def qualify(cache):
-    for case in CASES.values():
+def qualify(cache, cases):
+    for key in cases:
+        case = CASES[key]
         before, after = cache/case["start"], cache/case["reference"]
+        largest = source_delta(before, after)["largest_removed"]
+        band = "0-2" if largest < 3 else "3-9" if largest < 10 else "10+"
+        require(band == case["stratum"], f"Click {case['id']} size band differs")
         for root, suite, tests, want in [(after,after,case["tests"],0),
                 (before,after,case["tests"],1),(after,before,PUBLIC,0)]:
             observed = run_tests(cache,root,suite,tests,visible=want==0,negative=want==1)
-            require(observed==want, f"Click {case['id']} preflight expected {want}, got {observed}")
+            require(observed.exit_code==want, f"Click {case['id']} preflight expected {want}, got {observed}")
+        if case["id"] == "C07B86A":
+            with tempfile.TemporaryDirectory(dir=cache) as tmp:
+                root = Path(tmp)
+                shutil.copytree(before/"src", root/"src")
+                path = root/"src/click/formatting.py"
+                original = path.read_bytes()
+                for fault, suite, tests in [(b"def broken(:", after, case["tests"]),
+                                            (b"import missing_click_control_module", before, PUBLIC)]:
+                    path.write_bytes(original + b"\n" + fault + b"\n")
+                    broken = run_tests(cache, root, suite, tests, reference=after)
+                    require(broken == Verdict(1, "candidate_import", 4, 0),
+                            f"Click import control failed: {broken}")
+            print(case["id"], "broken candidate import controls passed", flush=True)
         print(case["id"], "public and hidden controls passed", flush=True)
 
 
@@ -188,18 +248,38 @@ def main():
     parser.add_argument("cache",type=Path)
     parser.add_argument("case",nargs="?",choices=tuple(CASES))
     parser.add_argument("root",nargs="?",type=Path)
+    parser.add_argument("--cases", nargs="+", choices=tuple(CASES), default=tuple(CASES))
     args = parser.parse_args()
     if args.action == "qualify":
-        qualify(args.cache)
+        qualify(args.cache, args.cases)
         return 0
     case = CASES[args.case]
     public = args.action == "verify"
     suite = args.cache/case["start" if public else "reference"]
-    code = run_tests(args.cache,args.root,suite,PUBLIC if public else case["tests"],visible=public)
-    if public and code == 0:
+    before = args.cache/case["start"]
+    reference = args.cache/case["reference"] if digest(args.root) != case["initial"] else None
+    verdict = run_tests(args.cache,args.root,suite,PUBLIC if public else case["tests"],
+                        visible=public,reference=reference)
+    if not public:
+        # Outside the candidate mount. No source, test output or paths in the receipt.
+        receipt = verdict._asdict()
+        try:
+            receipt["source_delta"] = source_delta(before, args.root)
+            receipt["reference_delta"] = source_delta(before, args.cache/case["reference"])
+        except (OSError, ValueError, subprocess.SubprocessError):
+            # Missing descriptive data must not overturn a test result.
+            pass
+        with (args.root.parent/"private"/"click-verdict.json").open("x") as stream:
+            json.dump(receipt, stream)
+    elif verdict.exit_code == 0:
         print("PASS",digest(args.root))
-    return code
+    return verdict.exit_code
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as error:
+        # Uncaught Python exceptions normally exit 1, which means an evaluated loss.
+        print("Click host error", type(error).__name__, file=sys.stderr)
+        sys.exit(2)

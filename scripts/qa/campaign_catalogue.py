@@ -68,7 +68,7 @@ POSTS = 12
 MAX_REPETITIONS = 30
 REQUEST_SECONDS = 120
 JOB_SECONDS = 1800
-CORPORA = {"click": tuple(click_panel.CASES), "standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES,
+CORPORA = {**click_panel.PROFILES, "standard": CASES, "pressure": PRESSURE_CASES, "varied": VARIED_CASES,
     "long": LONG_CASES, "mission": MISSION_CASES, "navigation": NAVIGATION_CASES,
     "repair": BASE_REPAIR_CASES, "objective-repair": OBJECTIVE_REPAIR_CASES,
     "multilingual-repair": MULTILINGUAL_REPAIR_CASES}
@@ -136,7 +136,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
         raise ValueError("Model placements must assign each selected model one non-omit selected placement")
     cases = selected_cases(settings)
     editor_modes = settings.get("editor_modes", ["exact"])
-    click = settings.get("corpus_profile") == "click"
+    click = settings.get("corpus_profile") in click_panel.PROFILES
+    pilot = settings.get("corpus_profile") == "click-pilot"
     if click:
         click_panel.check_settings(settings)
     if (not click and "editor_modes" in settings and (
@@ -192,7 +193,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
             or not 0 < budget <= MAX_BUDGET_USD_MICROS):
         raise ValueError("Invalid catalogue campaign settings")
     output_tokens = settings.get("max_completion_tokens", OUTPUT)
-    if type(output_tokens) is not int or output_tokens not in (2048,4096,8192) or output_tokens >= context_limit:
+    output_limits = (2048, 4096, 8192, 16384) if pilot else (2048, 4096, 8192)
+    if type(output_tokens) is not int or output_tokens not in output_limits or output_tokens >= context_limit:
         raise ValueError("Invalid completion token ceiling")
     lanes, jobs = [], []
     for model_index, model in enumerate(selected):
@@ -287,7 +289,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                     catalogue_token_cap=cap, context_limit_tokens=context_limit,
                                     initial_corpus_sha256=initial_digest,
                                     updated_corpus_sha256=updated_digest,
-                                    max_posts=case_posts[case], max_steps=case_steps[case], max_tool_calls=case_posts[case]))
+                                    max_posts=case_posts[case], max_steps=case_steps[case],
+                                    max_tool_calls=case_posts[case] * (2 if pilot else 1)))
                                 if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
                                 if click:
                                     jobs[-1].update(harness_source="click_" + editor, position=editor_index + 1)
@@ -341,7 +344,8 @@ def qualify_delegation_controls(plan, output, checkout, env, binary):
         config = dict(job, job_id=job["id"], provider="ollama",
                       model="offline-scripted-fixture", base_url="http://127.0.0.1:9/api",
                       api_key="nimagent-local-scripted-test", workspace=str(directory / "workspace"),
-                      max_completion_tokens=4096, request_seconds=120)
+                      max_completion_tokens=(plan["settings"].get("max_completion_tokens", OUTPUT)
+                                             if kind == "click" else 4096), request_seconds=120)
         if config_path.exists():
             if offline.read_json(config_path) != config:
                 raise offline.CampaignError("Delegation control identity changed")
@@ -673,7 +677,8 @@ def comparison(plan, records, attempts):
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
-            **({"click_panel": click_panel.compare(cells)} if plan["settings"].get("corpus_profile") == "click" else {}),
+            **({"click_panel": click_panel.compare(cells)}
+               if plan["settings"].get("corpus_profile") in click_panel.PROFILES else {}),
             **({"effort_comparison": effort_comparison} if effort_comparison is not None else {}),
             **({"fixed_effort_mode": effort_modes[0]} if len(effort_modes) == 1 else {}),
             "configurations": configurations,
@@ -737,7 +742,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",
                         help="Override repeat count for selected editors; require independent SDK harness sources")
     parser.add_argument("--repetitions", type=int, choices=range(1, MAX_REPETITIONS + 1), default=1)
-    parser.add_argument("--output-tokens", type=int, choices=(2048, 4096, 8192), default=OUTPUT)
+    parser.add_argument("--output-tokens", type=int, choices=(2048, 4096, 8192, 16384), default=OUTPUT)
     parser.add_argument("--context-limit", type=int, choices=(8192, 16384, 32768, 65536, 131072), default=CONTEXT)
     parser.add_argument("--catalogue-ranking", choices=("stable","lexical","paired","reactive_paired","all_rankings","progressive_paired","cycle_paired","objective_paired","objective_adaptive_paired","relational_paired","coverage_paired","handoff_paired","action_silent_paired","search_gated_paired","recovery_probe_paired","catalogue_panel"), default="stable")
     parser.add_argument("--placements", nargs="+", choices=PLACEMENTS, default=list(PLACEMENTS))
@@ -835,7 +840,7 @@ def main(argv=None, *, diagnostics=None):
         checkout = offline.prepare_checkout(repo, revision, output, env)
         toolchain = {name: offline.capture([name, "--version"], cwd=checkout, env=env).strip()
                      for name in ("nim", "nimble")}
-        click = settings.get("corpus_profile") == "click"
+        click = settings.get("corpus_profile") in click_panel.PROFILES
         if click:
             import click_oracle
             diagnostics["code"] = "click_assets"
@@ -844,7 +849,8 @@ def main(argv=None, *, diagnostics=None):
             diagnostics["code"] = "click_tests"
             live.stage(output, "click-controls",
                        [sys.executable, "-I", "-B", str(checkout / "scripts/qa/click_oracle.py"),
-                        "qualify", str(assets)], cwd=checkout, env=env, timeout=600)
+                        "qualify", str(assets), "--cases", *selected_cases(settings)],
+                       cwd=checkout, env=env, timeout=600)
             diagnostics.pop("code", None)
         if controls:
             from catalogue_multilingual_fixtures import variant

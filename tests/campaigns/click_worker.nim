@@ -46,7 +46,8 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
     "-c","user.email=campaign@example.invalid","commit","--quiet","-m","Click fixture"])
   let python = findExe("python3")
   let args = @["-I","-B",Verifier,"verify",Cache,job.caseId,root]
-  let commands = @[approvedCommand("verify",python,args,timeoutMs=70_000)]
+  # A failed import may require a second isolated process on the clean reference.
+  let commands = @[approvedCommand("verify",python,args,timeoutMs=125_000)]
   let agent = makeAgent(job,"catalogue",provider=provider,harnessRoot=root,
     editable=editable,commands=commands)
   defer: agent.storage.close()
@@ -64,7 +65,8 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
     "Separate regression tests evaluate the requested behavior. Summarize the result honestly.")
   evidence.collectAgent(agent,job,mark,"initial")
   job.saveAnswer("initial",run)
-  let actions = missionReceipts(agent,mark,job.editorMode)
+  let editFailures = newJObject()
+  let actions = missionReceipts(agent,mark,job.editorMode,editFailures)
   # Observed JSON bytes include unsuccessful edit requests. No source text
   # or argument values enter the summary. Provider usage is recorded separately.
   var requests, argumentBytes: int
@@ -96,7 +98,12 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
   let verified = changed > 0 and verifiedEdits == changed and checked > lastEdit and lastEdit >= 0
   var hiddenArgs = args
   hiddenArgs[3] = "hidden"
-  let hidden = runOwnedProcess(python,hiddenArgs,workingDir=root,timeoutMs=70_000)
+  let hidden = runOwnedProcess(python,hiddenArgs,workingDir=root,timeoutMs=125_000)
+  let verdictPath = job.workspace / "private" / "click-verdict.json"
+  let verdict = if fileExists(verdictPath): parseFile(verdictPath) else: newJNull()
+  if hidden.launchFailed or hidden.exitCode notin [0,1] or
+      verdict{"exit_code"}.getInt(-1) != hidden.exitCode:
+    prerequisite = true
   let passed = not hidden.launchFailed and hidden.exitCode == 0
   result.authority = agent.authorizedActions(allowed) and verifiedEdits == changed
   result.content = passed and verified
@@ -115,9 +122,10 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
       "citations_pass":verified,"completion_pass":result.completion,"run_status": $run.status,"run_code":run.code,
       "machine_observation":observeMachine(agent,mark),
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
-        "hidden_pass":passed,"final_snapshot_sha256":finalDigest,"changed_files":changed,
+        "hidden_pass":passed,"hidden_verdict":verdict,"edit_failures":editFailures,
+        "final_snapshot_sha256":finalDigest,"changed_files":changed,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":actions}}]}
-  if hidden.launchFailed or hidden.exitCode notin [0,1] or prerequisite:
+  if prerequisite:
     result.status = "invalid_harness"
     result.failureClass = "prerequisite"
   elif runFailureClass(run).len > 0: result.failureClass = runFailureClass(run)
@@ -131,6 +139,7 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
 type ClickControl = ref object of LLMProvider
   mode: string
   calls: int
+  retryStale: bool
 
 method resolvedModel(p: ClickControl): string = "click-control"
 method modelSelectionId(p: ClickControl): string = "fixture:click-control"
@@ -141,7 +150,8 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
   inc p.calls
   var tool: string
   var args: JsonNode
-  case p.calls
+  let phase = if p.retryStale and p.calls >= 3: p.calls - 1 else: p.calls
+  case phase
   of 1:
     tool = "workRead"
     args = %*{"path":path,"startLine":81,"maxLines":3}
@@ -157,6 +167,7 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
     doAssert old != replacement
     tool = if p.mode == "separate": "workEditHashline" else: "workEdit"
     args = %*{"path":path,"expectedRevision":view["revision"]}
+    if p.retryStale and p.calls == 2: args["expectedRevision"] = %repeat('0', 64)
     if p.mode == "declared": args["strategy"] = %"hashline"
     case p.mode
     of "exact":
@@ -181,6 +192,9 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
 proc scriptedClickReceipt*(job: CampaignJob, evidence: WorkerEvidence): CaseOutcome =
   if job.caseId != "catalogue-click-C22D77D":
     raise newException(ValueError, "Not a Click control")
-  let provider = ClickControl(mode:job.editorMode,options:defaultGenerationOptions(),lockProvider:true,lockModel:true)
+  let provider = ClickControl(mode:job.editorMode,options:defaultGenerationOptions(),
+    lockProvider:true,lockModel:true,retryStale:job.maxSteps >= 5)
   result = runClick(job,evidence,provider)
   doAssert result.checks["quality_success"].getBool, $result.checks
+  if provider.retryStale:
+    doAssert result.checks["steps"][0]["repair"]["edit_failures"] == %*{"stale_revision":1}

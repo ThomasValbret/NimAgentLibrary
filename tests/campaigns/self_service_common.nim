@@ -128,7 +128,8 @@ proc parseJob*(node: JsonNode): CampaignJob =
       result.localToken.contains({'\x00'..' ', '\x7f'}):
     raise newException(ValueError, "synthetic gateway token required")
   result.repetition = requireInt(node, "repetition", 1, 100)
-  result.maxCompletionTokens = requireInt(node, "max_completion_tokens", 128, 8192)
+  let outputLimit = if result.caseId in ClickCaseIds: 16384 else: 8192
+  result.maxCompletionTokens = requireInt(node, "max_completion_tokens", 128, outputLimit)
   result.maxPosts = requireInt(node, "max_posts", 1, 64)
   result.maxSteps = requireInt(node, "max_steps", 1, 64)
   result.maxToolCalls = requireInt(node, "max_tool_calls", 1, 128)
