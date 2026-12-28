@@ -220,7 +220,9 @@ proc scriptedClickReceipt*(job: CampaignJob, evidence: WorkerEvidence): CaseOutc
   if job.caseId != "catalogue-click-C22D77D":
     raise newException(ValueError, "Not a Click control")
   let retryTruncated = job.editorMode.endsWith("_retry")
-  let mode = if retryTruncated: job.editorMode[0..^7] else: job.editorMode
+  let mode = if retryTruncated: job.editorMode[0..^7]
+    elif job.editorMode.endsWith("_reserve"): job.editorMode[0..^9]
+    else: job.editorMode
   let provider = ClickControl(mode:mode,options:defaultGenerationOptions(),
     lockProvider:true,lockModel:true,retryStale:job.maxSteps >= 5,
     retryTruncated:retryTruncated,
