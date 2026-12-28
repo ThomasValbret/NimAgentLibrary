@@ -325,6 +325,57 @@ suite "Bounded structural normalization":
     check p.schemas[^1] == nil
     check r.status == rsSuspended and r.code == RunCodeFinalizationToolCall
 
+  test "opt-in ReAct truncation recovery discards partial calls and spends a fresh turn":
+    var truncated = assistantMsg("PARTIAL_FIXTURE_CONTENT", @[request("""{"x":"ok"}""")])
+    truncated.finishReason = "length"
+    let p = Script(turns: @[truncated, assistantMsg("", @[request("""{"x":"ok"}""", id="fresh")]),
+      assistantMsg("done")])
+    let a = newAgent(p,config=buildConfig(truncatedResponseRetries=1),executionMode=emReAct)
+    var calls = 0
+    a.tools.register(Tool(name:"lookup",description:"Read a value",schema:shape,
+      permissions:{tpReadOnly,tpNoNetwork},action:proc(args:JsonNode):Future[string] {.async.} =
+        inc calls
+        return "observed"))
+    let outcome = a.runSync("External task")
+    check outcome.status == rsCompleted
+    check p.seen.len == 3 and calls == 1
+    check p.retryCaps[1] == 0
+    check p.schemas[1] != nil and p.schemas[1].len > 0
+    check "SDK truncation feedback" in p.seen[1][^1].content
+    for message in p.seen[1]:
+      check "PARTIAL_FIXTURE_CONTENT" notin message.content
+      check message.toolCalls.len == 0
+    var retries, requests: int
+    for ev in a.journal.events:
+      if ev.kind == jekPolicyDecision and ev.attributes{"policy"}.getStr == "nimagent/truncation_retry/1":
+        inc retries
+        check ev.attributes{"withheldCalls"}.getInt == 1
+      if ev.kind == jekToolRequested: inc requests
+    check retries == 1 and requests == 1
+
+  test "truncation recovery is bounded and does not change default or structured contracts":
+    var truncated = assistantMsg("unfinished", @[request("""{"x":"ok"}""")])
+    truncated.finishReason = "length"
+    for variant in ["default","steps","sends","posts","direct","structured","exhausted"]:
+      var cfg = defaultConfig()
+      if variant != "default": cfg.truncatedResponseRetries = 1
+      case variant
+      of "steps": cfg.maxSteps = 1
+      of "sends": cfg.maxProviderSends = 1
+      of "posts": cfg.maxProviderPosts = 1
+      of "structured": cfg.responseSchema = shape
+      else: discard
+      let p = Script(turns: (if variant == "exhausted": @[truncated,truncated] else: @[truncated]),
+        countPhysicalPosts: variant == "posts")
+      let a = newAgent(p,config=cfg,executionMode=(if variant == "direct": emDirect else: emReAct))
+      let outcome = a.runSync("External task")
+      check outcome.status == rsPartial and outcome.code == "output_truncated"
+      check p.seen.len == (if variant == "exhausted": 2 else: 1)
+      for ev in a.journal.events: check ev.kind != jekToolRequested
+    var bad = defaultConfig()
+    bad.truncatedResponseRetries = 3
+    expect ValueError: discard newAgent(offline=true,config=bad)
+
   test "final contracts do not promote partial runs or change work organization":
     let raw = """{"x":"ok"}"""
     var truncated = assistantMsg(raw)

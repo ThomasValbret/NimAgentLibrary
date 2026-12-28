@@ -25,6 +25,42 @@ def plan(**overrides):
 
 
 class ClickPanel(unittest.TestCase):
+    def test_recovery_plan_pairs_and_receipts(self):
+        opts = dict(corpus_profile="click-recovery", editor_modes=list(panel.RECOVERY_EDITORS),
+                    max_steps=32, max_completion_tokens=16384)
+        p = plan(**opts)
+        self.assertEqual((len(p["jobs"]), p["max_posts"]), (48,1536))
+        for i in range(0,48,4):
+            block = p["jobs"][i:i+4]
+            modes = [j["editor_mode"] for j in block]
+            self.assertEqual(set(modes), set(panel.RECOVERY_EDITORS))
+            for mode in ("exact","compact_inline"):
+                self.assertEqual(abs(modes.index(mode) - modes.index(mode+"_retry")), 1)
+            for j in block:
+                self.assertEqual(j["harness_source"], "paired_" + j["editor_mode"])
+                self.assertEqual((j["placement"],j["max_tool_calls"]), ("omit",64))
+        for mode in ("exact","compact_inline"):
+            original = (panel.DATA / ("paired_" + mode + ".nim")).read_text()
+            retry = (panel.DATA / ("paired_" + mode + "_retry.nim")).read_text()
+            self.assertEqual(retry.replace("  cfg.truncatedResponseRetries = 1\n", ""), original)
+        cells = campaign.comparison(p, [], [])["cells"][:4]
+        for c in cells:
+            retry = c["editor_mode"].endswith("_retry")
+            c.update(status="passed" if retry else "failed", quality_pass=retry, usage_complete=True,
+                     accounted_usd_micros=1000, question_diagnostics={"initial":{
+                         "repair_truncation_retries":int(retry),"run_code":"" if retry else "output_truncated",
+                         "repair_hidden_pass":retry}})
+        comparisons = panel.compare(cells)["recovery_pairs"]
+        for pair in comparisons:
+            self.assertEqual(pair["matched"], 1)
+            self.assertEqual(pair["retry_only"], 1)
+            self.assertEqual(pair[pair["editor"]]["truncated"], 1)
+            self.assertEqual(pair[pair["editor"]+"_retry"]["retries"], 1)
+        self.assertEqual(question_diagnostics({"repair":{"truncation_retries":1}})["repair_truncation_retries"],1)
+        self.assertNotIn("repair_truncation_retries", question_diagnostics({"repair":{"truncation_retries":3}}))
+        with self.assertRaises(ValueError):
+            plan(**(opts | dict(editor_modes=list(panel.PAIRED_EDITORS))))
+
     def test_paired_read_plan_changes_only_the_presentation_inside_each_pair(self):
         opts = dict(corpus_profile="click-paired", editor_modes=list(panel.PAIRED_EDITORS),
                     max_steps=32, max_completion_tokens=16384)

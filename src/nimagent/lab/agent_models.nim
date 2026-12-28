@@ -54,3 +54,5 @@ proc inspectAgentModel*(agent:Agent,model:AgentModel):JsonNode =
     result["finalization"]= %p.finalization
     result["postures"]= %p.polymorphism
   result["harness_graph"] = inspectHarnessGraph(agent)
+  if agent.config.truncatedResponseRetries > 0:
+    result["truncated_response_retries"] = %agent.config.truncatedResponseRetries

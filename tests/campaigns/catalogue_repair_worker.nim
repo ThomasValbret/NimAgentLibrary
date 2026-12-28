@@ -116,7 +116,8 @@ proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr})
           if editorMode.len > 0:
-            let strategy = if editorMode in ["compact","compact_inline","hashline_inline"]: "hashline"
+            let strategy = if editorMode in ["compact","compact_inline","hashline_inline","compact_inline_retry"]: "hashline"
+              elif editorMode == "exact_retry": "exact"
               elif editorMode == "separate": action.toolName["workEdit".len..^1].toLowerAscii
               else: reply{"strategy"}.getStr(editorMode)
             result[result.len-1]["strategy"] = %strategy
