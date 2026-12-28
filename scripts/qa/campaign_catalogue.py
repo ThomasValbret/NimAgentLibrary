@@ -137,8 +137,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
     cases = selected_cases(settings)
     editor_modes = settings.get("editor_modes", ["exact"])
     click = settings.get("corpus_profile") in click_panel.PROFILES
-    pilot = settings.get("corpus_profile") in ("click-pilot", "click-paired", "click-recovery")
-    paired_reads = settings.get("corpus_profile") in ("click-paired", "click-recovery")
+    pilot = settings.get("corpus_profile") in ("click-pilot", "click-paired", "click-recovery", "click-closure")
+    paired_reads = settings.get("corpus_profile") in ("click-paired", "click-recovery", "click-closure")
     if click:
         click_panel.check_settings(settings)
     if (not click and "editor_modes" in settings and (
@@ -740,7 +740,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
-    parser.add_argument("--editor-modes", nargs="+", choices=tuple(dict.fromkeys(click_panel.PAIRED_EDITORS + click_panel.RECOVERY_EDITORS)), help="Explicit repair editor panel")
+    parser.add_argument("--editor-modes", nargs="+", choices=tuple(dict.fromkeys(click_panel.PAIRED_EDITORS + click_panel.RECOVERY_EDITORS + click_panel.CLOSURE_EDITORS)), help="Explicit repair editor panel")
     from catalogue_effort import MODES as ALL_EFFORT_MODES
     parser.add_argument("--effort-modes", nargs="+", choices=ALL_EFFORT_MODES)
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",

@@ -61,6 +61,50 @@ class ClickPanel(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan(**(opts | dict(editor_modes=list(panel.PAIRED_EDITORS))))
 
+    def test_closure_plan_and_observation_coverage(self):
+        opts = dict(corpus_profile="click-closure", editor_modes=list(panel.CLOSURE_EDITORS),
+                    repetitions=2, max_steps=32, max_completion_tokens=16384)
+        p = plan(**opts)
+        self.assertEqual((len(p["jobs"]), p["max_posts"]), (96, 3072))
+        for i in range(0, 96, 4):
+            block = p["jobs"][i:i+4]
+            modes = [j["editor_mode"] for j in block]
+            self.assertEqual(set(modes), set(panel.CLOSURE_EDITORS))
+            for mode in ("exact", "compact_inline"):
+                self.assertEqual(abs(modes.index(mode) - modes.index(mode+"_reserve")), 1)
+            for j in block:
+                self.assertEqual(j["harness_source"], "paired_" + j["editor_mode"])
+                self.assertEqual((j["placement"], j["max_tool_calls"]), ("omit", 64))
+        for mode in ("exact", "compact_inline"):
+            original = (panel.DATA / ("paired_" + mode + ".nim")).read_text()
+            reserve = (panel.DATA / ("paired_" + mode + "_reserve.nim")).read_text()
+            self.assertEqual(reserve.replace(", ecReserveReport", ""), original)
+        cells = campaign.comparison(p, [], [])["cells"][:4]
+        for c in cells:
+            reserve = c["editor_mode"].endswith("_reserve")
+            c.update(status="passed" if reserve else "failed", quality_pass=reserve, usage_complete=True,
+                     accounted_usd_micros=1000, edit_requests=1 if reserve else 0,
+                     question_diagnostics={"initial": {"repair_changed_files": int(reserve),
+                         "repair_hidden_pass": reserve, "repair_agent_verified_final": reserve,
+                         "completion_pass": reserve, "run_code": "" if reserve else "max_steps_reached"}})
+        report = panel.compare(cells)
+        self.assertEqual(report["schema"], "click-editors/4")
+        for pair in report["closure_pairs"]:
+            self.assertEqual(pair["matched"], 1)
+            self.assertEqual(pair["reserve_only"], 1)
+        row = next(r for r in report["funnel"] if r["editor"] == "exact")
+        self.assertEqual(row["requested_edit"], {"observed": 1, "positive": 0})
+        by_mode = {c["editor_mode"]: c for c in cells}
+        by_mode["exact"].update(status="indeterminate", usage_complete=False, question_diagnostics={},
+                                edit_requests=None)
+        report = panel.compare(cells)
+        row = next(r for r in report["funnel"] if r["editor"] == "exact")
+        self.assertEqual(row["requested_edit"], {"observed": 0, "positive": 0})
+        self.assertEqual(row["strict_pass"]["observed"], 0)
+        self.assertEqual(report["closure_pairs"][0]["matched"], 0)
+        with self.assertRaises(ValueError):
+            plan(**(opts | dict(editor_modes=list(panel.RECOVERY_EDITORS))))
+
     def test_paired_read_plan_changes_only_the_presentation_inside_each_pair(self):
         opts = dict(corpus_profile="click-paired", editor_modes=list(panel.PAIRED_EDITORS),
                     max_steps=32, max_completion_tokens=16384)

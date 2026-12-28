@@ -9,13 +9,14 @@ EDITORS = ("exact", "hashline", "patch", "compact", "declared", "separate")
 PAIRED_EDITORS = ("hashline", "hashline_inline", "compact", "compact_inline",
                   "exact", "patch", "declared", "separate")
 RECOVERY_EDITORS = ("exact", "exact_retry", "compact_inline", "compact_inline_retry")
+CLOSURE_EDITORS = ("exact", "exact_reserve", "compact_inline", "compact_inline_reserve")
 DATA = Path(__file__).resolve().parents[2] / "tests/campaigns/click"
 CASES = {"catalogue-click-" + row["id"]: row
          for row in json.loads((DATA / "controls.json").read_text(encoding="utf-8"))}
 PILOT = tuple("catalogue-click-" + key for key in
               ("C22D77D", "C124DBA", "C4626CA", "C07B86A", "C5B60D2", "C262682"))
 PROFILES = {"click": tuple(CASES), "click-pilot": PILOT, "click-paired": PILOT[:4],
-            "click-recovery": PILOT[:3]}
+            "click-recovery": PILOT[:3], "click-closure": PILOT[:3]}
 
 
 def paired_order(modes, case_index, model_index, repetition):
@@ -29,7 +30,8 @@ def paired_order(modes, case_index, model_index, repetition):
 def check_settings(settings):
     modes = settings.get("editor_modes")
     profile = settings.get("corpus_profile")
-    ordered = RECOVERY_EDITORS if profile == "click-recovery" else PAIRED_EDITORS if profile == "click-paired" else None
+    ordered = {"click-recovery": RECOVERY_EDITORS, "click-paired": PAIRED_EDITORS,
+               "click-closure": CLOSURE_EDITORS}.get(profile)
     if (not isinstance(modes, list) or not all(isinstance(m, str) for m in modes)
             or (tuple(modes) != ordered if ordered is not None else
                 len(modes) != len(EDITORS) or set(modes) != set(EDITORS))
@@ -50,7 +52,8 @@ def verify_workspace(job, result, root, cache):
     from click_oracle import CPU_SECONDS, digest
     from catalogue_repair_evidence import verify_actions
     case = CASES[job["case_id"]]
-    mode = job["editor_mode"].removesuffix("_retry")
+    mode = job["editor_mode"].removesuffix("_retry").removesuffix("_reserve")
+    reserve = job["editor_mode"].endswith("_reserve")
     contract = mode.removesuffix("_inline")
     retries = int(job["editor_mode"].endswith("_retry"))
     paired = job["harness_source"].startswith("paired_")
@@ -63,8 +66,11 @@ def verify_workspace(job, result, root, cache):
         require(graph and graph["settings"]["editor_contract"] == contract,
                 "Click editor differs from the frozen harness")
         if paired:
-            require(set(graph["settings"]["effort_components"]) == {"ecBudgetHints", "ecReadHints"},
-                    "Missing Click budget or read hints")
+            expected_effort = {"ecBudgetHints", "ecReadHints"}
+            if reserve:
+                expected_effort.add("ecReserveReport")
+            require(set(graph["settings"]["effort_components"]) == expected_effort,
+                    "Click effort components differ from the frozen harness")
         counts = {n["id"]: n["count"] for n in graph["nodes"]}
         require(counts.get("tool_work_edit") == (3 if job["editor_mode"] == "separate" else 1),
                 "Wrong Click editor count")
@@ -169,7 +175,15 @@ def paired_results(blocks, mode, suffix="_inline"):
             result[key].update(hidden_pass=sum(d.get("repair_hidden_pass") is True for d in diagnostics),
                                truncated=sum(d.get("run_code") == "output_truncated" for d in diagnostics),
                                retries=sum(counts) if counts and all(type(n) is int for n in counts) else None)
-    result["retry_only" if suffix == "_retry" else "inline_only"] = sum(b[variant]["quality_pass"] and not b[mode]["quality_pass"] for b in matched)
+    if suffix == "_reserve":
+        for key in (mode, variant):
+            diagnostics = [b[key]["question_diagnostics"].get("initial", {}) for b in matched]
+            result[key].update(hidden_pass=sum(d.get("repair_hidden_pass") is True for d in diagnostics),
+                               agent_verified=sum(d.get("repair_agent_verified_final") is True for d in diagnostics),
+                               truncated=sum(d.get("run_code") == "output_truncated" for d in diagnostics),
+                               step_limited=sum(d.get("run_code") == "max_steps_reached" for d in diagnostics))
+    result[{"_retry": "retry_only", "_reserve": "reserve_only"}.get(suffix, "inline_only")] = sum(
+        b[variant]["quality_pass"] and not b[mode]["quality_pass"] for b in matched)
     result["original_only"] = sum(b[mode]["quality_pass"] and not b[variant]["quality_pass"] for b in matched)
     both = [b for b in matched if b[mode]["quality_pass"] and b[variant]["quality_pass"]]
     result["both_pass"] = len(both)
@@ -179,6 +193,34 @@ def paired_results(blocks, mode, suffix="_inline"):
         result["both_pass_" + field + "_n"] = len(deltas)
         result["both_pass_" + field + "_delta"] = sum(deltas) if deltas else None
     return result
+
+
+def closure_funnel(cells):
+    """Describe every scheduled cell without treating unknown evidence as a negative.
+    Stages are marginal counts, not a necessarily nested causal sequence.
+    """
+    def count(rows, key, predicate, known):
+        values = [row.get(key) for row in rows]
+        return {"observed": sum(known(v) for v in values),
+                "positive": sum(known(v) and predicate(v) for v in values)}
+    rows = []
+    for mode in CLOSURE_EDITORS:
+        group = [c for c in cells if c["editor_mode"] == mode]
+        settled = [c for c in group if c["status"] in ("passed", "failed")]
+        observed = [c for c in group if c.get("question_diagnostics", {}).get("initial")]
+        diagnostics = [c["question_diagnostics"]["initial"] for c in observed]
+        numeric = lambda v: type(v) is int and v >= 0
+        boolean = lambda v: type(v) is bool
+        rows.append(dict(editor=mode, planned=len(group), statuses=dict(Counter(c["status"] for c in group)),
+                         settled=len(settled), diagnostics=len(observed),
+                         requested_edit=count(observed, "edit_requests", lambda v: v > 0, numeric),
+                         changed_files=count(diagnostics, "repair_changed_files", lambda v: v > 0, numeric),
+                         hidden_pass=count(diagnostics, "repair_hidden_pass", bool, boolean),
+                         agent_verified=count(diagnostics, "repair_agent_verified_final", bool, boolean),
+                         completion=count(diagnostics, "completion_pass", bool, boolean),
+                         strict_pass=count(settled, "quality_pass", bool, boolean),
+                         run_codes=dict(Counter(d["run_code"] for d in diagnostics if isinstance(d.get("run_code"), str)))))
+    return rows
 
 
 def compare(cells):
@@ -193,13 +235,17 @@ def compare(cells):
         groups[model, CASES[case]["stratum"]].append(block)
     rows, contrasts = [], []
     recovery = any(c["editor_mode"].endswith("_retry") for c in cells)
-    paired = not recovery and any(c["editor_mode"].endswith("_inline") for c in cells)
-    editors = RECOVERY_EDITORS if recovery else PAIRED_EDITORS if paired else EDITORS
+    closure = any(c["editor_mode"].endswith("_reserve") for c in cells)
+    paired = not recovery and not closure and any(c["editor_mode"].endswith("_inline") for c in cells)
+    editors = CLOSURE_EDITORS if closure else RECOVERY_EDITORS if recovery else PAIRED_EDITORS if paired else EDITORS
     for (model, size), planned in sorted(groups.items()):
         matched = [b for b in planned if set(b) == set(editors) and all(eligible(c) for c in b.values())]
         if recovery:
             for mode in ("exact", "compact_inline"):
                 contrasts.append(dict(model=model, removed_lines=size, **paired_results(planned, mode, "_retry")))
+        elif closure:
+            for mode in ("exact", "compact_inline"):
+                contrasts.append(dict(model=model, removed_lines=size, **paired_results(planned, mode, "_reserve")))
         elif paired:
             for mode in ("hashline", "compact"):
                 contrasts.append(dict(model=model, removed_lines=size, **paired_results(planned, mode)))
@@ -219,7 +265,7 @@ def compare(cells):
                 values = [c.get(field) for c in observed]
                 row[field] = sum(values) if values and all(type(v) is int for v in values) else None
             if mode != "exact":
-                baseline = (mode.removesuffix("_retry") if mode.endswith("_retry") else "exact") if recovery else {
+                baseline = (mode.removesuffix("_reserve") if mode.endswith("_reserve") else "exact") if closure else (mode.removesuffix("_retry") if mode.endswith("_retry") else "exact") if recovery else {
                     "compact": "hashline", "separate": "declared", "hashline_inline": "hashline",
                     "compact_inline": "compact"}.get(mode, "exact")
                 pairs = [(b[mode], b[baseline]) for b in matched]
@@ -234,6 +280,9 @@ def compare(cells):
                     row["both_pass_" + field + "_n"] = len(comparable)
                     row["both_pass_" + field + "_delta"] = sum(a-b for a,b in comparable) if comparable else None
             rows.append(row)
+    if closure:
+        return {"schema": "click-editors/4", "groups": rows, "closure_pairs": contrasts,
+                "funnel": closure_funnel(cells)}
     if recovery:
         return {"schema": "click-editors/3", "groups": rows, "recovery_pairs": contrasts}
     if paired:
