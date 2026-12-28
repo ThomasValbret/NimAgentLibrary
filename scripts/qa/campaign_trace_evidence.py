@@ -69,6 +69,9 @@ reference_failed unexpected_exit timeout unconfirmed_kill candidate_cpu_limit"""
 def repair_diagnostics(q, repair):
     """Idempotent projection from internal receipts or an already filtered summary."""
     data = {}
+    retries = repair.get("truncation_retries", q.get("repair_truncation_retries"))
+    if type(retries) is int and 0 <= retries <= 2:
+        data["repair_truncation_retries"] = retries
     code = repair.get("hidden_exit_code", q.get("repair_hidden_exit_code"))
     if type(code) is int and -1 <= code <= 255:
         data["repair_hidden_exit_code"] = code
@@ -340,13 +343,19 @@ def safe_event(ev, i, start, actions, manifests):
             result["tool_result_observation"] = observation
     if kind in {"jekPolicyDecision","jekPolicyFallback","jekStepVerified"}:
         policy = allowed(attrs.get("policy"), {"nimagent/finalization/1","nimagent/effort/1",
-            "nimagent/metacognition/1","nimagent/posture/1","read_observation_stagnation_v1"})
+            "nimagent/metacognition/1","nimagent/posture/1","read_observation_stagnation_v1",
+            "nimagent/truncation_retry/1"})
         event = allowed(attrs.get("event"), {"decision_format_retry_relaunch_acknowledged",
             "decision_format_retry_unresolved","decision_format_retry_reserved",
             "decision_format_retry_response_received","decision_format_failure",
-            "decision_format_retry_planned","decision_format_retry_resolved"})
+            "decision_format_retry_planned","decision_format_retry_resolved","output_truncation_retry"})
         result["policy"] = policy
         result["policy_event"] = event
+        if policy == "nimagent/truncation_retry/1":
+            for name, limit in (("attempt", 2), ("withheldCalls", 128)):
+                value = integer(attrs.get(name))
+                if value is not None and 0 <= value <= limit:
+                    result[name] = value
         if policy == "nimagent/metacognition/1":
             result["policy_reason"] = allowed(attrs.get("reason"), META_REASONS, None)
             result["policy_code"] = allowed(attrs.get("code"), META_CODES | {""}, None)
@@ -470,7 +479,9 @@ def effective_config(result, job, plan):
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
     if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
     if job.get("harness_source", "").startswith("paired_") and job["case_id"].startswith("catalogue-click-"):
-        descriptor["paired_anchors"] = job["editor_mode"].endswith("_inline")
+        descriptor["paired_anchors"] = job["editor_mode"].removesuffix("_retry").endswith("_inline")
+        if job["editor_mode"].endswith("_retry"):
+            descriptor["truncated_response_retries"] = 1
         descriptor["enriched_feedback"] = True
         descriptor["artifact_threshold_bytes"] = 16384
     if "effort_mode" in job: descriptor["effort_mode"] = job["effort_mode"]

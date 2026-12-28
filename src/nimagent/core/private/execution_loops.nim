@@ -420,6 +420,10 @@ proc runReActLoopResult*(
   let retryLimit = if normalizationPolicy.enabled and forceJson and not streaming and
       agent.behavior == nil: agent.config.structuredResponseRetries else: 0
   var structuredRetries = 0
+  let truncationRetryLimit = if agent.executionMode == emReAct and not streaming and not forceJson and
+      agent.behavior == nil: agent.config.truncatedResponseRetries else: 0
+  var truncationRetries = 0
+  var truncationRetryPending = false
   var retryPending = false
   var retryCode = ""
   # Like finalization, explicit adaptation owns its strategy contract.
@@ -583,7 +587,7 @@ proc runReActLoopResult*(
         boundedEffortOptions(reqOpts,remainingEffortPosts(agent),
           (if finalTurn or toolsSchema == nil or toolsSchema.len == 0: 0 else: 1))
       else: reqOpts
-    if retryPending: turnOpts.maxRetries = 0
+    if retryPending or truncationRetryPending: turnOpts.maxRetries = 0
     try:
       agent.reserveInference(runId, infActId)
       if streaming:
@@ -691,8 +695,37 @@ proc runReActLoopResult*(
       await agent.hooks.afterInference(agent, response)
     agent.runCancellation.raiseIfCancelled()
 
-    # Truncation must be handled before any tool effect.
+    # Truncation must be handled before any tool effect. Opt-in recovery
+    # consumes a fresh ordinary turn; no prefix or partial call is executed.
+    truncationRetryPending = false
     if isTruncatedFinishReason(response.finishReason):
+      if truncationRetries < truncationRetryLimit and not finalTurn and not retryPending and
+          not effortBatchReplanPending and response.role == Role.Assistant and
+          (agent.config.maxSteps <= 0 or steps < agent.config.maxSteps) and
+          finalizationRemaining(agent.session.providerSends) != 0 and
+          remainingEffortPosts(agent) != 0 and agent.journal.indeterminateActions.len == 0:
+        inc truncationRetries
+        truncationRetryPending = true
+        # The inference event retains the received response for private diagnostics.
+        # Do not place the potentially very long, incomplete answer or tool protocol
+        # pair in the next prompt. Established prior messages and effects remain.
+        discard agent.session.appendMessage(assistantMsg("[SDK: previous output was truncated; no calls from it were executed.]"),
+          runId=runId,actionId=infActId)
+        discard agent.session.appendMessage(userMsg(
+          "[SDK truncation feedback; not a new user request] Continue the original task from the established evidence. " &
+          "The previous incomplete response and all its tool calls were withheld. " &
+          "Use a short decision: make one necessary complete tool call or give a concise final answer if the task is done. " &
+          "Do not repeat already executed work or claim that withheld calls ran."), runId=runId,actionId=infActId)
+        if agent.journal != nil:
+          discard agent.journal.emitEvent(jekPolicyDecision,runId=runId,manifestId=lastManifestId,
+            actionId=infActId,attributes= %*{"policy":"nimagent/truncation_retry/1",
+              "event":"output_truncation_retry","attempt":truncationRetries,"step":steps,
+              "withheldCalls":response.toolCalls.len})
+        discard saveEndCheckpoint(agent,runId,steps)
+        if agent.hooks.onCycleEnd != nil:
+          await agent.hooks.onCycleEnd(agent,steps,"")
+        agent.runCancellation.raiseIfCancelled()
+        continue
       discard agent.session.appendMessage(truncatedContent(response, Role.Assistant))
       finalResponse = response.content
       if agent.hooks.onCycleEnd != nil:

@@ -71,6 +71,11 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
   let editFailures = newJObject()
   let anchorFailures = newJObject()
   let actions = missionReceipts(agent,mark,job.editorMode,editFailures,anchorFailures)
+  var truncationRetries = 0
+  for i in mark.event..<agent.journal.events.len:
+    let event = agent.journal.events[i]
+    if event.kind == jekPolicyDecision and event.attributes{"policy"}.getStr == "nimagent/truncation_retry/1":
+      inc truncationRetries
   # Observed JSON bytes include unsuccessful edit requests. No source text
   # or argument values enter the summary. Provider usage is recorded separately.
   var requests, argumentBytes: int
@@ -127,7 +132,7 @@ proc runClick*(job: CampaignJob, evidence: WorkerEvidence, provider: LLMProvider
       "machine_observation":observeMachine(agent,mark),
       "repair":{"initial_negative_control":true,"hidden_exit_code":hidden.exitCode,
         "hidden_pass":passed,"hidden_verdict":verdict,"edit_failures":editFailures,
-        "anchor_failures":anchorFailures,
+        "anchor_failures":anchorFailures,"truncation_retries":truncationRetries,
         "final_snapshot_sha256":finalDigest,"changed_files":changed,
         "verified_edit_count":verifiedEdits,"agent_verified_final":verified,"actions":actions}}]}
   if prerequisite:
@@ -149,6 +154,7 @@ type ClickControl = ref object of LLMProvider
   calls: int
   retryStale: bool
   retryAnchor: bool
+  retryTruncated: bool
 
 method resolvedModel(p: ClickControl): string = "click-control"
 method modelSelectionId(p: ClickControl): string = "fixture:click-control"
@@ -159,7 +165,13 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
   inc p.calls
   var tool: string
   var args: JsonNode
-  let phase = p.calls - ord(p.retryStale and p.calls >= 3) - ord(p.retryAnchor and p.calls >= 4)
+  if p.retryTruncated and p.calls == 2:
+    var truncated = assistantMsg("Incomplete fixture response.", @[ToolCall(id:"withheld-click-edit",
+      name:"workEdit",arguments:"{}")])
+    truncated.finishReason = "length"
+    return truncated
+  let logicalCall = p.calls - ord(p.retryTruncated and p.calls >= 3)
+  let phase = logicalCall - ord(p.retryStale and logicalCall >= 3) - ord(p.retryAnchor and logicalCall >= 4)
   case phase
   of 1:
     tool = "workRead"
@@ -180,7 +192,7 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
     doAssert old != replacement
     tool = if p.mode == "separate": "workEditHashline" else: "workEdit"
     args = %*{"path":path,"expectedRevision":view["revision"]}
-    if p.retryStale and p.calls == 2: args["expectedRevision"] = %repeat('0', 64)
+    if p.retryStale and logicalCall == 2: args["expectedRevision"] = %repeat('0', 64)
     if p.mode == "declared": args["strategy"] = %"hashline"
     case p.mode
     of "exact":
@@ -193,7 +205,7 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
     else:
       let anchor = if inline: view["anchoredLines"][1][0] else: view["anchors"][1]
       args["edits"] = %*[{"first":anchor,"text":replacement}]
-      if p.retryAnchor and p.calls == 3:
+      if p.retryAnchor and logicalCall == 3:
         args["edits"][0]["first"] = %"82:00000000"
       if p.mode notin ["compact", "compact_inline"]:
         args["edits"][0]["op"] = %"replace"
@@ -207,13 +219,17 @@ method generate(p: ClickControl, messages: seq[Message], toolsSchema: JsonNode,
 proc scriptedClickReceipt*(job: CampaignJob, evidence: WorkerEvidence): CaseOutcome =
   if job.caseId != "catalogue-click-C22D77D":
     raise newException(ValueError, "Not a Click control")
-  let provider = ClickControl(mode:job.editorMode,options:defaultGenerationOptions(),
+  let retryTruncated = job.editorMode.endsWith("_retry")
+  let mode = if retryTruncated: job.editorMode[0..^7] else: job.editorMode
+  let provider = ClickControl(mode:mode,options:defaultGenerationOptions(),
     lockProvider:true,lockModel:true,retryStale:job.maxSteps >= 5,
+    retryTruncated:retryTruncated,
     retryAnchor:job.maxSteps >= 6 and job.raw["harness_source"].getStr.startsWith("paired_") and
-      job.editorMode notin ["exact","patch"])
+      mode notin ["exact","patch"])
   result = runClick(job,evidence,provider)
   doAssert result.checks["quality_success"].getBool, $result.checks
   let repair = result.checks["steps"][0]["repair"]
+  doAssert repair["truncation_retries"].getInt == ord(retryTruncated)
   if provider.retryAnchor:
     doAssert repair["edit_failures"] == %*{"stale_revision":1, "invalid_anchor":1}
     doAssert repair["anchor_failures"] == %*{"digest":1}

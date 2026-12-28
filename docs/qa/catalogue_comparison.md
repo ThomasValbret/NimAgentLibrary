@@ -2123,3 +2123,7 @@ source changes separately from historical patch size.
 [Campaign 546](c07g_click_anchors.md) compares two ways of presenting the
 same numbered anchors. The comparison reports both complete eight-editor
 blocks and matched pairs within each Hashline contract.
+
+### C07h Click truncation recovery
+
+[Campaign 547](c07h_click_truncation.md) compares bounded opt-in recovery within two editor contracts.

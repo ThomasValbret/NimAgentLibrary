@@ -15,6 +15,8 @@ import ./paired_exact
 import ./paired_patch
 import ./paired_declared
 import ./paired_separate
+import ./paired_exact_retry
+import ./paired_compact_inline_retry
 
 proc clickHarness*(mode, source: string): HarnessBuilder =
   if source == "paired_" & mode:
@@ -24,6 +26,8 @@ proc clickHarness*(mode, source: string): HarnessBuilder =
     of "compact": return paired_compact.construct
     of "compact_inline": return paired_compact_inline.construct
     of "exact": return paired_exact.construct
+    of "exact_retry": return paired_exact_retry.construct
+    of "compact_inline_retry": return paired_compact_inline_retry.construct
     of "patch": return paired_patch.construct
     of "declared": return paired_declared.construct
     of "separate": return paired_separate.construct
