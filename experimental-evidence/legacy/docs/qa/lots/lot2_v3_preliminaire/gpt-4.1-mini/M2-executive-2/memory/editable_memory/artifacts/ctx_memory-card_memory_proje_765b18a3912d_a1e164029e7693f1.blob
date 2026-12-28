@@ -1,0 +1,2 @@
+{"schemaVersion":1,"id":"note","scopeKind":"project","scopeId":"qa-project-b","state":"current","reason":"","provenance":[{"fragmentId":"memory-source:f556b3314f660888ecfa3508766769bf3771afdf6e41bddcf3c4b6628e26a3f5","sourceUri":"memory://memory:project:cd0355177ea877931dbfe82ce7c9d61cedc7395e5326580d0ae261713cc3b286/source/policy.txt","requiredRevision":"804c37c1cb894bfe4a08d7ede5d36868b746fe78c99b86436ed409cce2341222"}],"previousRevision":"","createdAtMs":1797006437842}
+QA_RETENTION: 59

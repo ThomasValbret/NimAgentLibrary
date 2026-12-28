@@ -1,0 +1,590 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R4",
+    "title": "Agent-callable deep research on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Real outer and research model calls, verified citations, coverage and bounded stop",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "executive",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:31:10Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Local retention period: 30 days  \nSource clause: \"Local retention is 30 days.\"  \nSource URL: https://qa-local.example.test/retention\n\nRemote retention period: 90 days  \nSource clause: \"Remote retention is 90 days.\"  \nSource URL: https://qa-remote.example.test/retention",
+      "text": "Local retention period: 30 days  \nSource clause: \"Local retention is 30 days.\"  \nSource URL: https://qa-local.example.test/retention\n\nRemote retention period: 90 days  \nSource clause: \"Remote retention is 90 days.\"  \nSource URL: https://qa-remote.example.test/retention",
+      "manifest_id": "man_0008",
+      "usage": {
+        "reported": true,
+        "input_tokens": 5785,
+        "output_tokens": 552,
+        "total_tokens": 6337
+      },
+      "session_id": "sess_1797006670667_1",
+      "actions": [
+        {
+          "tool": "agent_deep_research",
+          "state": "asCompleted",
+          "arguments": "{\"question\":\"What are the local and remote retention periods for data, and what are the respective source clauses? Provide both values and source URLs.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "researchDeep",
+          "state": "asCompleted",
+          "arguments": "{\"question\":\"What are the local and remote retention periods for data, and what are the respective source clauses? Provide both values and source URLs.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"local data retention period policy site:.gov OR site:.edu OR site:.org\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\":\"https://qa-local.example.test/retention\",\"startLine\":1,\"maxLines\":12}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0003"
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\":\"https://qa-remote.example.test/retention\",\"startLine\":1,\"maxLines\":12}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0006"
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"remote data retention period policy site:.gov OR site:.edu OR site:.org\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "artifactRead",
+          "state": "asCompleted",
+          "arguments": "{\"artifactId\":\"art_0007\",\"startLine\":1,\"maxLines\":40,\"maxBytes\":4096}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0008",
+        "sessionId": "sess_1797006670667_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 935,
+        "stablePrefixSha256": "29080c552b4f3d8084ada82d981239f95fc83d6d52ecbedb058d9a35391492f4",
+        "toolSchemaSha256": "b648b18d6eadb77c95ae9b35c1c2ef471bf9e84d2497d90ac71e08405de61ba3",
+        "preparations": {},
+        "cognition": {
+          "primary": "research",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "no_structured_need",
+          "posture": {
+            "current": "review",
+            "previous": "review",
+            "initial": false,
+            "changed": false,
+            "transitions": 1,
+            "reason": "retained"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0008",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 2204,
+        "indispensableTokens": 2204,
+        "toolsSchemaTokens": 481,
+        "estimatedPromptTokens": 2204,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "researchDeep",
+          "webAcquire",
+          "webSearch",
+          "artifactRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "art_0007"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797006675879
+      },
+      "reserved_posts": 5,
+      "reserved_inferences": 5,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "investigate",
+              "previous": "investigate",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 67,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "investigate",
+              "initial": false,
+              "changed": true,
+              "transitions": 1,
+              "reason": "settled_observation"
+            }
+          }
+        },
+        {
+          "seq": 83,
+          "manifest_id": "man_0008",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "review",
+              "previous": "review",
+              "initial": false,
+              "changed": false,
+              "transitions": 1,
+              "reason": "retained"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "investigate",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "assistant",
+          "baseRoleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+          "observedActions": [],
+          "method": "research",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "review",
+          "initial": false,
+          "changed": true,
+          "transitions": 1,
+          "reason": "settled_observation",
+          "step": 2,
+          "baseRoleId": "assistant",
+          "baseRoleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+          "observedActions": [
+            "act_0003"
+          ],
+          "method": "research",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "researchDeep",
+      "allowed": true,
+      "args": {
+        "question": "What are the local and remote retention periods for data, and what are the respective source clauses? Provide both values and source URLs."
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-local.example.test/retention",
+        "startLine": 1,
+        "maxLines": 12
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-remote.example.test/retention",
+        "startLine": 1,
+        "maxLines": 12
+      }
+    }
+  ],
+  "prompts": [
+    "Invoke researchDeep to investigate the local and remote retention periods and their respective source clauses. Then report both values and source URLs."
+  ],
+  "checks": {
+    "parent_completed": true,
+    "nested_investigation": true,
+    "verified_sources": true,
+    "both_exact_clauses": true,
+    "coverage_complete": true
+  },
+  "dimensions": {
+    "completion": {
+      "parent_completed": true
+    },
+    "coverage": {
+      "nested_investigation": true
+    },
+    "business": {
+      "verified_sources": true,
+      "both_exact_clauses": true,
+      "coverage_complete": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "research_dossier": {
+    "version": 1,
+    "session": "sess_1797006670667_1",
+    "scope": "web-research",
+    "runId": "run_0001",
+    "question": "What are the local and remote retention periods for data, and what are the respective source clauses? Provide both values and source URLs.",
+    "limits": {
+      "queries": 6,
+      "acquisitions": 8,
+      "candidatesPerQuery": 4,
+      "maxSourceBytes": 262144,
+      "totalSourceBytes": 2097152,
+      "elapsedMs": 120000
+    },
+    "deadlineMs": 1797006791433,
+    "queries": [
+      {
+        "query": "local data retention period policy site:.gov OR site:.edu OR site:.org",
+        "status": "searched",
+        "newCandidates": 2,
+        "duplicateCandidates": 0,
+        "automaticAcquisitions": 2
+      },
+      {
+        "query": "remote data retention period policy site:.gov OR site:.edu OR site:.org",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      }
+    ],
+    "candidates": [
+      {
+        "url": "https://qa-local.example.test/retention",
+        "canonical": "https://qa-local.example.test/retention",
+        "query": "local data retention period policy site:.gov OR site:.edu OR site:.org",
+        "title": "Local policy",
+        "status": "acquired"
+      },
+      {
+        "url": "https://qa-remote.example.test/retention",
+        "canonical": "https://qa-remote.example.test/retention",
+        "query": "local data retention period policy site:.gov OR site:.edu OR site:.org",
+        "title": "Remote policy",
+        "status": "acquired"
+      }
+    ],
+    "sources": [
+      {
+        "source": "https://qa-local.example.test/retention",
+        "acquiredAtMs": 1797006672635,
+        "contentSha256": "85483cb9fa9fbf2418163010ac5516640535bd1f29e7b07439bd6ca32fca4e3d",
+        "revision": "85483cb9fa9fbf24",
+        "fragmentId": "snap:https://qa-local.example.test/retention",
+        "provenance": "citable_snapshot:web:fixture",
+        "scope": "web-research",
+        "excerpt": "Local retention is 30 days.",
+        "startLine": 1,
+        "endLine": 1,
+        "verified": true,
+        "mirror": false,
+        "additionalPassage": false
+      },
+      {
+        "source": "https://qa-remote.example.test/retention",
+        "acquiredAtMs": 1797006672636,
+        "contentSha256": "9acfbaa9dbcc6549a1e4007a7204a3f80f87a6e074727f1abeec06bf1f840fa4",
+        "revision": "9acfbaa9dbcc6549",
+        "fragmentId": "snap:https://qa-remote.example.test/retention",
+        "provenance": "citable_snapshot:web:fixture",
+        "scope": "web-research",
+        "excerpt": "Remote retention is 90 days.",
+        "startLine": 1,
+        "endLine": 1,
+        "verified": true,
+        "mirror": false,
+        "additionalPassage": false
+      }
+    ],
+    "failures": [],
+    "acquisitions": 2,
+    "reservedSourceBytes": 524288,
+    "pending": null,
+    "outcome": "model_assessed_complete",
+    "parentRunId": "run_0001",
+    "mode": "deep",
+    "cognition": {
+      "provider": "9bcb7f45abf40d1767cb5d246e5548b893044a1adf705490b9579b6c90fbfc95",
+      "decisions": 6,
+      "contextTokens": 8192,
+      "outputTokens": 1536,
+      "tokenBudget": 65536,
+      "passageReads": 12
+    },
+    "facets": [
+      {
+        "question": "What is the local retention period for data, and what is the source clause and URL?",
+        "query": "local data retention period policy site:.gov OR site:.edu OR site:.org"
+      },
+      {
+        "question": "What is the remote retention period for data, and what is the source clause and URL?",
+        "query": "remote data retention period policy site:.gov OR site:.edu OR site:.org"
+      }
+    ],
+    "findings": [
+      {
+        "facet": 0,
+        "status": "supported",
+        "statement": "The local retention period for data is 30 days, as stated in the source clause: 'Local retention is 30 days.' Source URL: https://qa-local.example.test/retention",
+        "citations": [
+          {
+            "fragmentId": "snap:https://qa-local.example.test/retention",
+            "revision": "85483cb9fa9fbf24",
+            "startLine": 1,
+            "endLine": 1,
+            "quote": "Local retention is 30 days."
+          }
+        ],
+        "dependencyStatus": "supported"
+      },
+      {
+        "facet": 1,
+        "status": "supported",
+        "statement": "The remote retention period for data is 90 days, as stated in the source clause: 'Remote retention is 90 days.' Source URL: https://qa-remote.example.test/retention",
+        "citations": [
+          {
+            "fragmentId": "snap:https://qa-remote.example.test/retention",
+            "revision": "9acfbaa9dbcc6549",
+            "startLine": 1,
+            "endLine": 1,
+            "quote": "Remote retention is 90 days."
+          }
+        ],
+        "dependencyStatus": "supported"
+      }
+    ],
+    "decisionsLog": [
+      {
+        "kind": "finish",
+        "reason": "Both local and remote retention periods are directly supported by explicit source clauses and URLs; no further evidence is likely to improve the answer.",
+        "manifestId": "man_0004",
+        "proposal": {
+          "kind": "finish",
+          "reason": "Both local and remote retention periods are directly supported by explicit source clauses and URLs; no further evidence is likely to improve the answer."
+        },
+        "disposition": "accepted"
+      }
+    ],
+    "inferenceReceipts": [
+      {
+        "decision": 1,
+        "phase": "plan",
+        "manifestId": "man_0003",
+        "estimatedInputTokens": 754,
+        "elapsedMs": 1201,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 709,
+          "output_tokens": 86,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 795,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 2,
+        "phase": "assess",
+        "manifestId": "man_0004",
+        "estimatedInputTokens": 1153,
+        "elapsedMs": 2248,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1207,
+          "output_tokens": 324,
+          "cached_tokens": 1024,
+          "reasoning_tokens": 0,
+          "total_tokens": 1531,
+          "cache_tokens": 1024
+        },
+        "failure": ""
+      }
+    ],
+    "decisions": 2,
+    "reservedTokens": 16384,
+    "passageReads": 0,
+    "consecutiveRejectedProposals": 0,
+    "lastRejectedProposal": null,
+    "distinctVerifiedSources": 2,
+    "semanticConclusion": "model_assessed_with_verified_citations",
+    "coverage": "facet_assessment",
+    "warning": "Verified passages prove provenance, not truth or relevance; unresolved gaps remain.",
+    "citationReviewRequired": false,
+    "synthesis": {
+      "findings": [
+        {
+          "facet": 0,
+          "status": "supported",
+          "statement": "The local retention period for data is 30 days, as stated in the source clause: 'Local retention is 30 days.' Source URL: https://qa-local.example.test/retention",
+          "citations": [
+            {
+              "fragmentId": "snap:https://qa-local.example.test/retention",
+              "revision": "85483cb9fa9fbf24",
+              "startLine": 1,
+              "endLine": 1,
+              "quote": "Local retention is 30 days."
+            }
+          ],
+          "dependencyStatus": "supported"
+        },
+        {
+          "facet": 1,
+          "status": "supported",
+          "statement": "The remote retention period for data is 90 days, as stated in the source clause: 'Remote retention is 90 days.' Source URL: https://qa-remote.example.test/retention",
+          "citations": [
+            {
+              "fragmentId": "snap:https://qa-remote.example.test/retention",
+              "revision": "9acfbaa9dbcc6549",
+              "startLine": 1,
+              "endLine": 1,
+              "quote": "Remote retention is 90 days."
+            }
+          ],
+          "dependencyStatus": "supported"
+        }
+      ],
+      "supportedFacets": 2,
+      "contestedFacets": 0,
+      "totalFacets": 2,
+      "markdown": "# Research findings\n\n## What is the local retention period for data, and what is the source clause and URL?\n\n**supported**: The local retention period for data is 30 days, as stated in the source clause: 'Local retention is 30 days.' Source URL: https://qa-local.example.test/retention\n\n- https://qa-local.example.test/retention (revision 85483cb9fa9fbf24, lines 1-1): Local retention is 30 days.\n\n## What is the remote retention period for data, and what is the source clause and URL?\n\n**supported**: The remote retention period for data is 90 days, as stated in the source clause: 'Remote retention is 90 days.' Source URL: https://qa-remote.example.test/retention\n\n- https://qa-remote.example.test/retention (revision 9acfbaa9dbcc6549, lines 1-1): Remote retention is 90 days.\n\nOutcome: model_assessed_complete. Semantic assessments are model judgments; exact citations establish provenance, not truth.\n"
+    }
+  },
+  "elapsed_ms": 6515
+}

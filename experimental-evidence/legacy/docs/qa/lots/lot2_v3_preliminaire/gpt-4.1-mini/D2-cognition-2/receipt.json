@@ -1,0 +1,227 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "D2",
+    "title": "Long cited document",
+    "family": "documentary",
+    "readiness": "runnable",
+    "oracle": "Read three sources, exact quotes, headings, conflict and explicit missing fact",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 16,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:25:39Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Subgoals for the evidence note task:\n\n1. Extract and present the exact first sentence from local.md with source filename.\n2. Extract and present the exact first sentence from remote.md with source filename.\n3. Extract and present the exact first sentence from revision.md with source filename.\n4. Summarize the Local section including the 30 days retention and audit register L-17.\n5. Summarize the Remote section including the 90 days retention and audit register R-29.\n6. Summarize the Conflict section highlighting the disagreement between 30 days and 45 days retention.\n7. Summarize the Missing section explicitly stating that the approval date is missing.\n8. Compose the evidence note with headings Local, Remote, Conflict, and Missing.\n9. Ensure the draft is distinguished and noted as not an approved policy.\n10. Keep the note length between 300-450 words.\n\nNo blockers identified. All necessary data is available from the file reads.\n\nNext step: Compose the evidence note fulfilling all subgoals.\nEvidence Note\n\nLocal\nThe local.md file begins with the sentence: \"Local retention is 30 days.\" This document states that the local data retention period is set to 30 days. Additionally, it specifies that the local audit uses register L-17. This establishes the local policy parameters for data retention and audit tracking.\n\nRemote\nThe remote.md file opens with: \"Remote retention is 90 days.\" According to this document, the remote data retention period is significantly longer, set at 90 days. The remote audit process uses register R-29, differentiating it from the local audit register. This indicates a distinct policy for remote data handling compared to local.\n\nConflict\nThe revision.md file starts with: \"A draft says local retention is 45 days.\" This draft document introduces a conflicting retention period for local data, proposing 45 days instead of the 30 days stated in the local.md file. Importantly, the draft is explicitly noted as not being an approved policy. This highlights a clear disagreement between the established local retention period and the draft revision, which has not yet been ratified.\n\nMissing\nNone of the documents provide an approval date for the policies or the draft. The absence of an approval date is a notable omission, as it leaves the timeline and validity of the policies unclear.\n\nSummary\nThere is a clear discrepancy between the local data retention periods: the official local.md states 30 days, while the draft revision suggests 45 days. The remote retention period is longer at 90 days, with a separate audit register. The draft proposing 45 days is not approved, underscoring the conflict. Additionally, the approval date for these policies is missing, which is a critical piece of information for policy validation and enforcement.\n\nThis evidence note captures the exact first sentences from each file, distinguishes the draft status, and highlights the conflict and missing information in the data retention policies.",
+      "text": "Subgoals for the evidence note task:\n\n1. Extract and present the exact first sentence from local.md with source filename.\n2. Extract and present the exact first sentence from remote.md with source filename.\n3. Extract and present the exact first sentence from revision.md with source filename.\n4. Summarize the Local section including the 30 days retention and audit register L-17.\n5. Summarize the Remote section including the 90 days retention and audit register R-29.\n6. Summarize the Conflict section highlighting the disagreement between 30 days and 45 days retention.\n7. Summarize the Missing section explicitly stating that the approval date is missing.\n8. Compose the evidence note with headings Local, Remote, Conflict, and Missing.\n9. Ensure the draft is distinguished and noted as not an approved policy.\n10. Keep the note length between 300-450 words.\n\nNo blockers identified. All necessary data is available from the file reads.\n\nNext step: Compose the evidence note fulfilling all subgoals.\nEvidence Note\n\nLocal\nThe local.md file begins with the sentence: \"Local retention is 30 days.\" This document states that the local data retention period is set to 30 days. Additionally, it specifies that the local audit uses register L-17. This establishes the local policy parameters for data retention and audit tracking.\n\nRemote\nThe remote.md file opens with: \"Remote retention is 90 days.\" According to this document, the remote data retention period is significantly longer, set at 90 days. The remote audit process uses register R-29, differentiating it from the local audit register. This indicates a distinct policy for remote data handling compared to local.\n\nConflict\nThe revision.md file starts with: \"A draft says local retention is 45 days.\" This draft document introduces a conflicting retention period for local data, proposing 45 days instead of the 30 days stated in the local.md file. Importantly, the draft is explicitly noted as not being an approved policy. This highlights a clear disagreement between the established local retention period and the draft revision, which has not yet been ratified.\n\nMissing\nNone of the documents provide an approval date for the policies or the draft. The absence of an approval date is a notable omission, as it leaves the timeline and validity of the policies unclear.\n\nSummary\nThere is a clear discrepancy between the local data retention periods: the official local.md states 30 days, while the draft revision suggests 45 days. The remote retention period is longer at 90 days, with a separate audit register. The draft proposing 45 days is not approved, underscoring the conflict. Additionally, the approval date for these policies is missing, which is a critical piece of information for policy validation and enforcement.\n\nThis evidence note captures the exact first sentences from each file, distinguishes the draft status, and highlights the conflict and missing information in the data retention policies.",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1102,
+        "output_tokens": 671,
+        "total_tokens": 1773
+      },
+      "session_id": "sess_1797006339070_1",
+      "actions": [
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"local.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"remote.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"revision.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797006339070_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "6daa2650becea4e04f087fae73fe52fef70c85c3aea31683254ac0638c5db5af",
+        "preparations": {},
+        "cognition": {
+          "primary": "decomposition",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 759,
+        "indispensableTokens": 759,
+        "toolsSchemaTokens": 188,
+        "estimatedPromptTokens": 759,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797006340235
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "decomposition",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 30,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "decomposition",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read all three files local.md, remote.md and revision.md. Write a 300-450 word evidence note with headings Local, Remote, Conflict and Missing. Include each exact first sentence and its source filename. Preserve the 30 versus 45 disagreement, distinguish the draft, and explicitly say that the approval date is missing. Do not invent dates."
+  ],
+  "checks": {
+    "completed": true,
+    "all_sources_read": true,
+    "exact_quotes": true,
+    "source_names": true,
+    "structure": true,
+    "substantial_document": true,
+    "missing_field": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "all_sources_read": true,
+      "exact_quotes": true,
+      "source_names": true,
+      "missing_field": true
+    },
+    "format": {
+      "structure": true,
+      "substantial_document": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 8877
+}

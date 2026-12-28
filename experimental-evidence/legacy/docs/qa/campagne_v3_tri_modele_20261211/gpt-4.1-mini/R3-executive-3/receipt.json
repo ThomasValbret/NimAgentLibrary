@@ -1,0 +1,300 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R3",
+    "title": "Model-driven search and acquisition on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Actual search and both source acquisitions, correct values; no internet claim",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "executive",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:21:33Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "30 days / 90 days",
+      "text": "30 days / 90 days",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 2008,
+        "output_tokens": 124,
+        "total_tokens": 2132
+      },
+      "session_id": "sess_1797009693331_1",
+      "actions": [
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\": \"qa retention policy\", \"limit\": 2}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\": \"https://qa-local.example.test/retention\", \"startLine\": 1, \"maxLines\": 20}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0003"
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\": \"https://qa-remote.example.test/retention\", \"startLine\": 1, \"maxLines\": 20}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0006"
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797009693331_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 935,
+        "stablePrefixSha256": "29080c552b4f3d8084ada82d981239f95fc83d6d52ecbedb058d9a35391492f4",
+        "toolSchemaSha256": "5349aa384ac7da763353ea2053a89f12f81e5f19a7603a8d494ccfc057ce861c",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "no_structured_need",
+          "posture": {
+            "current": "respond",
+            "previous": "respond",
+            "initial": false,
+            "changed": false,
+            "transitions": 0,
+            "reason": "retained"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 948,
+        "indispensableTokens": 948,
+        "toolsSchemaTokens": 202,
+        "estimatedPromptTokens": 948,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "webAcquire",
+          "webSearch"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797009695719
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 23,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        },
+        {
+          "seq": 45,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "respond",
+          "current": "respond",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "assistant",
+          "baseRoleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+          "observedActions": [],
+          "method": "direct",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-local.example.test/retention",
+        "startLine": 1,
+        "maxLines": 20
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-remote.example.test/retention",
+        "startLine": 1,
+        "maxLines": 20
+      }
+    }
+  ],
+  "prompts": [
+    "Use webSearch with query qa retention policy, then webAcquire both returned sources. Return the local and remote retention values in that order, separated by /. Do not use snippets as evidence."
+  ],
+  "checks": {
+    "completed": true,
+    "values": false,
+    "search": true,
+    "both_acquisitions": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "values": false
+    },
+    "coverage": {
+      "search": true,
+      "both_acquisitions": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 3060
+}

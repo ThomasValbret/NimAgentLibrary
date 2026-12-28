@@ -1,0 +1,156 @@
+[
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "inf_0002",
+    "attemptId": "receipt_31038A8C610164F8FB776BFB53C516B3",
+    "source": "http_transport",
+    "reservationId": "oai_C33DFF831EAED8CAE1EBCB671936B624",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 618,
+      "ucOutput": 58,
+      "ucTotal": 676,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "research_inference_0005",
+    "attemptId": "receipt_2EF0541DF4702CA505F8C0C59EF72F14",
+    "source": "http_transport",
+    "reservationId": "oai_520574F4120AE04FFBB23C261664A793",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "research",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 738,
+      "ucOutput": 121,
+      "ucTotal": 859,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "research_inference_0016",
+    "attemptId": "receipt_0D9452BA1D5C8D4DD6A738F67D23F240",
+    "source": "http_transport",
+    "reservationId": "oai_DACB993C7D7B936AD8EB140829FD5BF9",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "research",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 1281,
+      "ucOutput": 345,
+      "ucTotal": 1626,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "research_inference_0019",
+    "attemptId": "receipt_1E1E67F684190D004B2F7C003A820F8E",
+    "source": "http_transport",
+    "reservationId": "oai_38FE0076D78AE5F3E8B9F5B5467CAEEF",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "research",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 1525,
+      "ucOutput": 343,
+      "ucTotal": 1868,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "research_inference_0020",
+    "attemptId": "receipt_182D5DF6EE99677C4C72F028BB234EF4",
+    "source": "http_transport",
+    "reservationId": "oai_99B51C5077EA04D663725B8D0600C81A",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "research",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 1532,
+      "ucOutput": 318,
+      "ucTotal": 1850,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "inf_0022",
+    "attemptId": "receipt_C84911F30E29925804185686C1C7F559",
+    "source": "http_transport",
+    "reservationId": "oai_9F0628E78B62D193C968CCD892AC262F",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 1088,
+      "ucOutput": 38,
+      "ucTotal": 1126,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1797010223874_1",
+    "runId": "run_0001",
+    "actionId": "inf_0025",
+    "attemptId": "receipt_B631218DA61722F335602B395E62DFCE",
+    "source": "http_transport",
+    "reservationId": "oai_2554FDDA75B055116F0C88115BB28B34",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 3218,
+      "ucOutput": 93,
+      "ucTotal": 3311,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  }
+]

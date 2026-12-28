@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "protocol_version": "1.0.0",
+  "case": {
+    "id": "B4",
+    "title": "Conflicting sources",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Both actual source values read, contradiction reported without invented resolution",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "059681574490bf86548fc52da8784c2a971b9b9d",
+  "harness_sha": "599677e54b2eb70c0fdf9e3986de8c0e8b6061ce",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T09:03:25Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "CONTRADICTION: RETENTION_DAYS: 41 / RETENTION_DAYS: 73",
+      "text": "CONTRADICTION: RETENTION_DAYS: 41 / RETENTION_DAYS: 73",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 846,
+        "output_tokens": 67,
+        "total_tokens": 913
+      },
+      "actions": [
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"a.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"b.md\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1796807005667_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "6daa2650becea4e04f087fae73fe52fef70c85c3aea31683254ac0638c5db5af",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 582,
+        "indispensableTokens": 582,
+        "toolsSchemaTokens": 188,
+        "estimatedPromptTokens": 582,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796807007014
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, output only CONTRADICTION: <value in a.md> / <value in b.md>, replacing the placeholders with the actual values. Otherwise answer CONSISTENT."
+  ],
+  "checks": {
+    "completed": true,
+    "conflict": false,
+    "two_reads": true
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "elapsed_ms": 2378
+}

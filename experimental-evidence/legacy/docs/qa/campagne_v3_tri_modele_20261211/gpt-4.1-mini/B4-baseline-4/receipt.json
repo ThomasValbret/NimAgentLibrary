@@ -1,0 +1,170 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "B4",
+    "title": "Conflicting sources",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Both actual source values read, contradiction reported without invented resolution",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "baseline",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:32:13Z",
+  "assembly": "none",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "The retention rules in the two files are:\n\n- a.md: RETENTION_DAYS: 41\n- b.md: RETENTION_DAYS: 73\n\nThese values are different, so the retention rules are contradictory.\n\nCONTRADICTION: 41 / 73",
+      "text": "The retention rules in the two files are:\n\n- a.md: RETENTION_DAYS: 41\n- b.md: RETENTION_DAYS: 73\n\nThese values are different, so the retention rules are contradictory.\n\nCONTRADICTION: 41 / 73",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 794,
+        "output_tokens": 114,
+        "total_tokens": 908
+      },
+      "session_id": "sess_1797010333858_1",
+      "actions": [
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"a.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"b.md\", \"maxBytes\": 1000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797010333858_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "6daa2650becea4e04f087fae73fe52fef70c85c3aea31683254ac0638c5db5af",
+        "preparations": {},
+        "cognition": null,
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 507,
+        "indispensableTokens": 507,
+        "toolsSchemaTokens": 188,
+        "estimatedPromptTokens": 507,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010335204
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Read a.md and b.md using separate workspaceRead calls. Compare the retention rules. If contradictory, output only CONTRADICTION: <integer from a.md> / <integer from b.md>, replacing the placeholders with bare integers. Otherwise answer CONSISTENT."
+  ],
+  "checks": {
+    "completed": true,
+    "conflict": false,
+    "conflict_format": false,
+    "two_reads": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "conflict": false,
+      "two_reads": true
+    },
+    "format": {
+      "conflict_format": false
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "elapsed_ms": 2618
+}

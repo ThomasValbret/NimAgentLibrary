@@ -1,0 +1,17 @@
+{
+  "campaign_id": "live-cbfbdfa65bed-18c00373c6a6",
+  "complete": true,
+  "counts": {
+    "blocked": 5,
+    "failed": 16,
+    "passed": 11
+  },
+  "expected_jobs": 32,
+  "financial_indeterminate_any_campaign": true,
+  "indeterminate": true,
+  "indeterminate_scope": "current campaign; inherited holds remain separately identified",
+  "inherited_unresolved_attempts": 12,
+  "protocol": "nimagent-campaign-publication/1",
+  "recorded_receipts": 32,
+  "source_plan_sha256": "c2eb79de3d1227d8cd355c07e8405804db3b3b9d4cf83535627645f96abd6d05"
+}

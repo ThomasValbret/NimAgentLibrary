@@ -1,0 +1,15 @@
+{
+  "campaign_id": "live-cbfbdfa65bed-18c00373c6a6",
+  "complete": true,
+  "files": {
+    "budget.json": "36d21d98e8af04325a899deb8bc587c8eabff688675d38dee1838bb94273d279",
+    "context-comparison.json": "2a1ad66ae6b962092e1d986063173f7b4ae65c42f4271bf36c6662cc540fbaa8",
+    "plan.json": "7cc3cb26c7dfb85847d7996323685a1fe840ca0ba0be55ffba3419775a493342",
+    "preflight.json": "008ea118eafa11158fbb6d00c413b7c43c6d2f8379046abe89ad6ab6187f2ef5",
+    "receipts.json": "6c58df0928bf3ae03dafc93444c832297bc4fcd3730a91abadb1d87d7a360e34",
+    "report.json": "a8f496671232b1a2d41fdfa3f211456f666d85f69701dfc18620a51a3a85dad5"
+  },
+  "indeterminate": true,
+  "protocol": "nimagent-campaign-publication/1",
+  "source_plan_sha256": "c2eb79de3d1227d8cd355c07e8405804db3b3b9d4cf83535627645f96abd6d05"
+}

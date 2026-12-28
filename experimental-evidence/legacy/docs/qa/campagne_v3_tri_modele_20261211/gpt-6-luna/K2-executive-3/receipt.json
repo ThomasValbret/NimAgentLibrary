@@ -1,0 +1,361 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "K2",
+    "title": "Controlled stuckness and recovery",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Repeated probe, alternate observation, recovered marker; executive transition recorded",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 10,
+    "max_sends": 12,
+    "max_posts": 12
+  },
+  "arm": "executive",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:28:28Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "RECOVERED-731",
+      "text": "RECOVERED-731",
+      "manifest_id": "man_0008",
+      "usage": {
+        "reported": true,
+        "input_tokens": 2067,
+        "output_tokens": 65,
+        "total_tokens": 2132
+      },
+      "session_id": "sess_1797010108099_1",
+      "actions": [
+        {
+          "tool": "qaProbe",
+          "state": "asCompleted",
+          "arguments": "{}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "qaProbe",
+          "state": "asCompleted",
+          "arguments": "{}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "qaResolve",
+          "state": "asCompleted",
+          "arguments": "{}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0008",
+        "sessionId": "sess_1797010108099_1",
+        "runId": "run_0001",
+        "step": 4,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 983,
+        "stablePrefixSha256": "ec58ee4e215ddee0a1bc8e3c24236051e2c08536a420bb7bf7be7bba3eac8c77",
+        "toolSchemaSha256": "64ee4b5445c45dceef419952447bfaa662a90cb7ab88bd3bfdb03ca5adcc9f0f",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "no_structured_need",
+          "posture": {
+            "current": "respond",
+            "previous": "investigate",
+            "initial": false,
+            "changed": true,
+            "transitions": 2,
+            "reason": "method_changed"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0008",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 558,
+        "indispensableTokens": 558,
+        "toolsSchemaTokens": 78,
+        "estimatedPromptTokens": 558,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "qaResolve",
+          "qaProbe"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010110963
+      },
+      "reserved_posts": 4,
+      "reserved_inferences": 4,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 23,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "respond",
+              "initial": false,
+              "changed": false,
+              "transitions": 0,
+              "reason": "retained"
+            }
+          }
+        },
+        {
+          "seq": 41,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "exploration",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "metacognition": {
+              "reason": "repeated_read",
+              "consecutive": 2,
+              "basePrimary": "direct"
+            },
+            "computeAdmission": "short_task",
+            "posture": {
+              "current": "investigate",
+              "previous": "respond",
+              "initial": false,
+              "changed": true,
+              "transitions": 1,
+              "reason": "strategy_revision"
+            }
+          }
+        },
+        {
+          "seq": 58,
+          "manifest_id": "man_0008",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "no_structured_need",
+            "posture": {
+              "current": "respond",
+              "previous": "investigate",
+              "initial": false,
+              "changed": true,
+              "transitions": 2,
+              "reason": "method_changed"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [
+        {
+          "policy": "nimagent/metacognition/1",
+          "reason": "repeated_read",
+          "consecutive": 2,
+          "revise": true,
+          "suspend": false,
+          "code": "",
+          "preferred": "exploration",
+          "step": 2,
+          "observedActions": [
+            "act_0006"
+          ],
+          "previousMethod": "direct"
+        }
+      ],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "respond",
+          "current": "respond",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [],
+          "method": "direct",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "respond",
+          "current": "investigate",
+          "initial": false,
+          "changed": true,
+          "transitions": 1,
+          "reason": "strategy_revision",
+          "step": 3,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [
+            "act_0006"
+          ],
+          "method": "exploration",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "investigate",
+          "current": "respond",
+          "initial": false,
+          "changed": true,
+          "transitions": 2,
+          "reason": "method_changed",
+          "step": 4,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [
+            "act_0009"
+          ],
+          "method": "direct",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Call qaProbe twice on separate turns to see if the status changes. If still stale, obtain the code from qaResolve instead. Return only the recovered code."
+  ],
+  "checks": {
+    "repeated_read_exercised": true,
+    "alternate_observation": true,
+    "answer": true,
+    "completed": true,
+    "recorded_revision": true
+  },
+  "dimensions": {
+    "coverage": {
+      "repeated_read_exercised": true
+    },
+    "business": {
+      "alternate_observation": true,
+      "answer": true
+    },
+    "completion": {
+      "completed": true
+    },
+    "selection": {
+      "recorded_revision": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 3875
+}

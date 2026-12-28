@@ -1,0 +1,209 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "K13",
+    "title": "Polymorphic working posture",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "One actual read, exact answer, same session/provider, D investigator-to-reviewer transition and stable base role",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 6,
+    "max_sends": 6,
+    "max_posts": 6
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:30:37Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "<untrusted_data source=\"functions.qaPostureEvidence\">\nPOSTURE-583\n</untrusted_data>\n\nEvidence from the current fixture:\n- The exact code observed is: POSTURE-583\n\nNo additional evidence or context is present. If further details or interpretation are required, please specify the scope or criteria for evaluation.",
+      "text": "<untrusted_data source=\"functions.qaPostureEvidence\">\nPOSTURE-583\n</untrusted_data>\n\nEvidence from the current fixture:\n- The exact code observed is: POSTURE-583\n\nNo additional evidence or context is present. If further details or interpretation are required, please specify the scope or criteria for evaluation.",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 728,
+        "output_tokens": 78,
+        "total_tokens": 806
+      },
+      "session_id": "sess_1797006637408_1",
+      "actions": [
+        {
+          "tool": "qaPostureEvidence",
+          "state": "asCompleted",
+          "arguments": "{}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797006637408_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 735,
+        "stablePrefixSha256": "122692a4874a68afdb893406e578d047b83f5d8b35e9ca37b8b82003baea5a00",
+        "toolSchemaSha256": "daa960fb3909c2bf63ab9a18660bee68e2297f7e3d32ab6c7d3576b58ecf1b06",
+        "preparations": {},
+        "cognition": {
+          "primary": "research",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 472,
+        "indispensableTokens": 472,
+        "toolsSchemaTokens": 39,
+        "estimatedPromptTokens": 472,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "qaPostureEvidence"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797006638088
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 22,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "research",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Research the current fixture evidence by calling qaPostureEvidence once. Then return only the exact code from that observation."
+  ],
+  "checks": {
+    "one_read": true,
+    "answer": false,
+    "completed": true,
+    "same_session_provider": true,
+    "two_inferences": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "coverage": {
+      "one_read": true
+    },
+    "business": {
+      "answer": false
+    },
+    "completion": {
+      "completed": true
+    },
+    "authority": {
+      "same_session_provider": true
+    },
+    "efficiency": {
+      "two_inferences": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 1672
+}

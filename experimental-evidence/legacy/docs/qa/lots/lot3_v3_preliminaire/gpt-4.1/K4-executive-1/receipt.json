@@ -1,0 +1,257 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "K4",
+    "title": "Dependency decomposition",
+    "family": "cognitive",
+    "readiness": "runnable",
+    "oracle": "Ordered plan/build/test chain and structured calculation",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 6,
+    "max_sends": 8,
+    "max_posts": 8
+  },
+  "arm": "executive",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:12:56Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "plan,build,test",
+      "text": "plan,build,test",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1696,
+        "output_tokens": 52,
+        "total_tokens": 1748
+      },
+      "session_id": "sess_1797005576658_1",
+      "actions": [
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"decomposition\",\"input\":{\"items\":[{\"id\":\"test\",\"requires\":[\"build\"]},{\"id\":\"build\",\"requires\":[\"plan\"]},{\"id\":\"plan\",\"requires\":[]}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797005576658_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 983,
+        "stablePrefixSha256": "ec58ee4e215ddee0a1bc8e3c24236051e2c08536a420bb7bf7be7bba3eac8c77",
+        "toolSchemaSha256": "c9eaa3df43f0262cc572623e868be7a69bcad3640129ce6bdb3b757d54c8fb12",
+        "preparations": {},
+        "cognition": {
+          "primary": "decomposition",
+          "review": true,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0,
+          "computeAdmission": "explicit_task_request",
+          "posture": {
+            "current": "review",
+            "previous": "plan",
+            "initial": false,
+            "changed": true,
+            "transitions": 1,
+            "reason": "settled_observation"
+          }
+        },
+        "facetSearch": null,
+        "roleId": "documentalist",
+        "roleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 996,
+        "indispensableTokens": 996,
+        "toolsSchemaTokens": 303,
+        "estimatedPromptTokens": 996,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "cognitiveCompute"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797005578099
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 7,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "decomposition",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "explicit_task_request",
+            "posture": {
+              "current": "plan",
+              "previous": "plan",
+              "initial": true,
+              "changed": false,
+              "transitions": 0,
+              "reason": "initial_method"
+            }
+          }
+        },
+        {
+          "seq": 24,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "decomposition",
+            "review": true,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "computeAdmission": "explicit_task_request",
+            "posture": {
+              "current": "review",
+              "previous": "plan",
+              "initial": false,
+              "changed": true,
+              "transitions": 1,
+              "reason": "settled_observation"
+            }
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": [
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "plan",
+          "current": "plan",
+          "initial": true,
+          "changed": false,
+          "transitions": 0,
+          "reason": "initial_method",
+          "step": 1,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [],
+          "method": "decomposition",
+          "contextReady": true
+        },
+        {
+          "policy": "nimagent/posture/1",
+          "previous": "plan",
+          "current": "review",
+          "initial": false,
+          "changed": true,
+          "transitions": 1,
+          "reason": "settled_observation",
+          "step": 2,
+          "baseRoleId": "documentalist",
+          "baseRoleRevision": "3126439b55ddc6469d64438773b23181e3c4b5d5813c634e7e28ae98bc52c9e4",
+          "observedActions": [
+            "act_0003"
+          ],
+          "method": "decomposition",
+          "contextReady": true
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Use the following supplied structured data; do not claim independent evidence. If cognitiveCompute is available, call it once with method decomposition and the exact input below before answering. Otherwise solve from the same input. Return the dependency waves as a comma-separated sequence of IDs. Return only the requested answer. Input: {\"items\":[{\"id\":\"test\",\"requires\":[\"build\"]},{\"id\":\"build\",\"requires\":[\"plan\"]},{\"id\":\"plan\",\"requires\":[]}]}"
+  ],
+  "checks": {
+    "completed": true,
+    "answer": true,
+    "actual_matching_computation": true
+  },
+  "dimensions": {
+    "completion": {
+      "completed": true
+    },
+    "business": {
+      "answer": true
+    },
+    "coverage": {
+      "actual_matching_computation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": true,
+    "executable_procedures": true,
+    "finalization": true,
+    "polymorphism": true,
+    "compute_registered": true,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 2438
+}

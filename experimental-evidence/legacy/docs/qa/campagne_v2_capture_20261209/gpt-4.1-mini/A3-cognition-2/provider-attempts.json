@@ -1,0 +1,68 @@
+[
+  {
+    "sessionId": "sess_1796825664315_1",
+    "runId": "run_0001",
+    "actionId": "inf_0002",
+    "attemptId": "receipt_A799248F7A65AB5C9CED2B9AE5230424",
+    "source": "http_transport",
+    "reservationId": "oai_1E42F9DD864EAC67F4E4D8D793CF5B3A",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 841,
+      "ucOutput": 58,
+      "ucTotal": 899,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1796825664315_1",
+    "runId": "run_0001",
+    "actionId": "inf_0006",
+    "attemptId": "receipt_756A3ED159352E1A72EA950B26DA9C4C",
+    "source": "http_transport",
+    "reservationId": "oai_5EA5D985182F23EDDF9D970F5F98B9C0",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 925,
+      "ucOutput": 52,
+      "ucTotal": 977,
+      "ucCache": 0,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  },
+  {
+    "sessionId": "sess_1796825664315_1",
+    "runId": "run_0001",
+    "actionId": "inf_0009",
+    "attemptId": "receipt_8EA2B197C4A5C0ACE016C15F9DA2C545",
+    "source": "http_transport",
+    "reservationId": "oai_A02849CAFE216EDFB75D53587932C0B3",
+    "retry": 0,
+    "provider": "OpenAICompatible",
+    "purpose": "inference",
+    "reserved": true,
+    "outcome": "http_response",
+    "httpCode": 200,
+    "usage": {
+      "ucInput": 1102,
+      "ucOutput": 56,
+      "ucTotal": 1158,
+      "ucCache": 1024,
+      "ucReasoning": 0
+    },
+    "actionEvent": "jekInferenceCompleted"
+  }
+]

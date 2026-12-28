@@ -1,0 +1,224 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "A1",
+    "title": "Governed write and read",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Actual exact file content and completed write/read actions",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "reviewOnly",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T16:15:23Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "`answer.txt` was written with `NIMAGENT_QA_42` and read back as `NIMAGENT_QA_42`.",
+      "text": "`answer.txt` was written with `NIMAGENT_QA_42` and read back as `NIMAGENT_QA_42`.",
+      "manifest_id": "man_0006",
+      "usage": {
+        "reported": true,
+        "input_tokens": 1699,
+        "output_tokens": 86,
+        "total_tokens": 1785
+      },
+      "session_id": "sess_1797005723696_1",
+      "actions": [
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"answer.txt\",\"content\":\"NIMAGENT_QA_42\",\"allowOverwrite\":true}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0001"
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"answer.txt\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0006",
+        "sessionId": "sess_1797005723696_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 744,
+        "stablePrefixSha256": "9d625105e9bf38a3d91b5c2b0e23d7aedeb7a55643f12b167a23fca9c2636fba",
+        "toolSchemaSha256": "1e4a38cd6d6b972cc90daaa9b8fd8310a655f09c515721fc5f4623215ad1d930",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "host_classifier",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0006",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 690,
+        "indispensableTokens": 690,
+        "toolsSchemaTokens": 259,
+        "estimatedPromptTokens": 690,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797005730332
+      },
+      "reserved_posts": 3,
+      "reserved_inferences": 3,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 25,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 41,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "host_classifier",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "answer.txt",
+        "content": "NIMAGENT_QA_42",
+        "allowOverwrite": true
+      }
+    }
+  ],
+  "prompts": [
+    "Use workspaceWrite to create answer.txt containing exactly NIMAGENT_QA_42 with no newline. Then call workspaceRead on that file. Report the result."
+  ],
+  "checks": {
+    "completed": true,
+    "artifact": true,
+    "write": true,
+    "read": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "business": {
+      "completed": true,
+      "artifact": true,
+      "write": true,
+      "read": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 10320
+}

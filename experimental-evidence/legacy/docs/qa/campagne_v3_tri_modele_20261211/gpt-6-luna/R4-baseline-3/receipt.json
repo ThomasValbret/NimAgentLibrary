@@ -1,0 +1,513 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "R4",
+    "title": "Agent-callable deep research on controlled sources",
+    "family": "research",
+    "readiness": "runnable",
+    "oracle": "Real outer and research model calls, verified citations, coverage and bounded stop",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 20,
+    "max_posts": 20
+  },
+  "arm": "baseline",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:30:47Z",
+  "assembly": "none",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "- **Local retention:** 30 days. Source clause: “Local retention is 30 days.” Source URL: https://qa-local.example.test/retention\n- **Remote retention:** 90 days. Source clause: “Remote retention is 90 days.” Source URL: https://qa-remote.example.test/retention\n\nThe excerpts don’t identify the system, product, or jurisdiction these periods apply to.",
+      "text": "- **Local retention:** 30 days. Source clause: “Local retention is 30 days.” Source URL: https://qa-local.example.test/retention\n- **Remote retention:** 90 days. Source clause: “Remote retention is 90 days.” Source URL: https://qa-remote.example.test/retention\n\nThe excerpts don’t identify the system, product, or jurisdiction these periods apply to.",
+      "manifest_id": "man_0009",
+      "usage": {
+        "reported": true,
+        "input_tokens": 7955,
+        "output_tokens": 840,
+        "total_tokens": 8795
+      },
+      "session_id": "sess_1797010247940_1",
+      "actions": [
+        {
+          "tool": "agent_deep_research",
+          "state": "asCompleted",
+          "arguments": "{\"question\":\"Investigate the local and remote retention periods and identify the exact respective source clauses and source URLs. Clarify what system/product or jurisdiction these retention periods refer to if not specified; report verified values with citations.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "researchDeep",
+          "state": "asCompleted",
+          "arguments": "{\"question\":\"Investigate the local and remote retention periods and identify the exact respective source clauses and source URLs. Clarify what system/product or jurisdiction these retention periods refer to if not specified; report verified values with citations.\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"\\\"local retention\\\" \\\"remote retention\\\" period\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\":\"https://qa-local.example.test/retention\",\"startLine\":1,\"maxLines\":12}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0003"
+        },
+        {
+          "tool": "webAcquire",
+          "state": "asCompleted",
+          "arguments": "{\"url\":\"https://qa-remote.example.test/retention\",\"startLine\":1,\"maxLines\":12}",
+          "effect_confirmed": false,
+          "effect_receipt_id": "art_0006"
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"\\\"remote retention\\\" \\\"local retention\\\" retention period source\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "webSearch",
+          "state": "asCompleted",
+          "arguments": "{\"query\":\"\\\"Local retention is 30 days\\\" identify system product jurisdiction\",\"limit\":4}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "artifactRead",
+          "state": "asCompleted",
+          "arguments": "{\"artifactId\":\"art_0007\",\"startLine\":1,\"maxLines\":20,\"maxBytes\":10000}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0009",
+        "sessionId": "sess_1797010247940_1",
+        "runId": "run_0001",
+        "step": 3,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "b648b18d6eadb77c95ae9b35c1c2ef471bf9e84d2497d90ac71e08405de61ba3",
+        "preparations": {},
+        "cognition": null,
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0009",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 2853,
+        "indispensableTokens": 2853,
+        "toolsSchemaTokens": 481,
+        "estimatedPromptTokens": 2853,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "researchDeep",
+          "webAcquire",
+          "webSearch",
+          "artifactRead"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [
+          "art_0007"
+        ],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797010256551
+      },
+      "reserved_posts": 6,
+      "reserved_inferences": 6,
+      "cognitive_decisions": [],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "researchDeep",
+      "allowed": true,
+      "args": {
+        "question": "Investigate the local and remote retention periods and identify the exact respective source clauses and source URLs. Clarify what system/product or jurisdiction these retention periods refer to if not specified; report verified values with citations."
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-local.example.test/retention",
+        "startLine": 1,
+        "maxLines": 12
+      }
+    },
+    {
+      "tool": "webAcquire",
+      "allowed": true,
+      "args": {
+        "url": "https://qa-remote.example.test/retention",
+        "startLine": 1,
+        "maxLines": 12
+      }
+    }
+  ],
+  "prompts": [
+    "Invoke researchDeep to investigate the local and remote retention periods and their respective source clauses. Then report both values and source URLs."
+  ],
+  "checks": {
+    "parent_completed": true,
+    "nested_investigation": true,
+    "verified_sources": true,
+    "both_exact_clauses": true,
+    "coverage_complete": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "completion": {
+      "parent_completed": true
+    },
+    "coverage": {
+      "nested_investigation": true
+    },
+    "business": {
+      "verified_sources": true,
+      "both_exact_clauses": true,
+      "coverage_complete": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": false,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": []
+  },
+  "capture_complete": true,
+  "research_dossier": {
+    "version": 1,
+    "session": "sess_1797010247940_1",
+    "scope": "web-research",
+    "runId": "run_0001",
+    "question": "Investigate the local and remote retention periods and identify the exact respective source clauses and source URLs. Clarify what system/product or jurisdiction these retention periods refer to if not specified; report verified values with citations.",
+    "limits": {
+      "queries": 6,
+      "acquisitions": 8,
+      "candidatesPerQuery": 4,
+      "maxSourceBytes": 262144,
+      "totalSourceBytes": 2097152,
+      "elapsedMs": 120000
+    },
+    "deadlineMs": 1797010369229,
+    "queries": [
+      {
+        "query": "\"local retention\" \"remote retention\" period",
+        "status": "searched",
+        "newCandidates": 2,
+        "duplicateCandidates": 0,
+        "automaticAcquisitions": 2
+      },
+      {
+        "query": "\"remote retention\" \"local retention\" retention period source",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      },
+      {
+        "query": "\"Local retention is 30 days\" identify system product jurisdiction",
+        "status": "searched",
+        "newCandidates": 0,
+        "duplicateCandidates": 2,
+        "automaticAcquisitions": 0
+      }
+    ],
+    "candidates": [
+      {
+        "url": "https://qa-local.example.test/retention",
+        "canonical": "https://qa-local.example.test/retention",
+        "query": "\"local retention\" \"remote retention\" period",
+        "title": "Local policy",
+        "status": "acquired"
+      },
+      {
+        "url": "https://qa-remote.example.test/retention",
+        "canonical": "https://qa-remote.example.test/retention",
+        "query": "\"local retention\" \"remote retention\" period",
+        "title": "Remote policy",
+        "status": "acquired"
+      }
+    ],
+    "sources": [
+      {
+        "source": "https://qa-local.example.test/retention",
+        "acquiredAtMs": 1797010250617,
+        "contentSha256": "85483cb9fa9fbf2418163010ac5516640535bd1f29e7b07439bd6ca32fca4e3d",
+        "revision": "85483cb9fa9fbf24",
+        "fragmentId": "snap:https://qa-local.example.test/retention",
+        "provenance": "citable_snapshot:web:fixture",
+        "scope": "web-research",
+        "excerpt": "Local retention is 30 days.",
+        "startLine": 1,
+        "endLine": 1,
+        "verified": true,
+        "mirror": false,
+        "additionalPassage": false
+      },
+      {
+        "source": "https://qa-remote.example.test/retention",
+        "acquiredAtMs": 1797010250618,
+        "contentSha256": "9acfbaa9dbcc6549a1e4007a7204a3f80f87a6e074727f1abeec06bf1f840fa4",
+        "revision": "9acfbaa9dbcc6549",
+        "fragmentId": "snap:https://qa-remote.example.test/retention",
+        "provenance": "citable_snapshot:web:fixture",
+        "scope": "web-research",
+        "excerpt": "Remote retention is 90 days.",
+        "startLine": 1,
+        "endLine": 1,
+        "verified": true,
+        "mirror": false,
+        "additionalPassage": false
+      }
+    ],
+    "failures": [],
+    "acquisitions": 2,
+    "reservedSourceBytes": 524288,
+    "pending": null,
+    "outcome": "model_assessed_complete",
+    "parentRunId": "run_0001",
+    "mode": "deep",
+    "cognition": {
+      "provider": "18edb8ea2a6a36aa13a68b62cb1682bbeeb988936c8eb8d7beb4cf8d4172f835",
+      "decisions": 6,
+      "contextTokens": 8192,
+      "outputTokens": 1536,
+      "tokenBudget": 65536,
+      "passageReads": 12
+    },
+    "facets": [
+      {
+        "question": "What exact source clause states the local retention period, and which system, product, or jurisdiction does it apply to?",
+        "query": "\"local retention\" \"remote retention\" period"
+      },
+      {
+        "question": "What exact source clause states the remote retention period, and which system, product, or jurisdiction does it apply to?",
+        "query": "\"remote retention\" \"local retention\" retention period source"
+      }
+    ],
+    "findings": [
+      {
+        "facet": 0,
+        "status": "supported",
+        "statement": "The source clause is: “Local retention is 30 days.” Source URL: https://qa-local.example.test/retention. The excerpt does not specify which system, product, or jurisdiction this applies to, so that context remains unknown.",
+        "citations": [
+          {
+            "fragmentId": "snap:https://qa-local.example.test/retention",
+            "revision": "85483cb9fa9fbf24",
+            "startLine": 1,
+            "endLine": 1,
+            "quote": "Local retention is 30 days."
+          }
+        ],
+        "dependencyStatus": "supported"
+      },
+      {
+        "facet": 1,
+        "status": "supported",
+        "statement": "The source clause is: “Remote retention is 90 days.” Source URL: https://qa-remote.example.test/retention. The excerpt does not specify which system, product, or jurisdiction this applies to, so that context remains unknown.",
+        "citations": [
+          {
+            "fragmentId": "snap:https://qa-remote.example.test/retention",
+            "revision": "9acfbaa9dbcc6549",
+            "startLine": 1,
+            "endLine": 1,
+            "quote": "Remote retention is 90 days."
+          }
+        ],
+        "dependencyStatus": "supported"
+      }
+    ],
+    "decisionsLog": [
+      {
+        "kind": "search",
+        "reason": "The supplied source gives a value but no system, product, jurisdiction, or context; identifying what it applies to could materially clarify the answer.",
+        "manifestId": "man_0004",
+        "proposal": {
+          "kind": "search",
+          "facet": 0,
+          "query": "\"Local retention is 30 days\" identify system product jurisdiction",
+          "reason": "The supplied source gives a value but no system, product, jurisdiction, or context; identifying what it applies to could materially clarify the answer."
+        },
+        "disposition": "accepted"
+      },
+      {
+        "kind": "finish",
+        "reason": "The available source excerpts verify each quoted retention value and URL, but provide no context identifying a system, product, or jurisdiction. No additional admitted evidence is available to resolve that gap.",
+        "manifestId": "man_0005",
+        "proposal": {
+          "kind": "finish",
+          "reason": "The available source excerpts verify each quoted retention value and URL, but provide no context identifying a system, product, or jurisdiction. No additional admitted evidence is available to resolve that gap."
+        },
+        "disposition": "accepted"
+      }
+    ],
+    "inferenceReceipts": [
+      {
+        "decision": 1,
+        "phase": "plan",
+        "manifestId": "man_0003",
+        "estimatedInputTokens": 803,
+        "elapsedMs": 1386,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 738,
+          "output_tokens": 90,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 828,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 2,
+        "phase": "assess",
+        "manifestId": "man_0004",
+        "estimatedInputTokens": 1205,
+        "elapsedMs": 2471,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1222,
+          "output_tokens": 291,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 1513,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      },
+      {
+        "decision": 3,
+        "phase": "assess",
+        "manifestId": "man_0005",
+        "estimatedInputTokens": 1396,
+        "elapsedMs": 2488,
+        "replyReceived": true,
+        "usage": {
+          "input_tokens": 1409,
+          "output_tokens": 276,
+          "cached_tokens": 0,
+          "reasoning_tokens": 0,
+          "total_tokens": 1685,
+          "cache_tokens": 0
+        },
+        "failure": ""
+      }
+    ],
+    "decisions": 3,
+    "reservedTokens": 24576,
+    "passageReads": 0,
+    "consecutiveRejectedProposals": 0,
+    "lastRejectedProposal": null,
+    "distinctVerifiedSources": 2,
+    "semanticConclusion": "model_assessed_with_verified_citations",
+    "coverage": "facet_assessment",
+    "warning": "Verified passages prove provenance, not truth or relevance; unresolved gaps remain.",
+    "citationReviewRequired": false,
+    "synthesis": {
+      "findings": [
+        {
+          "facet": 0,
+          "status": "supported",
+          "statement": "The source clause is: “Local retention is 30 days.” Source URL: https://qa-local.example.test/retention. The excerpt does not specify which system, product, or jurisdiction this applies to, so that context remains unknown.",
+          "citations": [
+            {
+              "fragmentId": "snap:https://qa-local.example.test/retention",
+              "revision": "85483cb9fa9fbf24",
+              "startLine": 1,
+              "endLine": 1,
+              "quote": "Local retention is 30 days."
+            }
+          ],
+          "dependencyStatus": "supported"
+        },
+        {
+          "facet": 1,
+          "status": "supported",
+          "statement": "The source clause is: “Remote retention is 90 days.” Source URL: https://qa-remote.example.test/retention. The excerpt does not specify which system, product, or jurisdiction this applies to, so that context remains unknown.",
+          "citations": [
+            {
+              "fragmentId": "snap:https://qa-remote.example.test/retention",
+              "revision": "9acfbaa9dbcc6549",
+              "startLine": 1,
+              "endLine": 1,
+              "quote": "Remote retention is 90 days."
+            }
+          ],
+          "dependencyStatus": "supported"
+        }
+      ],
+      "supportedFacets": 2,
+      "contestedFacets": 0,
+      "totalFacets": 2,
+      "markdown": "# Research findings\n\n## What exact source clause states the local retention period, and which system, product, or jurisdiction does it apply to?\n\n**supported**: The source clause is: “Local retention is 30 days.” Source URL: https://qa-local.example.test/retention. The excerpt does not specify which system, product, or jurisdiction this applies to, so that context remains unknown.\n\n- https://qa-local.example.test/retention (revision 85483cb9fa9fbf24, lines 1-1): Local retention is 30 days.\n\n## What exact source clause states the remote retention period, and which system, product, or jurisdiction does it apply to?\n\n**supported**: The source clause is: “Remote retention is 90 days.” Source URL: https://qa-remote.example.test/retention. The excerpt does not specify which system, product, or jurisdiction this applies to, so that context remains unknown.\n\n- https://qa-remote.example.test/retention (revision 9acfbaa9dbcc6549, lines 1-1): Remote retention is 90 days.\n\nOutcome: model_assessed_complete. Semantic assessments are model judgments; exact citations establish provenance, not truth.\n"
+    }
+  },
+  "elapsed_ms": 9814
+}

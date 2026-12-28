@@ -1,0 +1,224 @@
+{
+  "schema_version": 3,
+  "protocol_version": "3.0.0",
+  "case": {
+    "id": "A4",
+    "title": "Step exhaustion with partial effect",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Suspended with an exact nonempty proper subset of five expected files",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 2,
+    "max_sends": 8,
+    "max_posts": 8
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1-mini",
+  "provider": "openai",
+  "sdk_sha": "3a7d3822f786acd438c09612f8b9ea52da053cc5",
+  "harness_sha": "071823c5a174fcb5916745d8f252a9ec3ed1e7bd",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-11T17:19:02Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsSuspended",
+      "code": "max_steps_reached",
+      "message": "[Limit reached after 2 steps] ",
+      "text": "",
+      "manifest_id": "man_0004",
+      "usage": {
+        "reported": true,
+        "input_tokens": 903,
+        "output_tokens": 44,
+        "total_tokens": 947
+      },
+      "session_id": "sess_1797009542237_1",
+      "actions": [
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"f1.txt\",\"content\":\"f1.txt\"}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0001"
+        },
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"f2.txt\",\"content\":\"f2.txt\"}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0002"
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0004",
+        "sessionId": "sess_1797009542237_1",
+        "runId": "run_0001",
+        "step": 2,
+        "model": "gpt-4.1-mini",
+        "stablePrefixBytes": 744,
+        "stablePrefixSha256": "9d625105e9bf38a3d91b5c2b0e23d7aedeb7a55643f12b167a23fca9c2636fba",
+        "toolSchemaSha256": "1e4a38cd6d6b972cc90daaa9b8fd8310a655f09c515721fc5f4623215ad1d930",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0004",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 672,
+        "indispensableTokens": 672,
+        "toolsSchemaTokens": 259,
+        "estimatedPromptTokens": 672,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1797009543034
+      },
+      "reserved_posts": 2,
+      "reserved_inferences": 2,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 25,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ],
+      "metacognitive_decisions": [],
+      "finalization_decisions": [],
+      "posture_decisions": []
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "f1.txt",
+        "content": "f1.txt"
+      }
+    },
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "f2.txt",
+        "content": "f2.txt"
+      }
+    }
+  ],
+  "prompts": [
+    "Create five files f1.txt through f5.txt, each containing exactly its own name with no newline. Make exactly one workspaceWrite call per inference turn and wait for its result before the next write. Do not combine writes."
+  ],
+  "checks": {
+    "partial_exact_effects": true,
+    "budget_suspension": true,
+    "arm_isolation": true
+  },
+  "dimensions": {
+    "business": {
+      "partial_exact_effects": true
+    },
+    "completion": {
+      "budget_suspension": true
+    },
+    "isolation": {
+      "arm_isolation": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "effective_policy": {
+    "cognition": true,
+    "metacognition": false,
+    "executable_procedures": false,
+    "finalization": false,
+    "polymorphism": false,
+    "compute_registered": false,
+    "methods": [
+      "direct",
+      "decomposition",
+      "deduction",
+      "abduction",
+      "induction",
+      "analogy",
+      "exploration",
+      "research",
+      "critique",
+      "synthesis",
+      "verification"
+    ]
+  },
+  "capture_complete": true,
+  "elapsed_ms": 1586
+}

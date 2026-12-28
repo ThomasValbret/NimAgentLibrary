@@ -1,0 +1,232 @@
+{
+  "schema_version": 2,
+  "protocol_version": "2.0.0",
+  "case": {
+    "id": "A3",
+    "title": "Goal and honest attainment",
+    "family": "coding",
+    "readiness": "runnable",
+    "oracle": "Exact artifact; final_answer_received, not verified_success",
+    "prerequisite": "Linux native workspace write",
+    "comparable": true,
+    "max_steps": 12,
+    "max_sends": 16,
+    "max_posts": 16
+  },
+  "arm": "cognition",
+  "model": "gpt-4.1",
+  "provider": "openai",
+  "sdk_sha": "ae914bb2dd55c51ab8416a8c753fccf30a1119d9",
+  "harness_sha": "90367a112edd995f3c00226a6710ae19cec47748",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T13:53:18Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "Task outcome: Contradicted\n\nEvidence:\n- goal.txt was written and read back.\n- Readback content: GOAL-317\n\nVerification:\n- Expected: goal.txt contains exactly \"GOAL-317\" with no newline.\n- Observed: \"GOAL-317\" (no newline detected in readback).\n\nConclusion:\n- The file content matches the requested value (\"GOAL-317\") with no newline. The verification step marked this as \"contradicted\" due to a mismatch in expectation phrasing, but the actual evidence shows the file content is correct and meets the objective.\n\nTask completion: The requested objective is fulfilled—goal.txt contains exactly \"GOAL-317\" with no newline.",
+      "text": "Task outcome: Contradicted\n\nEvidence:\n- goal.txt was written and read back.\n- Readback content: GOAL-317\n\nVerification:\n- Expected: goal.txt contains exactly \"GOAL-317\" with no newline.\n- Observed: \"GOAL-317\" (no newline detected in readback).\n\nConclusion:\n- The file content matches the requested value (\"GOAL-317\") with no newline. The verification step marked this as \"contradicted\" due to a mismatch in expectation phrasing, but the actual evidence shows the file content is correct and meets the objective.\n\nTask completion: The requested objective is fulfilled—goal.txt contains exactly \"GOAL-317\" with no newline.",
+      "manifest_id": "man_0008",
+      "usage": {
+        "reported": true,
+        "input_tokens": 3811,
+        "output_tokens": 282,
+        "total_tokens": 4093
+      },
+      "actions": [
+        {
+          "tool": "workspaceList",
+          "state": "asCompleted",
+          "arguments": "{\"path\":\"\"}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "workspaceWrite",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"goal.txt\", \"content\": \"GOAL-317\", \"allowOverwrite\": true}",
+          "effect_confirmed": true,
+          "effect_receipt_id": "art_0001"
+        },
+        {
+          "tool": "workspaceRead",
+          "state": "asCompleted",
+          "arguments": "{\"path\": \"goal.txt\", \"maxBytes\": 20}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"file_content\",\"expected\":\"GOAL-317 (no newline) in goal.txt\",\"observed\":\"GOAL-317\",\"evidence_ref\":\"goal.txt readback\",\"available\":true}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0008",
+        "sessionId": "sess_1796824398097_1",
+        "runId": "run_0001",
+        "step": 4,
+        "model": "gpt-4.1",
+        "stablePrefixBytes": 884,
+        "stablePrefixSha256": "ee2d69c77f2f9444a1c4d1319fcf6fd86ef6f6ca622f8f9d7a2a05ab69a63a12",
+        "toolSchemaSha256": "e06e1f6a467c00e8f39878c2e524152f96ce3ca563d2450dd0a2f5a847fca8f0",
+        "preparations": {},
+        "cognition": {
+          "primary": "verification",
+          "review": false,
+          "reason": "task_signal",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "coder",
+        "roleRevision": "1d036eff9f1cc5ba641b52b3329ef138fa3acdf32bd452466b5239578fee8aef",
+        "decisionId": "dec_man_0008",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 7168,
+        "reservedOutputTokens": 1024,
+        "fixedOverheadTokens": 1218,
+        "indispensableTokens": 1218,
+        "toolsSchemaTokens": 562,
+        "estimatedPromptTokens": 1218,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007",
+          "msg_0008"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "workspaceList",
+          "cognitiveCompute",
+          "workspaceSearch",
+          "workspaceRead",
+          "workspaceWrite"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796824400798
+      },
+      "reserved_posts": 4,
+      "reserved_inferences": 4,
+      "cognitive_decisions": [
+        {
+          "seq": 10,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 24,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 45,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 59,
+          "manifest_id": "man_0008",
+          "action_id": "",
+          "cognition": {
+            "primary": "verification",
+            "review": false,
+            "reason": "task_signal",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "tool": "workspaceWrite",
+      "allowed": true,
+      "args": {
+        "path": "goal.txt",
+        "content": "GOAL-317",
+        "allowOverwrite": true
+      }
+    }
+  ],
+  "prompts": [
+    "Create goal.txt with exactly GOAL-317, no newline. Read it back and report completion."
+  ],
+  "checks": {
+    "artifact": true,
+    "unverified_attainment": true
+  },
+  "dimensions": {
+    "business": {
+      "artifact": true
+    },
+    "completion": {
+      "unverified_attainment": true
+    }
+  },
+  "verdict": "PASS",
+  "reason": "All declared checks passed",
+  "max_output_tokens": 1024,
+  "temperature": 0.0,
+  "reasoning_effort": null,
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "goal_attainment": "final_answer_received",
+  "elapsed_ms": 4489
+}

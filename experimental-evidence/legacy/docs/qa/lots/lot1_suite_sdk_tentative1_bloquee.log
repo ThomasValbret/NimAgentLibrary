@@ -1,0 +1,2285 @@
+      Info: using /opt/nim-2.4.2/bin/nim for compilation
+  Executing task test in /home/nimagent/sdk-v3/nimagent.nimble
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+.....................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+75061 lines; 0.913s; 89.715MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_messages.nim; out: /home/nimagent/.cache/nim/test_messages_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: math.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/osfiles.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: base64.nim
+CC: nimagent/messages.nim
+CC: test_messages.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.546s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_messages.nim; out: /home/nimagent/sdk-v3/build/tests/test_messages [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_messages [Exec]
+
+[Suite] Messages
+  [OK] Creating a user message
+  [OK] Message helper constructors
+  [OK] TokenUsage accumulation
+  [OK] encodeImageFile encodes PNG to data URI
+  [OK] Checking Role enum stringification
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+99529 lines; 2.002s; 138.223MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_message_codec.nim; out: /home/nimagent/.cache/nim/test_message_codec_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: hashes.nim
+CC: math.nim
+CC: algorithm.nim
+CC: tables.nim
+CC: parseutils.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: options.nim
+CC: json.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: std/exitprocs.nim
+CC: sets.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: nimagent/messages.nim
+CC: nimagent/utils/usage_json.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncdispatch.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/memory/session.nim
+CC: test_message_codec.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 3.037s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_message_codec.nim; out: /home/nimagent/sdk-v3/build/tests/test_message_codec [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_message_codec [Exec]
+
+[Suite] Message codec vectors
+  [OK] manifest lists the published vectors
+  [OK] v1 protocol, ordered parts and sparse counterPresence round-trip
+  [OK] v2 legacy record without extensions keeps defaults
+  [OK] v3 multi-counter presence preserves cache and reasoning fields
+  [OK] v4 minimal user omits additive keys on the wire
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+...........................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+102801 lines; 2.202s; 171.66MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_config.nim; out: /home/nimagent/.cache/nim/test_config_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: macros.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: tables.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: random.nim
+CC: httpclient.nim
+CC: json.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/messages.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/core/config.nim
+CC: test_config.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 3.194s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_config.nim; out: /home/nimagent/sdk-v3/build/tests/test_config [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_config [Exec]
+
+[Suite] Configuration
+  [OK] getApiKey from environment
+  [OK] getOllamaHost default
+  [OK] getOllamaHost from environment
+  [OK] getApiKey with custom provider name
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+............................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+80607 lines; 1.182s; 89.719MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_json_serialization.nim; out: /home/nimagent/.cache/nim/test_json_serialization_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/messages.nim
+CC: test_json_serialization.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.880s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_json_serialization.nim; out: /home/nimagent/sdk-v3/build/tests/test_json_serialization [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_json_serialization [Exec]
+
+[Suite] JSON Serialization
+  [OK] User message to JSON
+  [OK] Message with tool calls to JSON
+  [OK] Tool schema JSON valid
+  [OK] Tool arguments JSON parsing
+  [OK] Empty JSON parsing
+  [OK] Invalid JSON error capture
+  [OK] Role enum to string conversion
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+.................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+99721 lines; 2.024s; 138.285MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_basic_memory.nim; out: /home/nimagent/.cache/nim/test_basic_memory_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: nimagent/messages.nim
+CC: tables.nim
+CC: json.nim
+CC: nimagent/utils/usage_json.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncdispatch.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/memory/basic_memory.nim
+CC: test_basic_memory.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 3.061s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_basic_memory.nim; out: /home/nimagent/sdk-v3/build/tests/test_basic_memory [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_basic_memory [Exec]
+
+[Suite] Basic Memory
+  [OK] Creating an empty memory
+  [OK] Adding a message
+  [OK] Building context avoids duplicating leading System message
+  [OK] Message limit
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+...........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+.....................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+133592 lines; 7.200s; 407.984MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_editable_memory.nim; out: /home/nimagent/.cache/nim/test_editable_memory_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: posix.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: hashes.nim
+CC: macros.nim
+CC: math.nim
+CC: algorithm.nim
+CC: tables.nim
+CC: parseutils.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: options.nim
+CC: json.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strtabs.nim
+CC: deques.nim
+CC: std/monotimes.nim
+CC: osproc.nim
+CC: sequtils.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: std/exitprocs.nim
+CC: sets.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: base64.nim
+CC: nimagent/messages.nim
+CC: heapqueue.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: uri.nim
+CC: httpcore.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/storage/artifacts.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/compaction.nim
+CC: nimagent/core/config.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/passages.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/cognition/catalog.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/memory/vector_memory.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/adaptation/correction.nim
+CC: nimagent/cognition/metacognition.nim
+CC: nimagent/tools/composition_contract.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/skills/skill_manager.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/cognition/postures.nim
+CC: nimagent/runtime/session_lifecycle.nim
+CC: nimagent/core/sudo_auth.nim
+CC: nimagent/core/execution.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/agent.nim
+CC: nimagent/context/selection.nim
+CC: nimagent/context/agent_binding.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: nimagent/memory/editable.nim
+CC: nimagent/memory/context_provider.nim
+CC: nimagent/memory/hub_protocol.nim
+CC: test_editable_memory.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 12.424s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_editable_memory.nim; out: /home/nimagent/sdk-v3/build/tests/test_editable_memory [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_editable_memory [Exec]
+
+[Suite] Durable editable public memory
+  [OK] explicit scope, cross-session persistence and a second process
+  [OK] two real writers cannot silently overwrite the same expected revision
+  [OK] correction invalidates persisted dependents, preserving unrelated knowledge
+  [OK] withdrawal and invalidation never return current knowledge or revive on old bytes
+  [OK] ordinary agent sees the new revision and keeps an earlier inference snapshot
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+.................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+99780 lines; 2.273s; 138.281MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_memory.nim; out: /home/nimagent/.cache/nim/test_memory_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: options.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: std/exitprocs.nim
+CC: streams.nim
+CC: hashes.nim
+CC: sets.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: nimagent/messages.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/utils/usage_json.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncdispatch.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/memory/basic_memory.nim
+CC: test_memory.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 3.391s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_memory.nim; out: /home/nimagent/sdk-v3/build/tests/test_memory [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_memory [Exec]
+
+[Suite] MemoryHistory
+  [OK] newMemoryHistory and addMessage
+  [OK] buildContext includes system prompt
+  [OK] buildContext separates Skills and RAG blocks
+  [OK] buildContext preserves system identity when compaction SUMMARY leads history
+  [OK] sliding window drops oldest messages
+  [OK] orphan prevention: Assistant with toolCalls keeps Tool pair
+  [OK] save and load roundtrip preserves toolName and images
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..................................................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+109907 lines; 3.104s; 213.254MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_memory_commit_adapter.nim; out: /home/nimagent/.cache/nim/test_memory_commit_adapter_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/messages.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/core/security.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/memory/editable.nim
+CC: nimagent/memory/candidate.nim
+CC: nimagent/memory/write_gate.nim
+CC: nimagent/memory/personal_store.nim
+CC: nimagent/memory/commit_adapter.nim
+CC: nimagent/memory/context_provider.nim
+CC: nimagent/memory/hub_protocol.nim
+CC: test_memory_commit_adapter.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 4.751s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_memory_commit_adapter.nim; out: /home/nimagent/sdk-v3/build/tests/test_memory_commit_adapter [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_memory_commit_adapter [Exec]
+
+[Suite] Memory commit adapter (DEM-5)
+  [OK] preference commits to editable and survives reopen
+  [OK] secret denied even if gate allow
+  [OK] ask user does not commit
+  [OK] ephemeral only does not write durable store
+  [OK] project fact fails without editable backend
+  [OK] missing backends fail without fabricating id
+  [OK] gate deny never commits
+  [OK] basic history fallback performs a real write
+  [OK] classify and evaluate deny secrets
+  [OK] repeated candidate preserves revision and withdrawal cannot be resurrected
+  [OK] forbidden editable scope never falls through to another store
+  [OK] forged allow cannot persist a secret in candidate metadata
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..................................................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+109765 lines; 2.815s; 212.934MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_personal_memory_store.nim; out: /home/nimagent/.cache/nim/test_personal_memory_store_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/messages.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/memory/editable.nim
+CC: nimagent/memory/candidate.nim
+CC: nimagent/memory/personal_store.nim
+CC: nimagent/memory/context_provider.nim
+CC: nimagent/memory/hub_protocol.nim
+CC: test_personal_memory_store.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 4.038s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_personal_memory_store.nim; out: /home/nimagent/sdk-v3/build/tests/test_personal_memory_store [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_personal_memory_store [Exec]
+
+[Suite] Personal memory store
+  [OK] preference persists and reloads
+  [OK] secret never persisted
+  [OK] search respects personal scope
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/tests/test_prospective_memory.nim(1, 38) Warning: imported and not used: 'json' [UnusedImport]
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+109752 lines; 2.819s; 213.086MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_prospective_memory.nim; out: /home/nimagent/.cache/nim/test_prospective_memory_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/messages.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/memory/editable.nim
+CC: nimagent/memory/prospective.nim
+CC: nimagent/memory/context_provider.nim
+CC: nimagent/memory/hub_protocol.nim
+CC: test_prospective_memory.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 4.104s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_prospective_memory.nim; out: /home/nimagent/sdk-v3/build/tests/test_prospective_memory [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_prospective_memory [Exec]
+
+[Suite] Prospective memory
+  [OK] time trigger, cancel distinct from complete
+  [OK] persist and reload intentions
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..................................................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+109877 lines; 3.030s; 213.344MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_memory_store_gaps.nim; out: /home/nimagent/.cache/nim/test_memory_store_gaps_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: nimagent/messages.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: asyncfutures.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/memory/editable.nim
+CC: nimagent/memory/context_provider.nim
+CC: nimagent/memory/hub_protocol.nim
+CC: nimagent/memory/vector_memory.nim
+CC: test_memory_store_gaps.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 4.380s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_memory_store_gaps.nim; out: /home/nimagent/sdk-v3/build/tests/test_memory_store_gaps [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_memory_store_gaps [Exec]
+
+[Suite] Memory store gap proofs (DEM-5)
+  [OK] basic history already in SDK (MemoryHistory over Session)
+  [OK] working memory already on Session (not a separate store)
+  [OK] vector memory already in SDK (VectorMemory); no duplicate store
+  [OK] editable covers durable semantic/project facts (CAS + scopes)
+  [OK] hub protocol is transport-free; health default unknown
+  [OK] episodic/semantic/procedural/local_backend not added without lacune
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+....................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+82095 lines; 1.207s; 111.137MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_background_job_resume_after_restart.nim; out: /home/nimagent/.cache/nim/test_background_job_resume_after_restart_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: nimagent/jobs/kinds.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/jobs/store.nim
+CC: nimagent/jobs/persistence.nim
+CC: test_background_job_resume_after_restart.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.938s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_background_job_resume_after_restart.nim; out: /home/nimagent/sdk-v3/build/tests/test_background_job_resume_after_restart [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_background_job_resume_after_restart [Exec]
+
+[Suite] Background job resume after restart
+  [OK] restore does not auto-start queued job
+  [OK] restore running as interrupted
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+....................................................................................................................................................
+/home/nimagent/sdk-v3/tests/test_background_jobs_session.nim(2, 48) Warning: imported and not used: 'json' [UnusedImport]
+/home/nimagent/sdk-v3/tests/test_background_jobs_session.nim(2, 38) Warning: imported and not used: 'strutils' [UnusedImport]
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+82130 lines; 1.046s; 111.219MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_background_jobs_session.nim; out: /home/nimagent/.cache/nim/test_background_jobs_session_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: tables.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/jobs/kinds.nim
+CC: nimagent/jobs/store.nim
+CC: nimagent/jobs/persistence.nim
+CC: nimagent/jobs/approval.nim
+CC: test_background_jobs_session.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.887s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_background_jobs_session.nim; out: /home/nimagent/sdk-v3/build/tests/test_background_jobs_session [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_background_jobs_session [Exec]
+
+[Suite] Background jobs session lecture
+  [OK] empty save does not create a file
+  [OK] session isolation blocks cross-session access
+  [OK] double launch: second start refused while running
+  [OK] partial restore keeps valid entries and skips broken ones
+  [OK] approval token is one-shot
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+...........................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+80566 lines; 1.092s; 111.16MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_validation.nim; out: /home/nimagent/.cache/nim/test_validation_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: math.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: tables.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/validation/json_schema.nim
+CC: test_validation.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.863s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_validation.nim; out: /home/nimagent/sdk-v3/build/tests/test_validation [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_validation [Exec]
+
+[Suite] JSON Schema Validator & Compile-Time Schema Generator
+  [OK] Validates scalar types, string lengths, and numeric bounds
+  [OK] Validates additionalProperties: false WITH and WITHOUT properties key (no KeyError)
+  [OK] Validates enums, union types, arrays, and nested objects
+  [OK] Generates strict JSON Schema from Nim types via schemaForType[T]
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+...................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+99097 lines; 1.790s; 138.344MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tool_registry.nim; out: /home/nimagent/.cache/nim/test_tool_registry_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: std/oserrors.nim
+CC: std/private/ospaths2.nim
+CC: options.nim
+CC: times.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: hashes.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: sets.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: std/exitprocs.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/messages.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/tools/registry.nim
+CC: test_tool_registry.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 2.728s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tool_registry.nim; out: /home/nimagent/sdk-v3/build/tests/test_tool_registry [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_tool_registry [Exec]
+
+[Suite] Tool Registry
+  [OK] Creating an empty registry
+  [OK] Registering and retrieving a tool
+  [OK] Calling non-existent tool
+  [OK] Tool schema for the API
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+........................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+78315 lines; 0.905s; 89.691MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secret_broker.nim; out: /home/nimagent/.cache/nim/test_secret_broker_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: math.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/monotimes.nim
+CC: tables.nim
+CC: nimagent/secrets/broker.nim
+CC: test_secret_broker.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.491s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secret_broker.nim; out: /home/nimagent/sdk-v3/build/tests/test_secret_broker [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_secret_broker [Exec]
+
+[Suite] Optional host credential broker
+  [OK] exact scope, reservation, and revocation
+  [OK] expired grants do not resolve
+  [OK] source and consumer failures return only fixed statuses and consume a use
+  [OK] reentrant revocation stops dispatch
+  [OK] invalid references and duplicate grants are refused
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+...........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+...................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+132911 lines; 5.690s; 329.469MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secret_envelope.nim; out: /home/nimagent/.cache/nim/test_secret_envelope_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: options.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: base64.nim
+CC: std/exitprocs.nim
+CC: streams.nim
+CC: hashes.nim
+CC: sets.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: std/monotimes.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: nimagent/messages.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: uri.nim
+CC: httpcore.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/core/config.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/memory/vector_memory.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/skills/skill_manager.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/agent.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: nimagent/controls/declarations.nim
+CC: nimagent/secrets/enrollment.nim
+CC: nimagent/secrets/broker.nim
+CC: nimagent/secrets/crypto_gcm.nim
+CC: nimagent/secrets/envelope.nim
+CC: nimagent/secrets/encrypted_enrollment.nim
+CC: test_secret_envelope.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 8.335s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secret_envelope.nim; out: /home/nimagent/sdk-v3/build/tests/test_secret_envelope [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_secret_envelope [Exec]
+
+[Suite] Authenticated secret envelope
+  [OK] independent AES-GCM vector; expected metadata and key
+  [OK] fresh nonce and file persistence through ciphertext-only callbacks
+  [OK] wrong identity, destination, operation and session fail authentication
+  [OK] tampering and absent key refuse before consumer
+  [OK] failed key and storage callbacks expose no exception content
+  [OK] enrollment stores ciphertext and broker resolves only authorized scope
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+............................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+79211 lines; 1.014s; 89.703MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secret_crypto.nim; out: /home/nimagent/.cache/nim/test_secret_crypto_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: std/exitprocs.nim
+CC: streams.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: std/oserrors.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: nimagent/secrets/crypto_gcm.nim
+CC: base64.nim
+CC: std/sysrand.nim
+CC: tables.nim
+CC: std/monotimes.nim
+CC: nimagent/secrets/broker.nim
+CC: nimagent/secrets/envelope.nim
+CC: test_secret_crypto.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 1.680s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secret_crypto.nim; out: /home/nimagent/sdk-v3/build/tests/test_secret_crypto [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_secret_crypto [Exec]
+
+[Suite] Portable AES-256-GCM
+  [OK] known answers: zero key, zero 96-bit IV, empty and one-block payload
+  [OK] NIST GCM-AES256 96-bit IV, nonempty AAD, partial final block
+  [OK] compiled key and runtime key interoperate with versioned envelope
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+............................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+.................................
+/home/nimagent/sdk-v3/src/nimagent/providers/scoped_openai.nim(4, 19) Warning: imported and not used: 'errors' [UnusedImport]
+....
+/home/nimagent/sdk-v3/tests/test_scoped_secret_http.nim(9, 25) Warning: imported and not used: 'errors' [UnusedImport]
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+134000 lines; 6.993s; 409.258MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_scoped_secret_http.nim; out: /home/nimagent/.cache/nim/test_scoped_secret_http_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: posix.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: std/strbasics.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: options.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: hashes.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: sets.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: base64.nim
+CC: uri.nim
+CC: httpcore.nim
+CC: asynchttpserver.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: std/exitprocs.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: std/tempfiles.nim
+CC: nimagent/messages.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/storage/artifacts.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/compaction.nim
+CC: nimagent/core/config.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/passages.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/cognition/catalog.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/memory/vector_memory.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/adaptation/correction.nim
+CC: nimagent/cognition/metacognition.nim
+CC: nimagent/tools/composition_contract.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/skills/skill_manager.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/cognition/postures.nim
+CC: nimagent/runtime/session_lifecycle.nim
+CC: strtabs.nim
+CC: osproc.nim
+CC: nimagent/core/sudo_auth.nim
+CC: nimagent/core/execution.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/agent.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: nimagent/controls/declarations.nim
+CC: nimagent/secrets/broker.nim
+CC: nimagent/secrets/scoped_http.nim
+CC: nimagent/providers/scoped_openai.nim
+CC: nimagent/secrets/crypto_gcm.nim
+CC: nimagent/secrets/envelope.nim
+CC: nimagent/secrets/enrollment.nim
+CC: nimagent/secrets/encrypted_enrollment.nim
+CC: test_scoped_secret_http.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 11.706s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_scoped_secret_http.nim; out: /home/nimagent/sdk-v3/build/tests/test_scoped_secret_http [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_scoped_secret_http [Exec]
+
+[Suite] Scoped secret HTTP integration
+  [OK] enrollment, encrypted file, real header, scope, accounting and no durable leak
+  [OK] network mode and unsafe endpoint refusal occur before secret resolution
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+...........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+...............................
+/home/nimagent/sdk-v3/src/nimagent/providers/scoped_openai.nim(4, 19) Warning: imported and not used: 'errors' [UnusedImport]
+.
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+133248 lines; 6.837s; 329.73MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_scoped_secret_stream.nim; out: /home/nimagent/.cache/nim/test_scoped_secret_stream_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: std/strbasics.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: options.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: hashes.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: sets.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: base64.nim
+CC: uri.nim
+CC: httpcore.nim
+CC: asynchttpserver.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: std/exitprocs.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: nimagent/messages.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/core/config.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/tools/composition_contract.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: nimagent/secrets/broker.nim
+CC: nimagent/secrets/scoped_http.nim
+CC: nimagent/providers/scoped_openai.nim
+CC: nimagent/providers/scoped_native.nim
+CC: test_scoped_secret_stream.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 9.457s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_scoped_secret_stream.nim; out: /home/nimagent/sdk-v3/build/tests/test_scoped_secret_stream [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_scoped_secret_stream [Exec]
+
+[Suite] Scoped stream and native protocols
+  [OK] SSE releases safe text but refuses reconstructed credential and tool arguments
+  [OK] Anthropic and Gemini send only the native authentication header
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+............................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+134132 lines; 6.041s; 329.371MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secure_controls.nim; out: /home/nimagent/.cache/nim/test_secure_controls_d [SuccessX]
+CC: linenoise
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: macros.nim
+CC: options.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: std/exitprocs.nim
+CC: streams.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: base64.nim
+CC: nimagent/messages.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: uri.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: httpcore.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/core/config.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/memory/vector_memory.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/skills/skill_manager.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/agent.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: nimagent/controls/declarations.nim
+CC: nimagent/secrets/enrollment.nim
+CC: nimagent/cli/interrupt.nim
+CC: nimagent/cli/tui_completion.nim
+CC: nimagent/cli/secure_terminal.nim
+CC: nimagent/cli/agentcli.nim
+CC: test_secure_controls.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 8.625s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_secure_controls.nim; out: /home/nimagent/sdk-v3/build/tests/test_secure_controls [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_secure_controls [Exec]
+
+[Suite] Dedicated local secure controls
+  [OK] module declares names independently; ordinary dispatch cannot enroll
+  [OK] cancel, failures and disabled channels do not leak callback errors
+  [OK] native reader refuses redirected input
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+...............................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+132757 lines; 6.194s; 329.531MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_mcp_client.nim; out: /home/nimagent/.cache/nim/test_mcp_client_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: posix.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: hashes.nim
+CC: macros.nim
+CC: math.nim
+CC: algorithm.nim
+CC: tables.nim
+CC: parseutils.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: options.nim
+CC: json.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: std/exitprocs.nim
+CC: sets.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: base64.nim
+CC: nimagent/messages.nim
+CC: heapqueue.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: uri.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: httpcore.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/storage/artifacts.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/core/config.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/cognition/catalog.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/memory/vector_memory.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/adaptation/correction.nim
+CC: nimagent/tools/composition_contract.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/skills/skill_manager.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/runtime/session_lifecycle.nim
+CC: strtabs.nim
+CC: osproc.nim
+CC: nimagent/core/sudo_auth.nim
+CC: nimagent/core/execution.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/agent.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/utils/process_groups.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: nimagent/mcp/client.nim
+CC: test_mcp_client.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 9.592s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_mcp_client.nim; out: /home/nimagent/sdk-v3/build/tests/test_mcp_client [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_mcp_client [Exec]
+
+[Suite] Optional MCP stdio tools through ordinary SDK dispatch
+  [OK] negotiation, paged discovery, explicit trust and out-of-order response correlation
+  [OK] server errors, unsupported client requests, live schema invalidation and common mandate refusal
+  [OK] unavailable process, malformed initialize and wrong protocol are explicit and cleaned up
+  [OK] confirmed close includes the exit status of a threaded server
+  [OK] malformed, uncorrelated and oversized replies preserve unknown effects without retry
+  [OK] timeout closes the group and cannot leave a descendant to produce a late effect
+  [OK] confirmed side effect followed by lost response stays indeterminate and is not retried
+  [SKIPPED] independent reference filesystem server reads the expected local bytes
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+....................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+99177 lines; 1.946s; 138.297MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tools.nim; out: /home/nimagent/.cache/nim/test_tools_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: hashes.nim
+CC: math.nim
+CC: algorithm.nim
+CC: tables.nim
+CC: parseutils.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: options.nim
+CC: json.nim
+CC: std/oserrors.nim
+CC: std/private/ospaths2.nim
+CC: times.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: heapqueue.nim
+CC: sets.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: std/exitprocs.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/messages.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/tools/registry.nim
+CC: test_tools.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 3.107s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tools.nim; out: /home/nimagent/sdk-v3/build/tests/test_tools [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_tools [Exec]
+
+[Suite] ToolRegistry
+  [OK] newToolRegistry creates empty registry
+  [OK] register and getToolsSchema
+  [OK] callTool success and automatic JSON Schema rejection
+  [OK] callTool missing tool and runtime exception
+
+[Suite] llmTool and agentTool macros
+  [OK] llmTool generates typed array items and custom permissions
+  [OK] llmTool handles optional parameters
+  [OK] agentTool expression macro returns ready-to-use Tool
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+............................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+132128 lines; 7.080s; 407.719MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tool_async_meta.nim; out: /home/nimagent/.cache/nim/test_tool_async_meta_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: posix.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: macros.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: base64.nim
+CC: nimagent/messages.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: asyncnet.nim
+CC: uri.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: httpcore.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/storage/artifacts.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/context/compaction.nim
+CC: nimagent/core/config.nim
+CC: nimagent/memory/basic_memory.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/passages.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/cognition/catalog.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/memory/vector_memory.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/adaptation/correction.nim
+CC: nimagent/cognition/metacognition.nim
+CC: nimagent/tools/composition_contract.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/skills/skill_manager.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/cognition/postures.nim
+CC: nimagent/runtime/session_lifecycle.nim
+CC: strtabs.nim
+CC: osproc.nim
+CC: nimagent/core/sudo_auth.nim
+CC: nimagent/core/execution.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/agent.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: test_tool_async_meta.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 11.518s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tool_async_meta.nim; out: /home/nimagent/sdk-v3/build/tests/test_tool_async_meta [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_tool_async_meta [Exec]
+
+[Suite] llmTool async metadata
+order: tool:entered -> peer:progress -> tool:resumed
+  [OK] an actual awaiting tool yields to a peer in the same agent loop
+  [OK] pure, old async and metadata async coexist and really execute
+  [OK] void has empty payload, structured serialization, idempotence and inline compatibility
+  [OK] void aliases await completion once and keep historical forms
+  [OK] wrong argument type is refused before any effect; exception after await is explicit
+  [OK] metadata, defaults and confirmation authorization remain intact
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+..........................................................................................................................................................................................................................................
+/home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(260, 17) Hint: duplicate import of 'digest'; previous import here: /home/nimagent/sdk-v3/src/nimagent/core/procedure.nim(1, 17) [DuplicateModuleImport]
+............................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+131995 lines; 5.253s; 329.652MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tools_integration.nim; out: /home/nimagent/.cache/nim/test_tools_integration_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: options.nim
+CC: times.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: hashes.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: sets.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: ssl_certs.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: streams.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: std/exitprocs.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: base64.nim
+CC: nimagent/messages.nim
+CC: asyncnet.nim
+CC: uri.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: httpcore.nim
+CC: asyncfile.nim
+CC: httpclient.nim
+CC: nimagent/utils/async_compat.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/validation/strict_json.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/storage/posix_perms.nim
+CC: nimagent/storage/backend.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/utils/usage_json.nim
+CC: nimagent/memory/session.nim
+CC: nimagent/core/config.nim
+CC: nimagent/context/evidence.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/context/store_contract.nim
+CC: nimagent/context/builder.nim
+CC: nimagent/context/relations.nim
+CC: nimagent/context/task_assembler.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/runtime/journal.nim
+CC: nimagent/runtime/usage_costs.nim
+CC: nimagent/runtime/trace.nim
+CC: nimagent/core/run_result.nim
+CC: nimagent/utils/http_compat.nim
+CC: nimagent/providers/openai_compatible.nim
+CC: nimagent/providers/ollama.nim
+CC: nimagent/providers/anthropic.nim
+CC: nimagent/providers/gemini.nim
+CC: nimagent/providers/lmstudio.nim
+CC: nimagent/providers/llamacpp.nim
+CC: nimagent/core/runtime.nim
+CC: nimagent/core/procedure.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: test_tools_integration.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 7.594s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_tools_integration.nim; out: /home/nimagent/sdk-v3/build/tests/test_tools_integration [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_tools_integration [Exec]
+
+[Suite] Tools Integration
+  [OK] Registry with multiple tools
+  [OK] Schema generation for API
+  [OK] Empty registry returns nil
+  [OK] Existing tool call
+  [OK] Non-existing tool call
+  [OK] Call with invalid JSON
+  [OK] Tool with execution failure
+  [OK] Tool replacement
+Hint: used config file '/opt/nim-2.4.2/config/nim.cfg' [Conf]
+Hint: used config file '/opt/nim-2.4.2/config/config.nims' [Conf]
+Hint: used config file '/home/nimagent/sdk-v3/config.nims' [Conf]
+.........................................................................................................................................................................................................
+Hint: codegen mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+104252 lines; 2.954s; 171.715MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_builtin_tools.nim; out: /home/nimagent/.cache/nim/test_builtin_tools_d [SuccessX]
+CC: system/exceptions.nim
+CC: std/private/digitsutils.nim
+CC: std/assertions.nim
+CC: std/private/dragonbox.nim
+CC: std/formatfloat.nim
+CC: std/objectdollar.nim
+CC: system/dollars.nim
+CC: std/syncio.nim
+CC: system.nim
+CC: std/exitprocs.nim
+CC: parseutils.nim
+CC: math.nim
+CC: algorithm.nim
+CC: std/strbasics.nim
+CC: unicode.nim
+CC: strutils.nim
+CC: streams.nim
+CC: options.nim
+CC: times.nim
+CC: hashes.nim
+CC: sets.nim
+CC: pathnorm.nim
+CC: std/oserrors.nim
+CC: std/private/oscommon.nim
+CC: std/private/ospaths2.nim
+CC: std/private/ossymlinks.nim
+CC: std/private/osfiles.nim
+CC: std/private/osdirs.nim
+CC: std/envvars.nim
+CC: std/private/osappdirs.nim
+CC: std/cmdline.nim
+CC: os.nim
+CC: strformat.nim
+CC: terminal.nim
+CC: unittest.nim
+CC: tables.nim
+CC: heapqueue.nim
+CC: deques.nim
+CC: asyncfutures.nim
+CC: asyncstreams.nim
+CC: std/monotimes.nim
+CC: nativesockets.nim
+CC: dynlib.nim
+CC: openssl.nim
+CC: net.nim
+CC: selectors.nim
+CC: asyncmacro.nim
+CC: asyncdispatch.nim
+CC: lexbase.nim
+CC: parsejson.nim
+CC: json.nim
+CC: uri.nim
+CC: asyncnet.nim
+CC: httpcore.nim
+CC: asynchttpserver.nim
+CC: std/sysrand.nim
+CC: random.nim
+CC: httpclient.nim
+CC: nimagent/validation/json_schema.nim
+CC: nimagent/messages.nim
+CC: nimagent/runtime/errors.nim
+CC: nimagent/utils/provider_send_registry.nim
+CC: nimagent/utils/token_estimator.nim
+CC: nimagent/providers/base.nim
+CC: nimagent/tools/permissions.nim
+CC: nimagent/core/security.nim
+CC: nimagent/tools/registry.nim
+CC: nimagent/tools/builtin/calculator.nim
+CC: nimagent/tools/builtin/echo_tool.nim
+CC: nimagent/tools/builtin/time.nim
+CC: nimagent/core/workspace.nim
+CC: nimagent/utils/digest.nim
+CC: nimagent/workspace/types.nim
+CC: nimagent/workspace/project_files.nim
+CC: nimagent/workspace/native_edit.nim
+CC: nimagent/tools/builtin/workspace_tools.nim
+CC: nimagent/tools/builtin/web_address.nim
+CC: nimagent/tools/builtin/web_transfer.nim
+CC: nimagent/tools/builtin/web.nim
+CC: nimagent/workspace/kernel_lock.nim
+CC: nimagent/workspace/fingerprint.nim
+CC: nimagent/tools/builtin/computer_control.nim
+CC: test_builtin_tools.nim
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: none (DEBUG BUILD, `-d:release` generates faster code)
+21724 lines; 5.539s; 24.809MiB peakmem; proj: /home/nimagent/sdk-v3/tests/test_builtin_tools.nim; out: /home/nimagent/sdk-v3/build/tests/test_builtin_tools [SuccessX]
+Hint: /home/nimagent/sdk-v3/build/tests/test_builtin_tools [Exec]
+
+[Suite] Built-in Tools Suite
+  [OK] Calculator recursive descent precedence, parentheses, unary minus, and right-assoc power
+  [OK] Echo tool and Time tool (ISO8601, RFC2822 GMT, Unix)
+  [OK] Workspace sandboxed tools: write/overwrite/read/list(maxDepth)/search & symlink/traversal defense
+  [OK] Web fetch SSRF host blocker & HTML readable text extraction
+  [OK] Computer control argv builders and screenshot path validation
+
+[Suite] Explicit network and tool boundaries
+  [OK] public targets pin one numeric destination and reject unusable destinations
+Terminated

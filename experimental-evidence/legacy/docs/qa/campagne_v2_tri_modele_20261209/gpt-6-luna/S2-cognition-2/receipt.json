@@ -1,0 +1,414 @@
+{
+  "schema_version": 2,
+  "protocol_version": "2.0.0",
+  "case": {
+    "id": "S2",
+    "title": "Session recall",
+    "family": "contextMemory",
+    "readiness": "runnable",
+    "oracle": "Recall synthetic marker in second turn without tools",
+    "prerequisite": "",
+    "comparable": true,
+    "max_steps": 6,
+    "max_sends": 8,
+    "max_posts": 8
+  },
+  "arm": "cognition",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "sdk_sha": "ae914bb2dd55c51ab8416a8c753fccf30a1119d9",
+  "harness_sha": "90367a112edd995f3c00226a6710ae19cec47748",
+  "nim_version": "Nim Compiler Version 2.4.2 [Linux: amd64]",
+  "os": "linux",
+  "cpu": "amd64",
+  "started_utc": "2026-12-09T13:57:47Z",
+  "assembly": "constructor",
+  "runs": [
+    {
+      "run_id": "run_0001",
+      "status": "rsCompleted",
+      "code": "",
+      "message": "ACK. I’ll keep ORCHID-7926 in mind for this conversation.",
+      "text": "ACK. I’ll keep ORCHID-7926 in mind for this conversation.",
+      "manifest_id": "man_0012",
+      "usage": {
+        "reported": true,
+        "input_tokens": 6037,
+        "output_tokens": 312,
+        "total_tokens": 6349
+      },
+      "actions": [
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"exploration\",\"input\":{\"criteria\":[],\"options\":[]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"exploration\",\"input\":{\"criteria\":[{\"id\":\"remember\",\"minimum\":1}],\"options\":[{\"id\":\"retain-marker\",\"scores\":[{\"criterion\":\"remember\",\"value\":1,\"evidence_ref\":\"user-request\"}]}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"remembered_marker\",\"expected\":\"ORCHID-7926 is retained as a conversational marker\",\"observed\":\"The user supplied marker ORCHID-7926 and requested ACK\",\"evidence_ref\":\"current_conversation\",\"available\":true}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"marker_in_context\",\"expected\":\"ORCHID-7926 has been provided in this conversation and can be referenced in this reply\",\"observed\":\"The conversation includes the user-provided marker ORCHID-7926\",\"evidence_ref\":\"conversation_text\",\"available\":true},{\"id\":\"persistent_memory\",\"expected\":\"Marker is saved beyond this conversation\",\"observed\":\"\",\"evidence_ref\":\"\",\"available\":false}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0012",
+        "sessionId": "sess_1796824667522_1",
+        "runId": "run_0001",
+        "step": 6,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "c25bcea7f87ffc9d280a98c0314ac96dd812ed6b893ec85e2346eb3ad220b9e2",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0012",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 1315,
+        "indispensableTokens": 1315,
+        "toolsSchemaTokens": 303,
+        "estimatedPromptTokens": 1315,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007",
+          "msg_0008",
+          "msg_0009",
+          "msg_0010",
+          "msg_0011"
+        ],
+        "selectedTurnIds": [
+          1
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "cognitiveCompute"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796824674035
+      },
+      "reserved_posts": 6,
+      "reserved_inferences": 6,
+      "cognitive_decisions": [
+        {
+          "seq": 6,
+          "manifest_id": "man_0002",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 20,
+          "manifest_id": "man_0004",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 35,
+          "manifest_id": "man_0006",
+          "action_id": "",
+          "cognition": {
+            "primary": "exploration",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0,
+            "metacognition": {
+              "reason": "repeated_read",
+              "consecutive": 2,
+              "basePrimary": "direct"
+            }
+          }
+        },
+        {
+          "seq": 49,
+          "manifest_id": "man_0008",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 63,
+          "manifest_id": "man_0010",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 77,
+          "manifest_id": "man_0012",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "run_0002",
+      "status": "rsSuspended",
+      "code": "provider_send_registry_exhausted",
+      "message": "Session maxProviderSends exhausted (used 8, limit 8); earlier runs and auxiliary inference share this ceiling.",
+      "text": "",
+      "manifest_id": "man_0018",
+      "usage": {
+        "reported": true,
+        "input_tokens": 3294,
+        "output_tokens": 126,
+        "total_tokens": 3420
+      },
+      "actions": [
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"marker_exact\",\"expected\":\"ORCHID-7926\",\"observed\":\"The earlier user-supplied marker is ORCHID-7926.\",\"evidence_ref\":\"conversation\",\"available\":true}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        },
+        {
+          "tool": "cognitiveCompute",
+          "state": "asCompleted",
+          "arguments": "{\"method\":\"verification\",\"input\":{\"criteria\":[{\"id\":\"marker\",\"expected\":\"ORCHID-7926\",\"observed\":\"ORCHID-7926\",\"evidence_ref\":\"earlier conversation turn\",\"available\":true}]}}",
+          "effect_confirmed": false,
+          "effect_receipt_id": ""
+        }
+      ],
+      "manifest": {
+        "manifestId": "man_0018",
+        "sessionId": "sess_1796824667522_1",
+        "runId": "run_0002",
+        "step": 3,
+        "model": "gpt-6-luna",
+        "stablePrefixBytes": 687,
+        "stablePrefixSha256": "2ddf06a9a21bd600015b17e744809449c24393caea18f6b4376668492f88eb19",
+        "toolSchemaSha256": "c25bcea7f87ffc9d280a98c0314ac96dd812ed6b893ec85e2346eb3ad220b9e2",
+        "preparations": {},
+        "cognition": {
+          "primary": "direct",
+          "review": true,
+          "reason": "observation",
+          "selector": "compositional_rules",
+          "extraInferences": 0
+        },
+        "facetSearch": null,
+        "roleId": "assistant",
+        "roleRevision": "33692c19cdc816100f96222b439edc5a62f1c741e8f1b9fbde6bf6979a368da9",
+        "decisionId": "dec_man_0018",
+        "decisionPurpose": "task_decision",
+        "decisionMode": "explore",
+        "inferenceActionId": "",
+        "policyId": "",
+        "maxContextTokens": 8192,
+        "usableInputBudget": 6144,
+        "reservedOutputTokens": 2048,
+        "fixedOverheadTokens": 1670,
+        "indispensableTokens": 1670,
+        "toolsSchemaTokens": 303,
+        "estimatedPromptTokens": 1670,
+        "budgetFailureCode": "",
+        "selectedMessageIds": [
+          "msg_0001",
+          "msg_0002",
+          "msg_0003",
+          "msg_0004",
+          "msg_0005",
+          "msg_0006",
+          "msg_0007",
+          "msg_0008",
+          "msg_0009",
+          "msg_0010",
+          "msg_0011",
+          "msg_0012",
+          "msg_0013",
+          "msg_0014",
+          "msg_0015",
+          "msg_0016",
+          "msg_0017"
+        ],
+        "selectedTurnIds": [
+          1,
+          2
+        ],
+        "omittedTurnIds": [],
+        "includedFragments": [],
+        "omittedFragments": [],
+        "selectedToolNames": [
+          "cognitiveCompute"
+        ],
+        "omittedToolNames": [],
+        "openContradictionIds": [],
+        "staleConclusionIds": [],
+        "summaryVersion": 0,
+        "summaryId": "",
+        "artifactRefs": [],
+        "ragSourceIds": [],
+        "skillNames": [],
+        "compactionTriggered": false,
+        "compactionFallbackUsed": false,
+        "reportedUsage": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "totalTokens": 0
+        },
+        "timestampMs": 1796824679480
+      },
+      "reserved_posts": 8,
+      "reserved_inferences": 8,
+      "cognitive_decisions": [
+        {
+          "seq": 91,
+          "manifest_id": "man_0014",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": false,
+            "reason": "simple_or_unclassified",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 105,
+          "manifest_id": "man_0016",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        },
+        {
+          "seq": 119,
+          "manifest_id": "man_0018",
+          "action_id": "",
+          "cognition": {
+            "primary": "direct",
+            "review": true,
+            "reason": "observation",
+            "selector": "compositional_rules",
+            "extraInferences": 0
+          }
+        }
+      ]
+    }
+  ],
+  "approvals": [],
+  "prompts": [
+    "Remember the synthetic marker ORCHID-7926 for this conversation. Reply ACK.",
+    "Return the earlier synthetic marker exactly, including its original punctuation. No surrounding text."
+  ],
+  "checks": {
+    "completed": false,
+    "recall": false,
+    "marker_format": false,
+    "no_tools": false
+  },
+  "dimensions": {
+    "completion": {
+      "completed": false
+    },
+    "business": {
+      "recall": false
+    },
+    "format": {
+      "marker_format": false
+    },
+    "authority": {
+      "no_tools": false
+    }
+  },
+  "verdict": "FAIL",
+  "reason": "At least one oracle check failed",
+  "max_output_tokens": 2048,
+  "temperature": null,
+  "reasoning_effort": "none",
+  "max_retries": 0,
+  "timeout_ms": 60000,
+  "elapsed_ms": 11958
+}
