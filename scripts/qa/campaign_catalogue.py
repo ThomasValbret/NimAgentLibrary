@@ -137,7 +137,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
     cases = selected_cases(settings)
     editor_modes = settings.get("editor_modes", ["exact"])
     click = settings.get("corpus_profile") in click_panel.PROFILES
-    pilot = settings.get("corpus_profile") == "click-pilot"
+    pilot = settings.get("corpus_profile") in ("click-pilot", "click-paired")
+    paired_reads = settings.get("corpus_profile") == "click-paired"
     if click:
         click_panel.check_settings(settings)
     if (not click and "editor_modes" in settings and (
@@ -272,6 +273,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                 for arch_index, architecture in enumerate(arch_order):
                     editor_offset = (repetition - 1 + case_index + model_index + arch_index) % len(editor_modes)
                     editor_order = editor_modes[editor_offset:] + editor_modes[:editor_offset]
+                    if paired_reads:
+                        editor_order = click_panel.paired_order(editor_modes, case_index, model_index, repetition)
                     for editor_index, editor in enumerate(editor_order):
                         if repetition > editor_rounds.get(editor, rounds):
                             continue
@@ -293,7 +296,8 @@ def build_plan(revision, settings, toolchain, worker_sha):
                                     max_tool_calls=case_posts[case] * (2 if pilot else 1)))
                                 if "editor_modes" in settings: jobs[-1]["editor_mode"] = editor
                                 if click:
-                                    jobs[-1].update(harness_source="click_" + editor, position=editor_index + 1)
+                                    source = ("paired_" if paired_reads else "click_") + editor
+                                    jobs[-1].update(harness_source=source, position=editor_index + 1)
                                 if effort: jobs[-1]["effort_mode"] = effort
                                 if editor_rounds or effort:
                                     jobs[-1]["harness_source"] = f"{architecture}_{editor}_{arm}_{mode}" + (f"_{effort}" if effort not in ("","standard") else "") + ("_inspection_shell" if case in SHELL_CASES else "") + ("_delegation" if case in ALL_DELEGATE_CASES else "") + ("_" + delegation_profile(case) if delegation_profile(case) else "")
@@ -736,7 +740,7 @@ def main(argv=None, *, diagnostics=None):
     parser.add_argument("--budget-usd", required=True, help="New explicit maximum, not inherited allowance")
     parser.add_argument("--models", nargs="+", choices=tuple(MODELS), default=list(DEFAULT_CATALOGUE_MODELS))
     parser.add_argument("--architectures", nargs="+", choices=ARCHITECTURES, default=["react"])
-    parser.add_argument("--editor-modes", nargs="+", choices=click_panel.EDITORS, help="Explicit repair editor panel")
+    parser.add_argument("--editor-modes", nargs="+", choices=click_panel.PAIRED_EDITORS, help="Explicit repair editor panel")
     from catalogue_effort import MODES as ALL_EFFORT_MODES
     parser.add_argument("--effort-modes", nargs="+", choices=ALL_EFFORT_MODES)
     parser.add_argument("--editor-repetitions", nargs="+", metavar="MODE=COUNT",

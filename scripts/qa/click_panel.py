@@ -6,23 +6,35 @@ from pathlib import Path
 
 
 EDITORS = ("exact", "hashline", "patch", "compact", "declared", "separate")
+PAIRED_EDITORS = ("hashline", "hashline_inline", "compact", "compact_inline",
+                  "exact", "patch", "declared", "separate")
 DATA = Path(__file__).resolve().parents[2] / "tests/campaigns/click"
 CASES = {"catalogue-click-" + row["id"]: row
          for row in json.loads((DATA / "controls.json").read_text(encoding="utf-8"))}
 PILOT = tuple("catalogue-click-" + key for key in
               ("C22D77D", "C124DBA", "C4626CA", "C07B86A", "C5B60D2", "C262682"))
-PROFILES = {"click": tuple(CASES), "click-pilot": PILOT}
+PROFILES = {"click": tuple(CASES), "click-pilot": PILOT, "click-paired": PILOT[:4]}
+
+
+def paired_order(modes, case_index, model_index, repetition):
+    """Keep the two read presentations adjacent and alternate which is first."""
+    pairs = [modes[i:i+2] for i in range(0, len(modes), 2)]
+    offset = (case_index + model_index + repetition - 1) % len(pairs)
+    ordered = pairs[offset:] + pairs[:offset]
+    return [mode for pair in ordered for mode in (pair[::-1] if offset % 2 else pair)]
 
 
 def check_settings(settings):
     modes = settings.get("editor_modes")
+    paired = settings.get("corpus_profile") == "click-paired"
     if (not isinstance(modes, list) or not all(isinstance(m, str) for m in modes)
-            or len(modes) != len(EDITORS) or set(modes) != set(EDITORS)
+            or (tuple(modes) != PAIRED_EDITORS if paired else
+                len(modes) != len(EDITORS) or set(modes) != set(EDITORS))
             or settings.get("architectures", ["react"]) != ["react"]
             or settings.get("catalogue_ranking", "stable") != "stable"
             or any(k in settings for k in ("cases", "arms", "placements", "model_placements",
                                             "effort_modes", "editor_repetitions"))):
-        raise ValueError("Click requires the six matched ReAct editors with the catalogue disabled")
+        raise ValueError("Click requires its matched ReAct editor panel with the catalogue disabled")
 
 
 def require(ok, message):
@@ -32,15 +44,20 @@ def require(ok, message):
 
 def verify_workspace(job, result, root, cache):
     """Accept an alternative solution. Verify every changed file and final smoke test."""
-    from click_oracle import digest
+    from click_oracle import CPU_SECONDS, digest
     from catalogue_repair_evidence import verify_actions
     case = CASES[job["case_id"]]
+    contract = job["editor_mode"].removesuffix("_inline")
+    paired = job["harness_source"].startswith("paired_")
     from harness_graph_evidence import configuration_graph
     for phase in ("configured_before", "configured_after"):
         require(len(result.get(phase, [])) == 1, "Missing Click configuration")
         graph = configuration_graph(result[phase][0])
-        require(graph and graph["settings"]["editor_contract"] == job["editor_mode"],
+        require(graph and graph["settings"]["editor_contract"] == contract,
                 "Click editor differs from the frozen harness")
+        if paired:
+            require(set(graph["settings"]["effort_components"]) == {"ecBudgetHints", "ecReadHints"},
+                    "Missing Click budget or read hints")
         counts = {n["id"]: n["count"] for n in graph["nodes"]}
         require(counts.get("tool_work_edit") == (3 if job["editor_mode"] == "separate" else 1),
                 "Wrong Click editor count")
@@ -68,14 +85,17 @@ def verify_workspace(job, result, root, cache):
     revisions = {key(name): rev for name, rev in before.items()}
     edits, last_edit, last_verify = verify_actions(job, result, repair, {key(n) for n in editable}, revisions)
     for action in repair["actions"]:
+        if paired and action["kind"] == "read":
+            require(action.get("paired_anchors") is job["editor_mode"].endswith("_inline"),
+                    "Click read presentation mismatch")
         if action["kind"] == "edit":
-            expected = {"compact": "hashline"}.get(job["editor_mode"], job["editor_mode"])
+            expected = {"compact": "hashline"}.get(contract, contract)
             allowed = ("exact", "hashline", "patch") if expected in ("declared", "separate") else (expected,)
             require(action.get("strategy") in allowed, "Unexpected Click editor")
     count = sum(edits.get(key(n)) == after[n] for n in changed)
     verified = bool(changed) and count == len(changed) and last_verify > last_edit >= 0
     code = repair.get("hidden_exit_code")
-    require(type(code) is int and (code in (0, 1) or result["status"] == "invalid_harness")
+    require(type(code) is int and (code in (0, 1, 3) or result["status"] == "invalid_harness")
             and repair.get("hidden_pass") is (code == 0), "Invalid Click oracle status")
     verdict_file = root.parent / "private" / "click-verdict.json"
     if verdict_file.exists():
@@ -85,11 +105,17 @@ def verify_workspace(job, result, root, cache):
                 and type(verdict.get("process_exit")) is int and "reference_exit" in verdict
                 and (verdict["reference_exit"] is None or type(verdict["reference_exit"]) is int),
                 "Click verdict differs from the private oracle receipt")
-        if code in (0, 1):
+        if code in (0, 1, 3):
             proof = (code, verdict.get("kind"), verdict["process_exit"], verdict["reference_exit"])
+            ms = verdict.get("process_wall_ms")
             require(proof in ((0, "passed", 0, None), (1, "tests_failed", 1, None),
                               (1, "collection_failed", 2, None)) or
-                    (changed and proof == (1, "candidate_import", 4, 0)),
+                    (changed and (proof == (1, "candidate_import", 4, 0) or
+                     (proof == (1, "candidate_cpu_limit", 152, 0) and type(ms) is int
+                      and ms >= CPU_SECONDS * 1000 - 100) or
+                     (code == 3 and verdict["kind"] == "unconfirmed_kill"
+                      and verdict["process_exit"] in (137, 152) and verdict["reference_exit"] == 0
+                      and result["status"] in ("blocked", "invalid_harness")))),
                     "Unconfirmed Click oracle result")
     else:
         require(result["status"] == "invalid_harness", "Missing Click oracle receipt")
@@ -107,6 +133,37 @@ def verify_workspace(job, result, root, cache):
             "Click verdict contradicts action evidence")
 
 
+def eligible(cell):
+    return cell["status"] in ("passed", "failed") and cell["usage_complete"] is True
+
+
+def paired_results(blocks, mode):
+    """Same model, task, repetition and editor. Other arms may be missing."""
+    variant = mode + "_inline"
+    matched = [b for b in blocks if all(k in b and eligible(b[k]) for k in (mode, variant))]
+    result = dict(editor=mode, planned=len(blocks), matched=len(matched))
+    for key in (mode, variant):
+        cells = [b[key] for b in matched]
+        counts = [c["question_diagnostics"].get("initial", {}).get("repair_edit_failures") for c in cells]
+        passes = sum(c["quality_pass"] for c in cells)
+        cost = sum(c["accounted_usd_micros"] for c in cells)
+        result[key] = dict(strict_pass=passes,
+            invalid_anchors=(sum(c.get("invalid_anchor", 0) for c in counts)
+                             if counts and all(isinstance(c, dict) for c in counts) else None),
+            accounted_usd_micros=cost if cells else None,
+            usd_micros_per_success=round(cost / passes) if passes else None)
+    result["inline_only"] = sum(b[variant]["quality_pass"] and not b[mode]["quality_pass"] for b in matched)
+    result["original_only"] = sum(b[mode]["quality_pass"] and not b[variant]["quality_pass"] for b in matched)
+    both = [b for b in matched if b[mode]["quality_pass"] and b[variant]["quality_pass"]]
+    result["both_pass"] = len(both)
+    for field in ("prompt_tokens", "completion_tokens", "accounted_usd_micros", "edit_argument_bytes"):
+        deltas = [b[variant][field]-b[mode][field] for b in both
+                  if all(type(b[k].get(field)) is int for k in (mode, variant))]
+        result["both_pass_" + field + "_n"] = len(deltas)
+        result["both_pass_" + field + "_delta"] = sum(deltas) if deltas else None
+    return result
+
+
 def compare(cells):
     """Report partial coverage explicitly. Never pair a missing or unpriced trial."""
     blocks = defaultdict(dict)
@@ -117,11 +174,15 @@ def compare(cells):
     groups = defaultdict(list)
     for (model, case, _), block in blocks.items():
         groups[model, CASES[case]["stratum"]].append(block)
-    rows = []
+    rows, contrasts = [], []
+    paired = any(c["editor_mode"].endswith("_inline") for c in cells)
+    editors = PAIRED_EDITORS if paired else EDITORS
     for (model, size), planned in sorted(groups.items()):
-        matched = [b for b in planned if set(b) == set(EDITORS)
-                   and all(c["status"] in ("passed", "failed") and c["usage_complete"] for c in b.values())]
-        for mode in EDITORS:
+        matched = [b for b in planned if set(b) == set(editors) and all(eligible(c) for c in b.values())]
+        if paired:
+            for mode in ("hashline", "compact"):
+                contrasts.append(dict(model=model, removed_lines=size, **paired_results(planned, mode)))
+        for mode in editors:
             observed = [b[mode] for b in matched]
             passes = sum(c["quality_pass"] for c in observed)
             cost = sum(c["accounted_usd_micros"] for c in observed)
@@ -137,7 +198,8 @@ def compare(cells):
                 values = [c.get(field) for c in observed]
                 row[field] = sum(values) if values and all(type(v) is int for v in values) else None
             if mode != "exact":
-                baseline = {"compact": "hashline", "separate": "declared"}.get(mode, "exact")
+                baseline = {"compact": "hashline", "separate": "declared",
+                            "hashline_inline": "hashline", "compact_inline": "compact"}.get(mode, "exact")
                 pairs = [(b[mode], b[baseline]) for b in matched]
                 row.update(baseline=baseline,
                            editor_only=sum(a["quality_pass"] and not b["quality_pass"] for a,b in pairs),
@@ -150,4 +212,6 @@ def compare(cells):
                     row["both_pass_" + field + "_n"] = len(comparable)
                     row["both_pass_" + field + "_delta"] = sum(a-b for a,b in comparable) if comparable else None
             rows.append(row)
+    if paired:
+        return {"schema": "click-editors/2", "groups": rows, "anchor_pairs": contrasts}
     return {"schema": "click-editors/1", "groups": rows}

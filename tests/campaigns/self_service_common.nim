@@ -159,7 +159,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
     if node.hasKey("editor_mode"):
       result.editorMode = node{"editor_mode"}.getStr
       if result.caseId in ClickCaseIds:
-        discard clickHarness(result.editorMode)
+        discard clickHarness(result.editorMode, node{"harness_source"}.getStr)
       elif not result.caseId.startsWith("catalogue-code-repair") or result.editorMode notin ["exact","hashline","patch","declared"]:
         raise newException(ValueError,"invalid editor panel")
     if node.hasKey("effort_mode"):
@@ -170,7 +170,7 @@ proc parseJob*(node: JsonNode): CampaignJob =
     result.cataloguePlacement = parseEnum[CataloguePlacement](node{"placement"}.getStr())
     if result.caseId in ClickCaseIds and (result.editorMode.len == 0 or result.architecture != "react" or
         result.cataloguePlacement != catOmit or result.catalogueRanking != "stable" or result.effortMode.len > 0 or
-        node{"harness_source"}.getStr != "click_" & result.editorMode):
+        node{"harness_source"}.getStr notin ["click_" & result.editorMode, "paired_" & result.editorMode]):
       raise newException(ValueError, "Invalid Click harness")
     result.catalogueTokenCap = requireInt(node, "catalogue_token_cap", 512, 4096)
     result.contextLimitTokens = requireInt(node, "context_limit_tokens", 8192, 131072)
@@ -307,7 +307,7 @@ proc makeAgent*(job: CampaignJob, label: string, tools: seq[Tool] = @[],
     return a.tools.hasTool(toolName)
   try:
     let adapter = if provider == nil: makeProvider(job) else: provider
-    let builder = if job.caseId in ClickCaseIds: clickHarness(job.editorMode)
+    let builder = if job.caseId in ClickCaseIds: clickHarness(job.editorMode, job.raw{"harness_source"}.getStr)
       elif harnessRoot.len > 0: editorHarness(job.architecture, job.editorMode,
         $job.cataloguePlacement, job.catalogueRanking, job.effortMode, job.caseId in ShellRepairCases, job.caseId in DelegateRepairCases, delegationProfile(job.caseId)) else: nil
     if builder != nil:

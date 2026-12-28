@@ -80,7 +80,7 @@ proc workspaceModule*(root: string, limits = PreparationLimits(),
 proc workModule*(root: string, modifiableFiles: seq[string],
     strategy = esExact, commands: seq[ApprovedCommandSpec] = @[],
     readableFiles: seq[string] = @[], readablePrefixes: seq[string] = @["."],
-    presentation = epStandard): ControlModule =
+    presentation = epStandard, limits = defaultWorkToolLimits()): ControlModule =
   ## Independent Git work mandate, never granted by the role's name.
   if modifiableFiles.len == 0:
     raise newException(ValueError, "Declare the exact files the agent may edit")
@@ -88,4 +88,4 @@ proc workModule*(root: string, modifiableFiles: seq[string],
     result.attach = proc(agent: Agent) =
       discard agent.bindWorkTools(recipeRoot(root), modifiableFiles, strategy,
         commands = commands, readableFiles = readableFiles, readablePrefixes = readablePrefixes,
-        presentation = presentation))
+        presentation = presentation, limits = limits))

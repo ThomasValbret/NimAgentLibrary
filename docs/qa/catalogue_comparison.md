@@ -2117,3 +2117,9 @@ deltas and the cost of unsuccessful attempts.
 [Campaign 545](c07f_click_recovery.md) retains these six consumers, checks
 candidate import failures against an isolated reference and records actual
 source changes separately from historical patch size.
+
+### C07g Click anchor presentation
+
+[Campaign 546](c07g_click_anchors.md) compares two ways of presenting the
+same numbered anchors. The comparison reports both complete eight-editor
+blocks and matched pairs within each Hashline contract.

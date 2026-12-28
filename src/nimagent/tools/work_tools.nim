@@ -38,6 +38,7 @@ type
     maxCommandOutputBytes*: int = 1048576
     nativeEdit*: bool
     enrichedFeedback*: bool
+    pairedAnchors*: bool  ## Opt in to workRead rows of [numbered anchor, source line].
     allowHidden*: bool = false
 
   EditActions = tuple[read, edit, guardedPatch: ToolAction, prepare: EffectPrepare]
@@ -79,7 +80,9 @@ proc requireIdleEditor*(agent: Agent) =
   if agent.journal != nil and agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Reconcile the outstanding session action before selecting an editor")
 
-proc readDescription(): string =
+proc readDescription(paired: bool): string =
+  if paired:
+    return "Read a repository-relative path. Each anchoredLines row is [anchor, source text]. Copy the exact first string into first or last. Never include anchors in replacement text. Use revision as expectedRevision. An incomplete partialLine has no anchor."
   "Read bounded UTF-8 text, numbered anchors for complete returned lines, and the full SHA-256 file revision. path is relative to the repository, not an absolute path or catalogue ref."
 
 proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy, pin: bool) =
@@ -99,7 +102,7 @@ proc changeEditStrategy(editor: WorkEditor, agent: Agent, strategy: EditStrategy
     raise newException(ValueError, "Registered tools belong to another binding")
   let actions = editor.actionsFor(strategy)
   read.action = actions.read
-  read.description = readDescription()
+  # The host's read presentation is independent of the selected editor.
   edit.guardedPatchAction = actions.guardedPatch
   edit.action = actions.edit
   edit.effectPrepare = actions.prepare
@@ -301,9 +304,24 @@ proc readResult(state: WorkToolState, args: JsonNode): JsonNode =
     result["catalogueSourceUriSha256"] = %sha256Hex(state.mandate.worktreePath / rel)
 
   var anchors = newJArray()
-  for idx in first ..< first + returnedLines: anchors.add(%lineAnchor(idx+1, lines[idx]))
-  if text.len == 0 and start == 1: anchors.add(%lineAnchor(1, ""))
-  result["anchors"] = anchors
+  let paired = state.limits.pairedAnchors
+  var consumed = 0
+  for idx in first ..< first + returnedLines:
+    let anchor = lineAnchor(idx+1, lines[idx])
+    if paired:
+      anchors.add(%*[anchor, lines[idx]])
+      consumed += lines[idx].len + ord(idx != first)
+    else: anchors.add(%anchor)
+  if text.len == 0 and start == 1:
+    if paired: anchors.add(%*[lineAnchor(1, ""), ""])
+    else: anchors.add(%lineAnchor(1, ""))
+  if paired:
+    result.delete("content")
+    result["anchoredLines"] = anchors
+    # Keep the byte-bounded suffix separate, including any leading LF.
+    # It can be an incomplete line or just the final terminator.
+    if consumed < content.len: result["partialLine"] = %content[consumed..^1]
+  else: result["anchors"] = anchors
 
 proc searchResult(state: WorkToolState, args: JsonNode): JsonNode =
   state.verifyActive()
@@ -460,6 +478,7 @@ proc editResult(state: WorkToolState, args: JsonNode, mode: EditStrategy, repair
         next = hashlineText(text, args["edits"], state.limits.maxFileBytes)
       except InvalidEdit as e:
         result = failure("invalid_anchor",e.msg,"invalid_edit")
+        if state.limits.enrichedFeedback: result["anchorReason"] = %e.anchorReason
         if state.limits.enrichedFeedback and e.line > 0:
           let lines = sourceLines(text)
           var candidates = newJArray()
@@ -837,7 +856,7 @@ proc buildWorkTools(mandate: WorkspaceMandate, session: Session,
     editor.pinned = some(strategy)
   let active = actionsFor(strategy)
   result = @[
-    Tool(owner: "worktools", name: WorkReadToolName, pathInputs: ToolPathInputs(fields: @["path"]), description: readDescription(),
+    Tool(owner: "worktools", name: WorkReadToolName, pathInputs: ToolPathInputs(fields: @["path"]), description: readDescription(state.limits.pairedAnchors),
       schema: %*{"type": "object", "additionalProperties": false, "properties": {"path": {"type":"string","description":"Exact repository-relative filename (not ref or absolute path)"},
         "startLine": integerProp, "maxLines": integerProp, "maxBytes": integerProp}, "required": ["path"]},
       securityLevel: secStandard, permissions: {tpSafe, tpNoNetwork, tpReadOnly, tpWorkspaceOnly}, action: active.read,

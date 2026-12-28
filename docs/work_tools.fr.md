@@ -3,8 +3,9 @@
 > **Langue.** Ce fichier est la version de référence. En cas d’écart avec la traduction anglaise [`work_tools.md`](work_tools.fr.md), le texte français fait foi.
 
 Les outils de fichiers, édition et commandes sont disponibles indépendamment des
-applications Code Zero, Deep et de leurs démonstrateurs. Le namespace public
-`nimagent/tools/work_tools` est optionnel ; `import nimagent` seul ne le charge pas.
+applications Code Zero, Deep et de leurs démonstrateurs. Sur la branche de
+développement, le profil standard avec espace de travail expose `workModule`
+et `WorkToolLimits` via `import nimagent`. L’hôte choisit les outils à activer.
 Aucun paquet Nim tiers, base SQL ou service externe n’est nécessaire.
 
 ```nim
@@ -196,12 +197,38 @@ fonction `workEdit`. Le constructeur historique `newWorkTools` accepte aussi
 | `esHashline` | `edits` | 1 à 128 opérations ordonnées sur la révision lue |
 | `esDeclared` | `strategy` et champs du format retenu | Une édition concrète par appel |
 
-En Hashline, `workRead.anchors` contient une ancre par ligne entièrement rendue,
+Par défaut, `workRead.anchors` contient une ancre par ligne entièrement rendue,
 dans l’ordre du contenu. Une ancre associe le numéro de ligne (base 1) aux huit
 premiers chiffres hexadécimaux du SHA-256 des octets de la ligne avant LF. CR,
 s’il est présent, fait partie de ces octets. Le numéro distingue les doublons
 et les collisions de digest. La révision complète lie toutes les ancres au même
 état du fichier. Pour un fichier vide, la première page fournit une ancre vide.
+
+### Lire chaque ancre avec sa ligne
+
+Sur la branche de développement, l’hôte peut choisir la présentation dans
+le module de travail. Le modèle garde le même appel `workRead`.
+
+```nim
+import nimagent
+
+let edits = workModule("./workspace", @["src/main.py"], strategy = esHashline,
+  limits = WorkToolLimits(pairedAnchors: true, enrichedFeedback: true))
+```
+
+Le résultat contient alors `anchoredLines`, une liste de couples
+`[ancre, texte]`, à la place des deux champs `content` et `anchors`. Le modèle
+recopie le premier élément dans `first` ou `last`. Le second conserve
+l’indentation et le CR éventuel. Le champ facultatif `partialLine` contient
+les octets UTF-8 restants sans ancre, y compris le LF de séparation éventuel.
+Joindre les textes par LF puis ajouter ce suffixe restitue l’extrait lu.
+`returnedBytes` mesure les octets source. Le contrôle de révision et les
+limites de lecture restent identiques. Une ancre refusée ne déclenche
+aucune réécriture automatique. Avec le retour enrichi, `anchorReason`
+distingue le format, la position hors fichier, l’empreinte, l’ordre des
+plages et les erreurs d’opération.
+
+### Remplacer ou insérer
 
 Chaque opération contient `op`, `first`, `last` et `text`. `replace` remplace
 l’intervalle inclusif des deux ancres, terminateur de la dernière ligne compris.
@@ -286,7 +313,7 @@ protocole réservé, ses oracles et une préparation sans clé. Elle s’appuie 
 ## Retour d’édition et publication expérimentale
 
 L’hôte active le retour enrichi avec `limits.enrichedFeedback = true` dans
-`newWorkTools` ou `bindWorkTools`. Les trois stratégies gardent le nom
+`workModule`, `newWorkTools` ou `bindWorkTools`. Les trois stratégies gardent le nom
 `workEdit`. Le résultat contient le chemin, les SHA-256 avant/après, les
 empreintes du workspace et les références des artefacts d’intention et de fin.
 Après la vérification commune, l’éditeur relit les octets du fichier et les

@@ -79,7 +79,7 @@ proc gitChecked*(root: string, args: openArray[string]) =
     raise newException(IOError,"Cannot prepare private repair fixture repository")
 
 proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
-    editFailures: JsonNode = nil): JsonNode =
+    editFailures: JsonNode = nil, anchorFailures: JsonNode = nil): JsonNode =
   ## Join settled event, durable action, and actual committed tool message.
   ## The model cannot claim to have called tests by writing a final assertion.
   result = newJArray()
@@ -105,13 +105,18 @@ proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr,"start_line":first,"end_line":first+count-1})
           if editorMode.len > 0:
-            result[result.len-1]["anchor_count"] = %(if reply.hasKey("anchors"): reply["anchors"].len else: 0)
+            let paired = reply.hasKey("anchoredLines")
+            result[result.len-1]["anchor_count"] = %(if paired: reply["anchoredLines"].len
+              elif reply.hasKey("anchors"): reply["anchors"].len else: 0)
+            if editFailures != nil:
+              result[result.len-1]["paired_anchors"] = %paired
+              result[result.len-1]["externalized"] = %(entry.artifactId.len > 0)
         elif action.toolName.startsWith("workEdit") and reply{"status"}.getStr == "ok" and reply{"applied"}.getBool:
           result.add(%*{"kind":"edit", "ordinal":i-mark.event, "inference":inference,
             "action_id":ev.actionId,"path_sha256":sha256Hex(reply{"path"}.getStr),
             "revision":reply{"revision"}.getStr})
           if editorMode.len > 0:
-            let strategy = if editorMode == "compact": "hashline"
+            let strategy = if editorMode in ["compact","compact_inline","hashline_inline"]: "hashline"
               elif editorMode == "separate": action.toolName["workEdit".len..^1].toLowerAscii
               else: reply{"strategy"}.getStr(editorMode)
             result[result.len-1]["strategy"] = %strategy
@@ -119,10 +124,19 @@ proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
           # Only committed tool results. Contract denials are journal events,
           # and rejected writes must never enter the successful action chain.
           let reason = reply{"code"}.getStr
+          if reason == "invalid_anchor" and anchorFailures != nil:
+            let detail = reply{"anchorReason"}.getStr
+            let kind = if detail in ["syntax", "outside_file", "digest", "order",
+                "insertion_range", "operation"]: detail else: "unknown"
+            anchorFailures[kind] = %(anchorFailures{kind}.getInt + 1)
           let key = if reason in ["stale_revision", "invalid_anchor", "ambiguous_edit",
               "invalid_strategy_fields", "patch_unapplicable", "unproven_patch_target",
               "read_only_path", "limit_or_text_profile", "edit_limit", "edit_refused",
-              "apply_failed", "invalid_worktree_state", "worktree_locked"]: reason else: "other"
+              "apply_failed", "invalid_worktree_state", "worktree_locked",
+              "missing_trailing_newline", "missing_git_diff_header", "missing_unified_file_headers",
+              "hunk_line_count_mismatch", "malformed_hunk_header", "missing_hunks", "empty_patch",
+              "invalid_hunk_line_prefix", "empty_unprefixed_hunk_line", "unknown_diff_metadata",
+              "header_path_mismatch", "path_outside_mandate"]: reason else: "other"
           editFailures[key] = %(editFailures{key}.getInt + 1)
         elif action.toolName == "workCommand" and reply{"commandId"}.getStr == "verify":
           let stdout = reply{"stdout"}.getStr.strip

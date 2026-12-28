@@ -46,7 +46,7 @@ def verification_process_evidence(action):
         return {}
     result = {}
     code = action.get("exit_code")
-    if type(code) is int and code in {-1, 0, 1, 2}:
+    if type(code) is int and code in {-1, 0, 1, 2, 3}:
         result["exit_code"] = code
     status = action.get("command_status")
     if isinstance(status, str) and status in {"ok", "failed", "denied", "launch_failed",
@@ -57,9 +57,13 @@ def verification_process_evidence(action):
 
 EDIT_FAILURE_CODES = frozenset("""stale_revision invalid_anchor ambiguous_edit invalid_strategy_fields
 patch_unapplicable unproven_patch_target read_only_path limit_or_text_profile edit_limit edit_refused
-apply_failed invalid_worktree_state worktree_locked other""".split())
+apply_failed invalid_worktree_state worktree_locked other missing_trailing_newline missing_git_diff_header
+missing_unified_file_headers hunk_line_count_mismatch malformed_hunk_header missing_hunks empty_patch
+invalid_hunk_line_prefix empty_unprefixed_hunk_line unknown_diff_metadata header_path_mismatch
+path_outside_mandate""".split())
+ANCHOR_FAILURE_CODES = frozenset("syntax outside_file digest order insertion_range operation unknown".split())
 ORACLE_KINDS = frozenset("""passed tests_failed collection_failed isolation candidate_import
-reference_failed unexpected_exit timeout""".split())
+reference_failed unexpected_exit timeout unconfirmed_kill candidate_cpu_limit""".split())
 
 
 def repair_diagnostics(q, repair):
@@ -73,6 +77,11 @@ def repair_diagnostics(q, repair):
             and all(type(n) is int and 0 < n <= 128 for n in counts.values())
             and sum(counts.values()) <= 128):
         data["repair_edit_failures"] = dict(counts)
+        details = repair.get("anchor_failures", q.get("repair_anchor_failures"))
+        if (isinstance(details, dict) and details.keys() <= ANCHOR_FAILURE_CODES
+                and all(type(n) is int and 0 < n <= 128 for n in details.values())
+                and sum(details.values()) == counts.get("invalid_anchor", 0)):
+            data["repair_anchor_failures"] = dict(details)
     verdict = repair.get("hidden_verdict", q.get("repair_hidden_verdict"))
     if not isinstance(verdict, dict):
         return data
@@ -80,6 +89,9 @@ def repair_diagnostics(q, repair):
     if (isinstance(kind, str) and kind in ORACLE_KINDS and type(raw) is int and -127 <= raw <= 255
             and (control is None or type(control) is int and -127 <= control <= 255)):
         data["repair_hidden_verdict"] = dict(kind=kind, process_exit=raw, reference_exit=control)
+        wall = verdict.get("process_wall_ms")
+        if type(wall) is int and 0 <= wall <= 125000:
+            data["repair_hidden_verdict"]["process_wall_ms"] = wall
         for key in ("source_delta", "reference_delta"):
             delta = verdict.get(key)
             if (isinstance(delta, dict) and set(delta) == {"removed","added","largest_removed","largest_added"}
@@ -120,7 +132,8 @@ def question_diagnostics(q):
             **({"repair_target_count": target_count} if raw_count == target_count else {}),
             **({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),
             **{k:q.get(k) if type(q.get(k)) is bool else None for k in VERDICT_FIELDS},
-            "repair_hidden_pass": repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool else None,
+            "repair_hidden_pass": (repair.get("hidden_pass") if type(repair.get("hidden_pass")) is bool
+                and repair.get("hidden_exit_code", q.get("repair_hidden_exit_code")) in (None, 0, 1) else None),
             "repair_agent_verified_final": repair.get("agent_verified_final") if type(repair.get("agent_verified_final")) is bool else None,
             "repair_verified_edit_count": repair.get("verified_edit_count") if type(repair.get("verified_edit_count")) is int and 0<=repair["verified_edit_count"]<=(target_count if changed is None else changed) else None,
             "run_status":allowed(q.get("run_status"), RUN_STATUSES, None),
@@ -158,7 +171,7 @@ def allowed(value, choices, fallback="other"):
     return value if isinstance(value, str) and value in choices else fallback
 
 FAILURE_CLASSES = set("""none format content citation verification budget authority completion
-transport worker_exit worker_deadline prerequisite context_limit invalid_worker_receipt
+transport worker_exit worker_deadline prerequisite context_limit invalid_worker_receipt verification_inconclusive
 private_evidence_unverified auth provider_configuration usage indeterminate
 prerequisite_after_provider_request no_provider_request_observed
 job_already_started provider_credentials_rejected lane_configuration_rejected
@@ -456,6 +469,10 @@ def effective_config(result, job, plan):
                   "catalogue_token_cap": job["catalogue_token_cap"],
                   "catalogue_ranking":job.get("catalogue_ranking","stable")}
     if "editor_mode" in job: descriptor["editor_mode"] = job["editor_mode"]
+    if job.get("harness_source", "").startswith("paired_") and job["case_id"].startswith("catalogue-click-"):
+        descriptor["paired_anchors"] = job["editor_mode"].endswith("_inline")
+        descriptor["enriched_feedback"] = True
+        descriptor["artifact_threshold_bytes"] = 16384
     if "effort_mode" in job: descriptor["effort_mode"] = job["effort_mode"]
     from catalogue_multilingual_fixtures import ALL_DELEGATE_CASES, delegation_profile
     if job.get("case_id") in ALL_DELEGATE_CASES:
@@ -527,6 +544,8 @@ def trace_row(plan, job, record, output):
     steps = {q["stage"]: q for q in checks.get("steps", [])}
     actions, manifests, references, revisions, handles, paths = {}, {}, {}, {}, {}, {}
     stage_rows = []
+    unscored_click = (job["case_id"].startswith("catalogue-click-") and
+                      record.get("status") not in ("passed", "failed"))
     archive_hash = record.get("private_evidence_sha256")
     archive_path = output / "private-evidence" / (job["id"] + ".zip")
     if archive_hash and file_hash(archive_path) != archive_hash:
@@ -543,13 +562,14 @@ def trace_row(plan, job, record, output):
             if f"private/{stage}-journal.json" not in names:
                 stage_rows.append({"stage":stage,"attempted":False})
                 continue
+        unscored = q is None or unscored_click
+        passed = None if unscored else all(q.get(k) is True for k in
+                                           ("completion_pass","format_pass","content_pass","citations_pass"))
         row = {"stage":stage, "attempted":True,
-               "labels":{**question_diagnostics(q), "official_pass": None if q is None else all(q.get(k) is True for k in
-                           ("completion_pass","format_pass","content_pass","citations_pass")),
+               "labels":{**question_diagnostics(q), "official_pass": passed,
                          "completed":None if q is None else q.get("completion_pass") is True,
-                         "strict_exact": None if q is None else all(q.get(k) is True for k in
-                           ("completion_pass","format_pass","content_pass","citations_pass")),
-                         "recoverable_exact":None if q is None or "recoverable_exact" not in q else q.get("recoverable_exact") is True}}
+                         "strict_exact": passed,
+                         "recoverable_exact":None if unscored or "recoverable_exact" not in q else q.get("recoverable_exact") is True}}
         if archive_hash:
             with zipfile.ZipFile(archive_path) as archive:
                 name = f"private/{stage}-journal.json"
@@ -601,6 +621,7 @@ def trace_row(plan, job, record, output):
              **({"strategy":allowed(a.get("strategy"), {"exact","patch","hashline"})}
                  if "strategy" in a else {}),
              **({"anchor_count":integer(a.get("anchor_count"))} if "anchor_count" in a else {}),
+             **{k:a[k] for k in ("paired_anchors","externalized") if type(a.get(k)) is bool},
              "final_snapshot_match":a.get("snapshot_sha256") == (q or {}).get("repair",{}).get("final_snapshot_sha256")
                 if a.get("kind") == "verify" and a.get("passed") is True else None}
             for a in ((q or {}).get("repair") or {}).get("actions",[])]
@@ -677,9 +698,9 @@ def trace_row(plan, job, record, output):
             **({"qualification_detail":qualification_detail(record.get("qualification_detail"))}
                if qualification_detail(record.get("qualification_detail")) else {}),
             "metrics":{k:integer(metrics.get(k)) for k in METRICS},
-            "labels":{"official_pass":record.get("status")=="passed",
-                      "authority":authority, "strict_exact":None if "quality_success" not in checks else authority and checks.get("quality_success") is True,
-                      "recoverable_exact":None if "recoverable_quality_success" not in checks else authority and checks.get("recoverable_quality_success") is True},
+            "labels":{"official_pass":None if unscored_click else record.get("status")=="passed",
+                      "authority":authority, "strict_exact":None if unscored_click or "quality_success" not in checks else authority and checks.get("quality_success") is True,
+                      "recoverable_exact":None if unscored_click or "recoverable_quality_success" not in checks else authority and checks.get("recoverable_quality_success") is True},
             "stages": stage_rows, **({"delegated_children":delegated} if delegated else {})}
 
 def compact_comparison(report):

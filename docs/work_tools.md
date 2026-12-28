@@ -4,8 +4,9 @@
 
 
 File, edit, and command tools are available independently of the Code Zero and
-Deep applications and their demonstrators. The public namespace
-`nimagent/tools/work_tools` is optional; `import nimagent` alone does not load it.
+Deep applications and their demonstrators. On development main the standard
+workspace-enabled profile exposes `workModule` and `WorkToolLimits` through
+`import nimagent`. The host chooses which tools to attach.
 No third-party Nim package, SQL database, or external service is required.
 
 ```nim
@@ -198,12 +199,36 @@ The change happens between two runs. The model always receives a single
 | `esHashline` | `edits` | 1 to 128 ordered operations on the read revision |
 | `esDeclared` | `strategy` and fields of the chosen format | One concrete edit per call |
 
-In Hashline, `workRead.anchors` contains one anchor per fully rendered line, in
+By default, `workRead.anchors` contains one anchor per fully rendered line, in
 content order. An anchor associates the line number (1-based) with the first
 eight hexadecimal digits of the SHA-256 of the line bytes before LF. CR, if
 present, is part of those bytes. The number distinguishes duplicates and digest
 collisions. The full revision binds all anchors to the same file state. For an
 empty file, the first page provides an empty anchor.
+
+### Read each anchor next to its source
+
+On development main the host can select this presentation on the work module.
+The model still calls `workRead` with the same arguments.
+
+```nim
+import nimagent
+
+let edits = workModule("./workspace", @["src/main.py"], strategy = esHashline,
+  limits = WorkToolLimits(pairedAnchors: true, enrichedFeedback: true))
+```
+
+`anchoredLines` replaces `content` and `anchors` with a list of
+`[anchor, text]` pairs. Copy the first element directly into `first` or
+`last`. The second preserves indentation and any CR. The optional
+`partialLine` carries the remaining UTF-8 bytes without an anchor, including
+any separating LF. Joining the texts with LF and appending that suffix
+reconstructs the source excerpt. `returnedBytes` counts source bytes.
+Revision checks and read limits still apply. A rejected anchor never
+triggers an automatic rewrite. Enriched feedback adds `anchorReason` to
+identify syntax, file bounds, digest, ordering and operation errors.
+
+### Replace or insert
 
 Each operation contains `op`, `first`, `last`, and `text`. `replace` replaces
 the inclusive interval of the two anchors, including the terminator of the last
@@ -283,7 +308,7 @@ reserved protocol, its oracles, and a keyless preparation. It relies on
 ## Edit feedback and experimental publication
 
 The host enables enriched feedback with `limits.enrichedFeedback = true` in
-`newWorkTools` or `bindWorkTools`. The three strategies keep the name
+`workModule`, `newWorkTools` or `bindWorkTools`. The three strategies keep the name
 `workEdit`. The result contains the path, before/after SHA-256, workspace
 fingerprints, and references to the intent and end artifacts.
 After the common verification, the editor rereads the file bytes and compares
