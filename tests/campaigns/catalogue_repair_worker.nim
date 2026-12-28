@@ -78,7 +78,8 @@ proc gitChecked*(root: string, args: openArray[string]) =
   if response.launchFailed or response.timedOut or response.exitCode != 0:
     raise newException(IOError,"Cannot prepare private repair fixture repository")
 
-proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode =
+proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = "",
+    editFailures: JsonNode = nil): JsonNode =
   ## Join settled event, durable action, and actual committed tool message.
   ## The model cannot claim to have called tests by writing a final assertion.
   result = newJArray()
@@ -114,6 +115,15 @@ proc missionReceipts*(agent: Agent, mark: AgentMark, editorMode = ""): JsonNode 
               elif editorMode == "separate": action.toolName["workEdit".len..^1].toLowerAscii
               else: reply{"strategy"}.getStr(editorMode)
             result[result.len-1]["strategy"] = %strategy
+        elif action.toolName.startsWith("workEdit") and editFailures != nil:
+          # Only committed tool results. Contract denials are journal events,
+          # and rejected writes must never enter the successful action chain.
+          let reason = reply{"code"}.getStr
+          let key = if reason in ["stale_revision", "invalid_anchor", "ambiguous_edit",
+              "invalid_strategy_fields", "patch_unapplicable", "unproven_patch_target",
+              "read_only_path", "limit_or_text_profile", "edit_limit", "edit_refused",
+              "apply_failed", "invalid_worktree_state", "worktree_locked"]: reason else: "other"
+          editFailures[key] = %(editFailures{key}.getInt + 1)
         elif action.toolName == "workCommand" and reply{"commandId"}.getStr == "verify":
           let stdout = reply{"stdout"}.getStr.strip
           let passed = reply{"status"}.getStr == "ok" and reply{"exitCode"}.getInt(-1) == 0 and

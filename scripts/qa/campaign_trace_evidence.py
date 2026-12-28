@@ -55,6 +55,40 @@ def verification_process_evidence(action):
     return result
 
 
+EDIT_FAILURE_CODES = frozenset("""stale_revision invalid_anchor ambiguous_edit invalid_strategy_fields
+patch_unapplicable unproven_patch_target read_only_path limit_or_text_profile edit_limit edit_refused
+apply_failed invalid_worktree_state worktree_locked other""".split())
+ORACLE_KINDS = frozenset("""passed tests_failed collection_failed isolation candidate_import
+reference_failed unexpected_exit timeout""".split())
+
+
+def repair_diagnostics(q, repair):
+    """Idempotent projection from internal receipts or an already filtered summary."""
+    data = {}
+    code = repair.get("hidden_exit_code", q.get("repair_hidden_exit_code"))
+    if type(code) is int and -1 <= code <= 255:
+        data["repair_hidden_exit_code"] = code
+    counts = repair.get("edit_failures", q.get("repair_edit_failures"))
+    if (isinstance(counts, dict) and counts.keys() <= EDIT_FAILURE_CODES
+            and all(type(n) is int and 0 < n <= 128 for n in counts.values())
+            and sum(counts.values()) <= 128):
+        data["repair_edit_failures"] = dict(counts)
+    verdict = repair.get("hidden_verdict", q.get("repair_hidden_verdict"))
+    if not isinstance(verdict, dict):
+        return data
+    kind, raw, control = (verdict.get(k) for k in ("kind", "process_exit", "reference_exit"))
+    if (isinstance(kind, str) and kind in ORACLE_KINDS and type(raw) is int and -127 <= raw <= 255
+            and (control is None or type(control) is int and -127 <= control <= 255)):
+        data["repair_hidden_verdict"] = dict(kind=kind, process_exit=raw, reference_exit=control)
+        for key in ("source_delta", "reference_delta"):
+            delta = verdict.get(key)
+            if (isinstance(delta, dict) and set(delta) == {"removed","added","largest_removed","largest_added"}
+                    and all(type(n) is int and 0 <= n <= 64 * 1024**2 for n in delta.values())
+                    and all(delta["largest_" + side] <= delta[side] for side in ("removed", "added"))):
+                data["repair_hidden_verdict"][key] = dict(delta)
+    return data
+
+
 def question_diagnostics(q):
     """Fixed vocabulary only; missing evidence remains null, not failure."""
     q = q or {}
@@ -80,7 +114,8 @@ def question_diagnostics(q):
                    all(type(shell[k]) is int and 0 <= shell[k] <= 64 for k in shell_keys) and
                    shell["successful"] <= shell["native"] <= shell["completed"] and
                    shell["native"] + shell["denied"] <= shell["completed"])
-    return {**({"repair_shell": dict(shell)} if valid_shell else {}),
+    return {**repair_diagnostics(q, repair),
+            **({"repair_shell": dict(shell)} if valid_shell else {}),
             **({"repair_changed_files": changed} if changed is not None else {}),
             **({"repair_target_count": target_count} if raw_count == target_count else {}),
             **({"repair_target_diagnostics": target_diag} if target_diag is not None else {}),

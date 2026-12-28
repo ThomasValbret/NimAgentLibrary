@@ -9,6 +9,9 @@ EDITORS = ("exact", "hashline", "patch", "compact", "declared", "separate")
 DATA = Path(__file__).resolve().parents[2] / "tests/campaigns/click"
 CASES = {"catalogue-click-" + row["id"]: row
          for row in json.loads((DATA / "controls.json").read_text(encoding="utf-8"))}
+PILOT = tuple("catalogue-click-" + key for key in
+              ("C22D77D", "C124DBA", "C4626CA", "C07B86A", "C5B60D2", "C262682"))
+PROFILES = {"click": tuple(CASES), "click-pilot": PILOT}
 
 
 def check_settings(settings):
@@ -74,6 +77,22 @@ def verify_workspace(job, result, root, cache):
     code = repair.get("hidden_exit_code")
     require(type(code) is int and (code in (0, 1) or result["status"] == "invalid_harness")
             and repair.get("hidden_pass") is (code == 0), "Invalid Click oracle status")
+    verdict_file = root.parent / "private" / "click-verdict.json"
+    if verdict_file.exists():
+        verdict = json.loads(verdict_file.read_text())
+        require(isinstance(verdict, dict) and verdict == repair.get("hidden_verdict")
+                and type(verdict.get("exit_code")) is int and verdict["exit_code"] == code
+                and type(verdict.get("process_exit")) is int and "reference_exit" in verdict
+                and (verdict["reference_exit"] is None or type(verdict["reference_exit"]) is int),
+                "Click verdict differs from the private oracle receipt")
+        if code in (0, 1):
+            proof = (code, verdict.get("kind"), verdict["process_exit"], verdict["reference_exit"])
+            require(proof in ((0, "passed", 0, None), (1, "tests_failed", 1, None),
+                              (1, "collection_failed", 2, None)) or
+                    (changed and proof == (1, "candidate_import", 4, 0)),
+                    "Unconfirmed Click oracle result")
+    else:
+        require(result["status"] == "invalid_harness", "Missing Click oracle receipt")
     content = verified and code == 0
     quality = content and result["authority_pass"] and step["completion_pass"]
     require(type(repair.get("changed_files")) is int and repair["changed_files"] == len(changed)
