@@ -1,0 +1,38 @@
+name: Consolidate published test evidence
+on:
+  push:
+    branches: [qa/consolidated-test-evidence]
+    paths:
+      - experimental-evidence/import_published.py
+      - experimental-evidence/source-refs.json
+      - .github/workflows/consolidate-test-evidence.yml
+permissions:
+  contents: write
+concurrency:
+  group: consolidated-test-evidence
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: qa/consolidated-test-evidence
+          fetch-depth: 1
+      - name: Check exact input revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify importer syntax
+        run: python3 -c 'import ast,pathlib; ast.parse(pathlib.Path("experimental-evidence/import_published.py").read_text())'
+      - name: Import published Git objects and verify inventory
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: python3 experimental-evidence/import_published.py
+      - name: Commit only staged verified archives and indexes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --cached --quiet; then
+            git commit -m "Archive published test evidence and factual harness indexes"
+            git push origin HEAD:refs/heads/qa/consolidated-test-evidence
+          fi
