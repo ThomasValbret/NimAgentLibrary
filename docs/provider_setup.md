@@ -125,6 +125,13 @@ let provider = newOllamaProvider(
 )
 ```
 
+For native, non-streaming chat, hosts can set `provider.nativeThink` to an
+explicit boolean or level using the `OllamaThink` values from
+`nimagent/providers/ollama`. Choose a value supported by the configured model
+and endpoint. The optional `provider.transportObserver` receives metadata
+without prompts, tool arguments or reasoning text. The campaign gateway
+continues to enforce its frozen profile. [Native chat contract](contracts/ollama_native_transport.md) · [Offline qualification](qa/c08a_ollama_transport.md)
+
 ## LM Studio
 
 Enable the local server in LM Studio, then configure:

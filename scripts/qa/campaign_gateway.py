@@ -276,10 +276,45 @@ def _provider_error(response_bytes, api_key):
         return sanitized_provider_error(None)
 
 
+def _field_shape(message, field):
+    if field not in message:
+        return {"type": "absent"}
+    value = message[field]
+    if type(value) is str:
+        # Count bytes without accepting a malformed surrogate as a payload.
+        return {"type": "string", "bytes": len(value.encode("utf-8", errors="surrogatepass"))}
+    return {"type": {type(None): "null", bool: "boolean", int: "integer"}.get(type(value), "other")}
+
+
+def _ollama_response_metadata(response, model):
+    message = response.get("message")
+    if type(message) is not dict:
+        message = {}
+    calls = message.get("tool_calls")
+    done = response.get("done")
+    reason = response.get("done_reason")
+    known_reasons = ("stop", "length", "max_tokens", "model_context_window_exceeded", "tool_calls")
+    if type(reason) is str:
+        reason = reason.strip().lower()
+    counters = {}
+    for key in ("prompt_eval_count", "eval_count"):
+        counters[key] = {"type": _field_shape(response, key)["type"]}
+        if type(response.get(key)) is int and response[key] >= 0:
+            counters[key]["value"] = response[key]
+    return {
+        "done": done if type(done) is bool else None,
+        "finish": reason if reason in known_reasons else ("absent" if "done_reason" not in response else "other"),
+        "model_matches": response.get("model") == model if type(response.get("model")) is str else None,
+        "tool_calls": len(calls) if type(calls) is list else 0,
+        "fields": {key: _field_shape(message, key) for key in ("content", "thinking", "reasoning_content")},
+        "counters": counters,
+    }
+
+
 class Gateway:
     """One fresh job, one local capability token, one credential-owning host."""
 
-    def __init__(self, ledger, lane, job_id, api_key, *, timeout_seconds=60, _transport=None):
+    def __init__(self, ledger, lane, job_id, api_key, *, timeout_seconds=60, _transport=None, transport_observer=None):
         validate_lane(lane)
         self.ledger = ledger
         job = ledger._job(job_id)
@@ -290,6 +325,7 @@ class Gateway:
         self._api_key = _key(api_key)
         self._timeout_seconds = _timeout(timeout_seconds)
         self._transport = _transport
+        self._transport_observer = transport_observer if lane["protocol"] == "ollama_chat" else None
         self.token = "nimagent-local-" + secrets.token_urlsafe(32)
         self.endpoint = None
         self.last_failure = None
@@ -299,6 +335,14 @@ class Gateway:
         self.performance = {key: [] for key in ("ledger_reserve_ms", "provider_ms", "ledger_finish_ms")}
         self._ordinal = 0
         self._server = self._thread = None
+
+    def _observe_transport(self, stage, **fields):
+        if self._transport_observer is None:
+            return
+        try:
+            self._transport_observer({"stage": stage, **fields})
+        except Exception:
+            pass  # An observer cannot veto a request or change its verdict.
 
     @property
     def receipts(self):
@@ -383,8 +427,14 @@ class Gateway:
                     body = canonical(data).encode()
                 except Exception:
                     owner.last_failure = "invalid_request"
+                    owner._observe_transport("not_sent", reason="request_outside_frozen_policy")
                     self._error(400, "request_outside_frozen_policy")
                     return
+                if owner._transport_observer is not None:
+                    owner._observe_transport("validated", think="omitted" if "think" not in data else data["think"],
+                                             stream=data["stream"], messages=len(data["messages"]),
+                                             tools=len(data.get("tools", [])), num_ctx=data["options"]["num_ctx"],
+                                             num_predict=data["options"]["num_predict"])
                 if owner.operator_guard is not None and owner.operator_guard():
                     owner.last_failure = "operator_excluded"
                     self._error(409, "operator_excluded")
@@ -427,6 +477,7 @@ class Gateway:
                         owner.job_id, next_ordinal, hashlib.sha256(body).hexdigest())
                     owner._ordinal = next_ordinal
                 except BudgetError as refusal:
+                    owner._observe_transport("not_sent", reason="reservation_refused")
                     if str(refusal) == "lane_configuration_rejected":
                         owner.last_failure = "configuration"
                         self._error(409, "lane_configuration_rejected")
@@ -440,6 +491,7 @@ class Gateway:
                 attempt_id = reservation["attempt_id"]
                 status = None
                 reason = "transport_unknown"
+                owner._observe_transport("post_attempt", ordinal=next_ordinal)
                 try:
                     suffix = "/chat/completions" if owner.lane["protocol"] == "openai_chat" else "/chat"
                     status, response_bytes = owner.timed("provider_ms", _request, "POST", owner.lane["base_url"] + suffix, body,
@@ -449,6 +501,7 @@ class Gateway:
                         reason = "http_error"
                         diagnostic = _provider_error(response_bytes, owner._api_key)
                         configuration = status in CONFIGURATION_HTTP_STATUSES
+                        owner._observe_transport("settlement", ordinal=next_ordinal, settled=False)
                         owner.last_failure = "auth" if status in (401, 403) else "configuration" if configuration else "transport"
                         owner.timed("ledger_finish_ms", owner.ledger.finish, attempt_id, http_status=status, reason=reason, provider_error=diagnostic)
                         self._error(status if configuration or status in (401, 403) else 502,
@@ -460,8 +513,13 @@ class Gateway:
                     if _contains(response, owner._api_key):
                         reason = "secret_in_response"
                         raise GatewayError(reason)
+                    if owner._transport_observer is not None:
+                        owner._observe_transport("response", ordinal=next_ordinal, http_status=status,
+                                                 **_ollama_response_metadata(response, owner.lane["model"]))
                     usage, response_id = _usage(owner.lane, response)
                     receipt = owner.timed("ledger_finish_ms", owner.ledger.finish, attempt_id, http_status=status, usage=usage, response_id=response_id)
+                    owner._observe_transport("settlement", ordinal=next_ordinal,
+                                             settled=receipt["status"] == "settled")
                     if receipt["status"] != "settled":
                         owner.last_failure = "usage"
                         self._error(502, "provider_usage_unverified")
@@ -472,6 +530,7 @@ class Gateway:
                     return
                 except Exception:
                     release()
+                    owner._observe_transport("settlement", ordinal=next_ordinal, settled=False)
                     owner.last_failure = "transport" if reason == "transport_unknown" else "invalid_response"
                     try:
                         if next(row for row in owner.receipts if row["attempt_id"] == attempt_id)["status"] == "reserved":

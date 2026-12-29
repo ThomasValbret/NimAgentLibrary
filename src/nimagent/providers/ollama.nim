@@ -15,11 +15,13 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/http_compat
-import std/[options, strformat, strutils]
+import std/[options, sets, strformat, strutils]
 import ../messages
 import ../core/config
 import ./base
 import ./openai_compatible
+import ./ollama_metadata
+export ollama_metadata
 
 type
   OllamaProvider* = ref object of OpenAIProvider
@@ -27,6 +29,8 @@ type
     maxRetries*: int
     numCtx*: int
     numThreads*: int ## Positive values limit native chat inference threads.
+    nativeThink*: OllamaThink ## Explicit native override. The host chooses a compatible endpoint.
+    transportObserver*: OllamaTransportObserver ## Optional payload-free telemetry for native chat.
 
 const
   OLLAMA_CLOUD_URL* = "https://ollama.com/api"
@@ -132,7 +136,8 @@ proc buildOllamaChatRequestBody*(
   stream: bool = false,
   numCtx: int = DEFAULT_OLLAMA_NUM_CTX,
   opts: GenerationOptions = defaultGenerationOptions(),
-  numThreads = 0
+  numThreads = 0,
+  think = otDefault
 ): JsonNode =
   let effCtx = if numCtx > 0: numCtx else: DEFAULT_OLLAMA_NUM_CTX
   var ollamaOpts = %*{
@@ -156,8 +161,16 @@ proc buildOllamaChatRequestBody*(
     "options": ollamaOpts
   }
 
-  if opts.reasoningEffort == "none":
-    result["think"] = %false
+  if opts.reasoningEffort == "none" and think notin {otDefault, otFalse}:
+    raise newException(ValueError, "Conflicting native think and reasoningEffort options")
+  case think
+  of otDefault:
+    if opts.reasoningEffort == "none": result["think"] = %false
+  of otFalse: result["think"] = %false
+  of otTrue: result["think"] = %true
+  of otLow: result["think"] = %"low"
+  of otMedium: result["think"] = %"medium"
+  of otHigh: result["think"] = %"high"
 
   if opts.responseSchema != nil:
     result["format"] = opts.responseSchema
@@ -167,7 +180,7 @@ proc buildOllamaChatRequestBody*(
   if not toolsSchema.isNil and toolsSchema.kind == JArray and toolsSchema.len > 0:
     result["tools"] = toolsSchema
 
-proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
+proc parseNativeResponse(jsonResp: JsonNode, history: openArray[Message]): Message =
   if jsonResp.kind == JObject and jsonResp.hasKey("error"):
     let errNode = jsonResp["error"]
     let errMsg =
@@ -179,11 +192,18 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
   if jsonResp.kind == JObject and jsonResp.hasKey("choices"):
     return parseOpenAIChatResponse(jsonResp)
 
+  let done = jsonResp{"done"}
+  if done != nil and (done.kind != JBool or not done.getBool):
+    raise newException(ValueError, "Ollama native chat response is not terminal")
+  let input = nativeCounter(jsonResp{"prompt_eval_count"})
+  let output = nativeCounter(jsonResp{"eval_count"})
   var present: set[UsageCounter]
-  for (key, counter) in [("prompt_eval_count", ucInput), ("eval_count", ucOutput)]:
-    if jsonResp{key} != nil and jsonResp[key].kind == JInt: present.incl(counter)
-  let pTok = jsonResp{"prompt_eval_count"}.getInt(0)
-  let cTok = jsonResp{"eval_count"}.getInt(0)
+  if input.isSome: present.incl(ucInput)
+  if output.isSome: present.incl(ucOutput)
+  let pTok = input.get(0)
+  let cTok = output.get(0)
+  if pTok > high(int) - cTok:
+    raise newException(ValueError, "Ollama native chat usage exceeds integer range")
   let doneReason = jsonResp{"done_reason"}.getStr("")
 
   result = Message(protocol:"ollama.chat",
@@ -206,19 +226,43 @@ proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
     if replyMsg.hasKey("content") and replyMsg["content"].kind == JString:
       result.content = replyMsg["content"].getStr()
     if replyMsg.hasKey("tool_calls") and replyMsg["tool_calls"].kind == JArray:
-      for idx, tc in replyMsg["tool_calls"].elems:
+      let calls = replyMsg["tool_calls"]
+      var reserved, explicitIds: HashSet[string]
+      for msg in history:
+        if msg.toolCallId.len > 0: reserved.incl(msg.toolCallId)
+        for previous in msg.toolCalls:
+          if previous.id.len > 0: reserved.incl(previous.id)
+      for tc in calls:
+        let id = tc{"id"}.getStr("")
+        if id.len > 0:
+          if id in explicitIds:
+            raise newException(ValueError, "Duplicate tool call identifier in Ollama response")
+          explicitIds.incl(id)
+          reserved.incl(id)
+      for idx, tc in calls.elems:
         if tc.kind != JObject or (tc.hasKey("type") and tc["type"].getStr != "function"):
           raise newException(ValueError,"Unsupported Ollama tool call")
         let fnNode =
           if tc.hasKey("function") and tc["function"].kind == JObject: tc["function"]
           else: tc
         let rawId = tc{"id"}.getStr("")
-        let effId = if rawId.len > 0: rawId else: "ollama_tc_" & $(idx + 1)
+        var effId = rawId
+        if effId.len == 0:
+          let stem = "ollama_tc_" & $(idx + 1)
+          effId = stem
+          var suffix = 1
+          while effId in reserved:
+            effId = stem & "_" & $suffix
+            inc suffix
+          reserved.incl(effId)
         result.toolCalls.add(ToolCall(
           id: effId,
           name: fnNode{"name"}.getStr(""),
           arguments: extractToolArgString(fnNode{"arguments"})
         ))
+
+proc parseOllamaChatResponse*(jsonResp: JsonNode): Message =
+  parseNativeResponse(jsonResp, [])
 
 proc syncOllamaOptions(provider: OllamaProvider) =
   provider.options.temperature = some(provider.temperature)
@@ -259,30 +303,36 @@ method generate*(
   defer: client.close()
 
   let opts = snapshotGenerationOptions(requestOptions)
+  let observer = provider.transportObserver
+  let model = provider.model
   let body = buildOllamaChatRequestBody(
-    model = provider.model,
+    model = model,
     messages = messages,
     toolsSchema = toolsSchema,
     forceJson = forceJson,
     stream = false,
     numCtx = provider.numCtx,
     numThreads = provider.numThreads,
-    opts = opts
+    opts = opts,
+    think = provider.nativeThink
   )
   let apiUrl = provider.resolveOllamaApiUrl("/api/chat")
+  let sendId = newProviderSendId("ollama")
+  observer.observeOllamaRequest(sendId, body)
   let response = await client.postWithRetry(
     apiUrl,
     $body,
     headers = provider.ollamaAuthHeaders(),
     timeoutMs = opts.timeoutMs,
     maxRetries = opts.maxRetries,
-    attemptObserver = opts.attemptObserver,
+    attemptObserver = observer.ollamaAttemptObserver(sendId, opts.attemptObserver),
     sendRegistry = (if opts.sendRegistry != nil: opts.sendRegistry else: provider.sendRegistry),
-    sendId = newProviderSendId("ollama")
+    sendId = sendId
   )
   if response.is2xx:
     let jsonResp = parseJson(response.body)
-    return parseOllamaChatResponse(jsonResp)
+    observer.observeOllamaResponse(sendId, model, jsonResp)
+    return parseNativeResponse(jsonResp, messages)
   else:
     raise newException(ValueError, fmt"API Error: HTTP {response.code} - {response.body}")
 
