@@ -1,0 +1,112 @@
+{
+  "portee": "Fichiers publics, sélection détaillée dans confidentialite.md. Comptages de formes sur octets, sans publication des correspondances.",
+  "groupes": {
+    "O549_traces": {
+      "fichiers": 1,
+      "octets_lus": 8258168,
+      "lignes_gzip": 144,
+      "occurrences": {},
+      "fichiers_signales": {},
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {}
+    },
+    "O549_autres": {
+      "fichiers": 15,
+      "octets_lus": 1792564,
+      "lignes_gzip": 0,
+      "occurrences": {},
+      "fichiers_signales": {},
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {}
+    },
+    "O_historique_traces": {
+      "fichiers": 33,
+      "octets_lus": 1479463189,
+      "lignes_gzip": 16369,
+      "occurrences": {},
+      "fichiers_signales": {},
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {}
+    },
+    "O_historique_autres": {
+      "fichiers": 403,
+      "octets_lus": 255120624,
+      "lignes_gzip": 0,
+      "occurrences": {},
+      "fichiers_signales": {},
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {}
+    },
+    "legacy_autres": {
+      "fichiers": 6587,
+      "octets_lus": 33987748,
+      "lignes_gzip": 0,
+      "occurrences": {
+        "contenu_litteral": 9475,
+        "courriel": 26,
+        "chemin_personnel": 1884,
+        "marqueur": 4
+      },
+      "fichiers_signales": {
+        "contenu_litteral": 2864,
+        "courriel": 3,
+        "chemin_personnel": 733,
+        "marqueur": 1
+      },
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {}
+    },
+    "legacy_journaux": {
+      "fichiers": 2475,
+      "octets_lus": 36798226,
+      "lignes_gzip": 0,
+      "occurrences": {
+        "chemin_personnel": 1209,
+        "contenu_litteral": 10464,
+        "marqueur": 34
+      },
+      "fichiers_signales": {
+        "chemin_personnel": 360,
+        "contenu_litteral": 1374,
+        "marqueur": 20
+      },
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {
+        "Invalid control character at": 18,
+        "Expecting property name enclosed in double quotes": 1
+      }
+    },
+    "qa_autres": {
+      "fichiers": 84,
+      "octets_lus": 2134640,
+      "lignes_gzip": 0,
+      "occurrences": {
+        "contenu_litteral": 1781,
+        "courriel": 26,
+        "chemin_personnel": 3
+      },
+      "fichiers_signales": {
+        "contenu_litteral": 23,
+        "courriel": 3,
+        "chemin_personnel": 2
+      },
+      "alertes_formes_longues": [],
+      "erreurs_journaux": {}
+    }
+  },
+  "controle_prefixe_journaux": {
+    "occurrences": 16,
+    "marqueurs_entiers": 16,
+    "fichiers": 2
+  },
+  "controle_V2C": {
+    "indices_base_zero": [
+      49,
+      50,
+      51,
+      52
+    ],
+    "occurrences": 8,
+    "marqueurs_entiers": 8
+  }
+}
