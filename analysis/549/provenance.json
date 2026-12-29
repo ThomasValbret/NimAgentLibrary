@@ -1,0 +1,476 @@
+{
+  "id": "O549",
+  "date": "2026-12-29T01:35:26.624Z",
+  "campagne": "catalogue-c05g-edc6b705c0d0-e02302792b53",
+  "base_gel": "3783dfb7329ff3ece5475fa0d3946a0b5fa810ac",
+  "base_analyse": "69a360189491b4ce7fa4c26c751ed8e64ea9c440",
+  "nature": "Supplément local indépendant des références historiques. Aucun verdict modifié.",
+  "omnitest": {
+    "depot": "ThomasValbret/Omnitest",
+    "revision": "3e20960aef3981ed622943b747f664f8a3a58393",
+    "version": "0.7.2",
+    "repertoire": "runs/run-20261229T013526-26a2b1ee94a487ab",
+    "arbre": "572fd2b02fe4c34c57a589d544171c6598bda51e",
+    "empreinte_selection": "83b306cbd088aa2ddab24ef9a9f0685c98f63083f0d018145d1d04c4d4a0b1c4",
+    "pieces": [
+      {
+        "chemin": "errorcard.json",
+        "octets": 1891,
+        "sha256": "3b2250a02f7f15cf225eabad371f130eefeda8bc5a78740aa246e0bd45f293f7",
+        "rang_manifeste": null
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-comparison.json",
+        "octets": 1029306,
+        "sha256": "702d0f7ec73f3124d503385b61e7bb012164d2875e0a651bc930379ad90d16c0",
+        "rang_manifeste": 1
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-decision-diagnostics.json",
+        "octets": 411344,
+        "sha256": "04b7ab91f44668ed979a1c477a5c86ca4a7c260028fc0aa096972f3a4ae31346",
+        "rang_manifeste": 2
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-diagnostic.json",
+        "octets": 235,
+        "sha256": "89342877f9202547ac98529e60ff7cfd70e08179c37a55c2d1417c1d82c0742a",
+        "rang_manifeste": 3
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-family-transfer.json",
+        "octets": 307,
+        "sha256": "bdc30557e9738029789f8e1f1574dc6dfeff640cd20287510903455b4f7bea92",
+        "rang_manifeste": 4
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-navigation-diagnostics.json",
+        "octets": 65774,
+        "sha256": "4f3ffe466e31f6e8b60c6c60a6b6d91647f72b9216f652c286a64ab11e324992",
+        "rang_manifeste": 5
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-performance.json",
+        "octets": 100980,
+        "sha256": "e8abf9761427e9d151057370820e695be36a709cb2ecd996d62a4a462a1cfd72",
+        "rang_manifeste": 6
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-summary.json",
+        "octets": 136986,
+        "sha256": "46d623ce4cf15e3e060368f1b21768ed713c4b0a1bd900af08d1cd8353441045",
+        "rang_manifeste": 7
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-tradeoffs.json",
+        "octets": 215,
+        "sha256": "5c5fc028ae9eef5a4d3c2d621b57bd1473bbfb6f2f42f00e112aab11cb9b7481",
+        "rang_manifeste": 8
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/catalogue-trajectory-contrasts.json",
+        "octets": 226,
+        "sha256": "c1795d9b455e231590ad587ccb9391d49fd3ed0746c7c422352c778e30b18fff",
+        "rang_manifeste": 9
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/2/harness-structures.json",
+        "octets": 37738,
+        "sha256": "07bb9e10f4ccaa02287d42c3c8625c30167bd898c73b9c8234d67ae46e32b096",
+        "rang_manifeste": 10
+      },
+      {
+        "chemin": "evidence/attempt-20261229T013526-42f04c47c8eae747/3/catalogue-trajectories.jsonl.gz",
+        "octets": 750034,
+        "sha256": "4b0880a9b1f0849b3029cca12f47a80d6bb9a3a37f09c60e1f020ae2df429693",
+        "rang_manifeste": 11
+      },
+      {
+        "chemin": "evidence/manifest.json",
+        "octets": 2535,
+        "sha256": "3c093378700e2829d54852a9624b243884bd5b3aa2374a5a8ba2e4060c8bc72f",
+        "rang_manifeste": null
+      },
+      {
+        "chemin": "junit.xml",
+        "octets": 491,
+        "sha256": "25619086cf63bf1dbea2d626cc90af7cfd3bd76bb9a381ce4fafc15497df0256",
+        "rang_manifeste": null
+      },
+      {
+        "chemin": "report.json",
+        "octets": 3231,
+        "sha256": "9ae0f7e2ec7e4060350064e679474e2100ab0fe071ba2c98f6f714869ad74746",
+        "rang_manifeste": null
+      },
+      {
+        "chemin": "report.md",
+        "octets": 1305,
+        "sha256": "1aa80ec543166ed1d36803cee79a1175c457cb254c9ef5ebed90e1a0dbb4aaf7",
+        "rang_manifeste": null
+      }
+    ]
+  },
+  "nimagent": {
+    "depot": "ThomasValbret/NimAgentLibrary",
+    "sdk_sha": "edc6b705c0d0b56aca32a5ab28aca4d4146603fa",
+    "harness_sha": "edc6b705c0d0b56aca32a5ab28aca4d4146603fa",
+    "arbre": "225678ab2179940820ae8cdc36b33e4d84e4a384",
+    "selection": [
+      "AGENTS.md",
+      ".omnitest.json",
+      "docs/qa/c07j_click_read_window.md",
+      "src/",
+      "scripts/qa/",
+      "tests/campaigns/"
+    ],
+    "blobs": 643,
+    "empreinte_selection": "92ff52d97acde1b2950271fe11a22855067aff976106187f9c626788ab1af851",
+    "comparaison_O547": {
+      "ancien": "0dc23c0b551b6d9ed67cb4e72728816244189c16",
+      "identiques": 630,
+      "differents": [
+        "scripts/qa/campaign_catalogue.py",
+        "scripts/qa/campaign_trace_evidence.py",
+        "scripts/qa/click_panel.py",
+        "src/nimagent/tools/work_tools.nim",
+        "tests/campaigns/catalogue_repair_worker.nim",
+        "tests/campaigns/click/registry.nim",
+        "tests/campaigns/click_worker.nim",
+        "tests/campaigns/self_service_common.nim"
+      ],
+      "nouveaux": [
+        "docs/qa/c07j_click_read_window.md",
+        "tests/campaigns/click/paired_compact_inline_reserve.nim",
+        "tests/campaigns/click/paired_compact_inline_window.nim",
+        "tests/campaigns/click/paired_exact_reserve.nim",
+        "tests/campaigns/click/paired_exact_window.nim"
+      ],
+      "limite": "Chemins de la sélection O549 seulement, hors suppressions."
+    }
+  },
+  "empreinte_regle": "SHA-256 de la concaténation en ordre des chemins relatifs au dépôt (tri par composants), UTF-8, NUL, SHA-256 binaire du fichier. O inclut runs et son dossier.",
+  "plan_sha256": "e6dc4e27218109390bbe0a126bcb982ccb732b409f95e529c4ba2d3194a143f3",
+  "statut": "failed",
+  "conditions": {
+    "modeles": [
+      "deepseek-v4.1-flash:1017",
+      "gemma4:31b",
+      "glm-5.3-flash",
+      "mimo-v2.6-pro"
+    ],
+    "modes": [
+      "compact_inline",
+      "compact_inline_reserve",
+      "compact_inline_window",
+      "exact",
+      "exact_reserve",
+      "exact_window"
+    ],
+    "cas": [
+      "catalogue-click-C124DBA",
+      "catalogue-click-C22D77D",
+      "catalogue-click-C4626CA"
+    ],
+    "repetitions": [
+      1,
+      2
+    ],
+    "placement": "omit",
+    "architecture": "react",
+    "concurrence": 10,
+    "sortie_prevue": 16384,
+    "contexte": 131072,
+    "pas": 32,
+    "outils": 64,
+    "source": "docs/qa/c07j_click_read_window.md, catalogue-comparison.json et harness_descriptor"
+  },
+  "palier": "T1 pour les trajectoires symboliques exploitables, pas de capture HTTP. L104 partielle, L141–144 non lancées.",
+  "resume": {
+    "accounted_usd_micros": 18341589,
+    "blocked_reasons": {
+      "budget": 1,
+      "cost_limit_exhausted": 4
+    },
+    "final_object_statuses": {
+      "unobserved": 140
+    },
+    "mission_navigation": {
+      "all_reads": 0,
+      "normalized_content_without_reads": 0,
+      "observed": 0,
+      "zero_reads": 0
+    },
+    "normalization_statuses": {
+      "unobserved": 140
+    },
+    "physical_posts": 2518,
+    "planned": 144,
+    "recoverable_pass": 9,
+    "repair_agent_verified": 29,
+    "repair_hidden_pass": 17,
+    "repair_observed": 140,
+    "run_codes": {
+      "finalization_tool_call_refused": 16,
+      "max_steps_reached": 21,
+      "none": 27,
+      "output_truncated": 75,
+      "provider_error": 1
+    },
+    "statuses": {
+      "blocked": 5,
+      "failed": 130,
+      "passed": 9
+    },
+    "strict_pass": 9,
+    "usage_complete": 140
+  },
+  "sources_historiques": [
+    {
+      "R": 41,
+      "carte": 546,
+      "comparaison": "experimental-evidence/omnitest/runs/run-20261228T071306-e6a6094a349aefa6/evidence/attempt-20261228T071306-813be20d08bc3700/2/catalogue-comparison.json",
+      "trajectoires": "experimental-evidence/omnitest/runs/run-20261228T071306-e6a6094a349aefa6/evidence/attempt-20261228T071306-813be20d08bc3700/3/catalogue-trajectories.jsonl.gz",
+      "sdk": "42e1b762e41cecd9f424f225aaff5a853ba20b6d"
+    },
+    {
+      "R": 42,
+      "carte": 547,
+      "comparaison": "experimental-evidence/omnitest/runs/run-20261228T142924-eb206b7895f78460/evidence/attempt-20261228T142925-961a4d5a63c72247/2/catalogue-comparison.json",
+      "trajectoires": "experimental-evidence/omnitest/runs/run-20261228T142924-eb206b7895f78460/evidence/attempt-20261228T142925-961a4d5a63c72247/3/catalogue-trajectories.jsonl.gz",
+      "sdk": "0dc23c0b551b6d9ed67cb4e72728816244189c16"
+    }
+  ],
+  "graphes": {
+    "28a77e1211fc5f6fe7e64520c37c1309836767090e9f541d4c38fe6c40be65b6": {
+      "parametres": {
+        "cognitive_methods": [],
+        "editor_contract": "compact",
+        "effort_components": [
+          "ecBudgetHints",
+          "ecReadHints",
+          "ecReserveReport"
+        ],
+        "execution": "emReAct",
+        "normalization": true,
+        "normalization_level": "nlEnvelope",
+        "opaque_tools": 1,
+        "parallel_tools": false,
+        "read_only_tools": 2,
+        "runtime": "rtOneShot",
+        "security": true,
+        "verified_effects": false,
+        "verified_tools": 1
+      },
+      "lignes": [
+        5,
+        7,
+        18,
+        20,
+        30,
+        32,
+        40,
+        43,
+        52,
+        57,
+        66,
+        68,
+        76,
+        81,
+        90,
+        92,
+        101,
+        104,
+        112,
+        117,
+        126,
+        128,
+        136,
+        139
+      ]
+    },
+    "68ecfb1a7c4914c91705d8608b030aeb1a6ecbb44c1649db69d33b9ab82e2562": {
+      "parametres": {
+        "cognitive_methods": [],
+        "editor_contract": "exact",
+        "effort_components": [
+          "ecBudgetHints",
+          "ecReadHints"
+        ],
+        "execution": "emReAct",
+        "normalization": true,
+        "normalization_level": "nlEnvelope",
+        "opaque_tools": 1,
+        "parallel_tools": false,
+        "read_only_tools": 2,
+        "runtime": "rtOneShot",
+        "security": true,
+        "verified_effects": false,
+        "verified_tools": 1
+      },
+      "lignes": [
+        1,
+        3,
+        11,
+        12,
+        13,
+        14,
+        22,
+        24,
+        25,
+        26,
+        34,
+        36,
+        38,
+        39,
+        47,
+        48,
+        50,
+        51,
+        58,
+        59,
+        61,
+        62,
+        70,
+        72,
+        74,
+        75,
+        82,
+        83,
+        85,
+        86,
+        94,
+        96,
+        97,
+        99,
+        106,
+        108,
+        110,
+        111,
+        118,
+        119,
+        121,
+        122,
+        130,
+        132,
+        134,
+        135
+      ]
+    },
+    "885e50896f50138bd7b6c19ad41179483da1dc46b6f74a99b3dc785b72f93c90": {
+      "parametres": {
+        "cognitive_methods": [],
+        "editor_contract": "compact",
+        "effort_components": [
+          "ecBudgetHints",
+          "ecReadHints"
+        ],
+        "execution": "emReAct",
+        "normalization": true,
+        "normalization_level": "nlEnvelope",
+        "opaque_tools": 1,
+        "parallel_tools": false,
+        "read_only_tools": 2,
+        "runtime": "rtOneShot",
+        "security": true,
+        "verified_effects": false,
+        "verified_tools": 1
+      },
+      "lignes": [
+        4,
+        6,
+        8,
+        9,
+        16,
+        17,
+        19,
+        21,
+        28,
+        29,
+        31,
+        33,
+        41,
+        42,
+        44,
+        45,
+        53,
+        54,
+        55,
+        56,
+        64,
+        65,
+        67,
+        69,
+        77,
+        78,
+        79,
+        80,
+        88,
+        89,
+        91,
+        93,
+        100,
+        102,
+        103,
+        105,
+        113,
+        114,
+        115,
+        116,
+        124,
+        125,
+        127,
+        129,
+        137,
+        138,
+        140
+      ]
+    },
+    "9017fd18b54d25a530adae0be5c170377bdc85bff8ba6c96e26fc60deeb89261": {
+      "parametres": {
+        "cognitive_methods": [],
+        "editor_contract": "exact",
+        "effort_components": [
+          "ecBudgetHints",
+          "ecReadHints",
+          "ecReserveReport"
+        ],
+        "execution": "emReAct",
+        "normalization": true,
+        "normalization_level": "nlEnvelope",
+        "opaque_tools": 1,
+        "parallel_tools": false,
+        "read_only_tools": 2,
+        "runtime": "rtOneShot",
+        "security": true,
+        "verified_effects": false,
+        "verified_tools": 1
+      },
+      "lignes": [
+        2,
+        10,
+        15,
+        23,
+        27,
+        35,
+        37,
+        46,
+        49,
+        60,
+        63,
+        71,
+        73,
+        84,
+        87,
+        95,
+        98,
+        107,
+        109,
+        120,
+        123,
+        131,
+        133
+      ]
+    }
+  }
+}
