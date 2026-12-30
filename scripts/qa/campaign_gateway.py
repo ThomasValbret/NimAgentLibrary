@@ -314,7 +314,7 @@ def _ollama_response_metadata(response, model):
 class Gateway:
     """One fresh job, one local capability token, one credential-owning host."""
 
-    def __init__(self, ledger, lane, job_id, api_key, *, timeout_seconds=60, _transport=None, transport_observer=None):
+    def __init__(self, ledger, lane, job_id, api_key, *, timeout_seconds=60, _transport=None, transport_observer=None, validated_request=None):
         validate_lane(lane)
         self.ledger = ledger
         job = ledger._job(job_id)
@@ -325,6 +325,7 @@ class Gateway:
         self._api_key = _key(api_key)
         self._timeout_seconds = _timeout(timeout_seconds)
         self._transport = _transport
+        self._validated_request = validated_request
         self._transport_observer = transport_observer if lane["protocol"] == "ollama_chat" else None
         self.token = "nimagent-local-" + secrets.token_urlsafe(32)
         self.endpoint = None
@@ -425,6 +426,10 @@ class Gateway:
                         raise GatewayError("incomplete_request")
                     data = _validate_request(owner.lane, _decode(raw))
                     body = canonical(data).encode()
+                    # Optional synthetic-experiment contract, invoked before any
+                    # reservation or POST. Receives canonical bytes, never logs them.
+                    if owner._validated_request is not None:
+                        owner._validated_request(body)
                 except Exception:
                     owner.last_failure = "invalid_request"
                     owner._observe_transport("not_sent", reason="request_outside_frozen_policy")
