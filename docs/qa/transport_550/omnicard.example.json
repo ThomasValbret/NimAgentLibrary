@@ -1,0 +1,19 @@
+{
+  "number": 550,
+  "recipe": {
+    "runner": "scripts/qa/transport_550.py",
+    "generator": "scripts/qa/transport_550_omnicard.py",
+    "budget_required": true,
+    "key_file": true,
+    "recipe_kit": true,
+    "providers": [
+      "ollama"
+    ],
+    "required_model_parallelism": 1,
+    "resumable": true,
+    "parameters": {
+      "profile": "pilot"
+    }
+  },
+  "budget_usd": 8
+}

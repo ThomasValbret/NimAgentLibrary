@@ -1,0 +1,51 @@
+name: Ollama transport 550 preparation
+on:
+  pull_request:
+    paths:
+      - 'scripts/qa/transport_550*.py'
+      - 'scripts/qa/campaign_gateway.py'
+      - 'tests/**/transport_550*'
+      - 'tests/test_transport_550.py'
+      - 'docs/qa/transport_550/**'
+      - 'src/nimagent/providers/ollama*.nim'
+      - '.github/workflows/transport-550-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare-550:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nim-linux
+      - uses: actions/checkout@v4
+        with:
+          repository: ThomasValbret/Omnitest
+          ref: a79b57fa23557a3fe3b9fe7845144c16458e518b
+          path: build/omnitest-source
+          persist-credentials: false
+      - name: Prepare with the pinned Omnitest CLI
+        env:
+          GIT_ALLOW_PROTOCOL: file
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          nim c -o:"$RUNNER_TEMP/omnitest" build/omnitest-source/src/omnitest.nim
+          git switch -c transport-550-ci
+          python3 -c 'import json; print(json.dumps(json.load(open("docs/qa/transport_550/omnicard.example.json"))["recipe"]))' > "$RUNNER_TEMP/550.recipe.json"
+          "$RUNNER_TEMP/omnitest" --state "$RUNNER_TEMP/omni-state" register "$PWD" --name nimagent550
+          "$RUNNER_TEMP/omnitest" --state "$RUNNER_TEMP/omni-state" config nimagent550 model_parallelism 1
+          "$RUNNER_TEMP/omnitest" --state "$RUNNER_TEMP/omni-state" prepare nimagent550 --recipe "$RUNNER_TEMP/550.recipe.json" --number 550 --budget-usd 8 --key-file "$RUNNER_TEMP/no-credentials" --json > "$RUNNER_TEMP/prepared.json"
+          export C08A2_PREPARED_OUTPUT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["output"])' "$RUNNER_TEMP/prepared.json")"
+          python3 -m unittest discover -s tests -p test_transport_550.py -v
+          python3 -m unittest discover -s tests -p test_campaign_gateway.py
+          python3 -m unittest discover -s tests -p test_campaign_budget.py
+          python3 scripts/qa/check_documentation.py
+          cp "$C08A2_PREPARED_OUTPUT/qualification.json" "$RUNNER_TEMP/550-qualification.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 550-offline-qualification
+          path: ${{ runner.temp }}/550-qualification.json

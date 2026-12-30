@@ -40,6 +40,7 @@ The full strict campaign requires a provisioned Linux or Windows host. It checks
 | Durable effects | [Durable tool effects](durable_tool_effects.md) · [Native probes](native_effect_probes.md) |
 | Storage permissions and leases | [Durable permissions](durable_file_perms.md) · [Lease races](leases_toctou_posix.md) |
 | Documentary provenance | [Ingestion](documentary_ingestion.md) · [Live refresh](live_documentary_refresh.md) · [Snapshot](citable_snapshot.md) |
+| Transport pilot 550 | [Omnitest recipe and offline qualification](transport_550/README.md) |
 | Native Ollama transport | [Offline C08a qualification](c08a_ollama_transport.md) |
 | Web transport | [Web search](web_search.md) |
 | Recovery and installed consumer examples | [Resume proof](emblematic_resume_proof.md) · [CLI live delivery](sdk_cli_real_delivery.md) · [Offline qualification](offline_qualification.md) |
