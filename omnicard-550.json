@@ -1,0 +1,21 @@
+{
+  "number": 550,
+  "version": "17856f59590755677722692713e52aa838bc0865",
+  "recipe": {
+    "runner": "scripts/qa/transport_550.py",
+    "generator": "scripts/qa/transport_550_omnicard.py",
+    "budget_required": true,
+    "key_file": true,
+    "recipe_kit": true,
+    "providers": [
+      "ollama"
+    ],
+    "required_model_parallelism": 1,
+    "resumable": true,
+    "parameters": {
+      "profile": "pilot",
+      "service-profile-json": "{\"deepseek-v4.1-flash:1017\":{\"context\":32768,\"digest\":\"7f8e880bc207\",\"false\":true,\"input_rate\":300000,\"omit\":true,\"output\":16384,\"output_rate\":1200000,\"thinking\":true},\"gemma4:31b\":{\"context\":32768,\"digest\":\"221b330d11a8\",\"false\":true,\"input_rate\":140000,\"omit\":true,\"output\":16384,\"output_rate\":400000,\"thinking\":false},\"glm-5.3-flash\":{\"context\":32768,\"digest\":\"0c238824336d\",\"false\":false,\"input_rate\":150000,\"omit\":true,\"output\":16384,\"output_rate\":500000,\"thinking\":true},\"mimo-v2.6-pro\":{\"context\":32768,\"digest\":\"e3752bf0ce88\",\"false\":true,\"input_rate\":435000,\"omit\":true,\"output\":16384,\"output_rate\":870000,\"thinking\":true}}"
+    }
+  },
+  "budget_usd": 8
+}
