@@ -205,6 +205,8 @@ task test, "Run all unit and integration tests":
       qaExec "nim c -d:ssl --path:src -o:build/tests/catalogue-worker tests/campaigns/catalogue_worker.nim"
       qaExec "build/tests/catalogue-worker --self-test"
       qaExec "python3 tests/campaigns/test_catalogue_delegation_receipts.py --worker build/tests/catalogue-worker"
+      qaExec "nim c -d:ssl --path:src -o:build/tests/ollama-transport-probe tests/campaigns/ollama_transport_probe.nim"
+      qaExec "python3 -m unittest discover -s tests -p test_ollama_transport_qualification.py"
       qaExec "python3 -m unittest discover -s tests -p test_campaign*.py"
 
 task campaign, "Qualify offline, or --live for the bounded provider comparison":

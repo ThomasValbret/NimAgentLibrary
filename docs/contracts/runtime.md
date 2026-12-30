@@ -35,6 +35,10 @@ Source: [registry](../../src/nimagent/tools/registry.nim), [execution](../../src
 
 The host supplies truthful oracles, trusted executables and policies. Neither a model assertion nor a returned zero exit code proves the business effect. The SDK cannot protect against a hostile host process or a malicious provider beyond the explicit contract boundary.
 
+The native Ollama adapter exposes an optional metadata observer and validates
+response identity within each tool-call batch. Truncation still goes through
+the ordinary run-outcome contract. [Native Ollama transport](ollama_native_transport.md)
+
 ### Optional compact context references
 
 The attachment-local [reference map](../../src/nimagent/context/catalogue_refs.nim)

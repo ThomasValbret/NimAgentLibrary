@@ -40,6 +40,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           NIMAGENT_QA_FULL_CI: ${{ github.event_name == 'push' && '1' || '0' }}
         run: python3 scripts/qa/push_checks.py "$BASE_SHA" HEAD
+      - name: Qualify native Ollama transport on loopback only
+        timeout-minutes: 12
+        run: |
+          mkdir -p build/tests
+          nim c -d:ssl --path:src --nimcache:"$RUNNER_TEMP/nimagent-ollama-transport-cache" -o:build/tests/ollama-transport-probe tests/campaigns/ollama_transport_probe.nim
+          python3 -m unittest discover -s tests -p test_ollama_transport_qualification.py -v
       - name: Verify self-service campaign worker and independent code oracle without inference
         timeout-minutes: 12
         run: |
