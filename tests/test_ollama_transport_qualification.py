@@ -20,7 +20,8 @@ BINARY = ROOT / "build/tests/ollama-transport-probe"
 def native_request():
     # Independent reference, derived from the native JSON contract.
     return {"model": MODEL, "stream": False,
-            "options": {"num_ctx": 768, "num_predict": 100, "temperature": 0},
+            # Temperature is a real-valued option; integer limits remain integers.
+            "options": {"num_ctx": 768, "num_predict": 100, "temperature": 0.0},
             "messages": [{"role": "user", "content": "fixture question"}]}
 
 
