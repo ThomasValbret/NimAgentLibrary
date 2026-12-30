@@ -64,8 +64,14 @@ def main():
             elif name != "offline":
                 permitted.add(name if name != "openai" else "openai_compatible")
                 if name in ["ollama", "lmstudio", "llamacpp"]: permitted.add("openai_compatible")
+            # Native Ollama transport metadata is an internal adapter dependency,
+            # not a new provider. Keep it excluded from other selective profiles.
+            if "ollama" in permitted:
+                permitted.add("ollama_metadata")
             parsed_adapters = {Path(p).stem for p in relative if p.startswith("nimagent/providers/")}
             assert parsed_adapters <= permitted, (name, parsed_adapters, permitted)
+            if "ollama" in parsed_adapters:
+                assert "ollama_metadata" in parsed_adapters, (name, parsed_adapters)
             row = {"profile": name, "command": command, "analyzed_modules": len(modules),
                    "analyzed_sdk_modules": len(sdk_modules), "sdk_modules": relative,
                    "c_units": len(compile_units), "compiled_units": compile_units,

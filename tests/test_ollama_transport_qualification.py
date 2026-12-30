@@ -47,12 +47,23 @@ def call_response(*calls, reason="stop", content=""):
 
 def compare(expected, received):
     # Return structural differences without copying values into diagnostics.
-    if isinstance(expected, dict) and isinstance(received, dict):
-        return {key: compare(expected[key], received[key]) if key in expected and key in received
-                else "presence" for key in expected.keys() | received.keys()
-                if key not in expected or key not in received or expected[key] != received[key]}
-    if isinstance(expected, list) and isinstance(received, list) and len(expected) == len(received):
-        return {i: compare(a, b) for i, (a, b) in enumerate(zip(expected, received)) if a != b}
+    # Python equates True with 1 (and False with 0), including in nested
+    # containers. The wire contract distinguishes JSON booleans and counters.
+    if type(expected) is not type(received):
+        return "type"
+    if isinstance(expected, dict):
+        differences = {}
+        for key in expected.keys() | received.keys():
+            if key not in expected or key not in received:
+                differences[key] = "presence"
+            elif (difference := compare(expected[key], received[key])) != {}:
+                differences[key] = difference
+        return differences
+    if isinstance(expected, list):
+        if len(expected) != len(received):
+            return "length"
+        return {i: difference for i, (a, b) in enumerate(zip(expected, received))
+                if (difference := compare(a, b)) != {}}
     return "value" if expected != received else {}
 
 
@@ -157,6 +168,14 @@ class OllamaTransportQualification(unittest.TestCase):
                     mutated["eval_count"] += 1
                     self.assertEqual(compare(response, response), {})
                     self.assertEqual(compare(response, mutated), {"eval_count": "value"})
+
+    def test_comparator_distinguishes_nested_json_types_and_absence(self):
+        self.assertEqual(compare({"think": False}, {"think": 0}), {"think": "type"})
+        self.assertEqual(compare({"counts": [1]}, {"counts": [True]}), {"counts": {0: "type"}})
+        self.assertEqual(compare({"count": 1}, {"count": 1.0}), {"count": "type"})
+        self.assertEqual(compare({}, {"thinking": None}), {"thinking": "presence"})
+        self.assertEqual(compare({"calls": []}, {"calls": [{}]}), {"calls": "length"})
+        self.assertEqual(compare({"count": 0, "think": False}, {"think": False, "count": 0}), {})
 
     def test_A1_think_wire_types_and_frozen_gateway(self):
         absent = object()
@@ -327,8 +346,8 @@ class OllamaTransportQualification(unittest.TestCase):
     def test_A5_counter_presence_nonterminal_and_model_mismatch(self):
         absent = object()
         for repeat in range(3):
-            for field, values in (("eval_count", (0, absent, None, "7")),
-                                  ("prompt_eval_count", (0, absent, None, "101")),
+            for field, values in (("eval_count", (0, absent, None, "7", True, -1)),
+                                  ("prompt_eval_count", (0, absent, None, "101", False, -1)),
                                   ("done", (False,)),
                                   ("model", ("fixture:other",))):
                 for value in values:
@@ -346,7 +365,7 @@ class OllamaTransportQualification(unittest.TestCase):
                                 usage = result["replies"][0]["usage"]
                                 if field in ("eval_count", "prompt_eval_count"):
                                     self.assertEqual(usage["output" if field == "eval_count" else "input"],
-                                                     value if type(value) is int else None)
+                                                     value if type(value) is int and value >= 0 else None)
                                 self.assertIsNone(usage["total"])
                         for sdk in (False, True):
                             with self.route([response], True) as route:
@@ -354,7 +373,7 @@ class OllamaTransportQualification(unittest.TestCase):
                                     accepted = "replies" in self.sdk(route)
                                 else:
                                     accepted = self.native(route, native_request())[0] == 200
-                                self.assertEqual(accepted, type(value) is int)
+                                self.assertEqual(accepted, type(value) is int and value >= 0)
                                 self.assertEqual(len(self.bodies(route)), 1)
                                 self.assertEqual(route[1].attempts()[0]["status"],
                                                  "settled" if accepted else "unknown")

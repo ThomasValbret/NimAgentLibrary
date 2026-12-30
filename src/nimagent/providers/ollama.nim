@@ -277,6 +277,10 @@ method behaviorSettings*(provider: OllamaProvider): JsonNode =
   result["context"] = %provider.numCtx
   result["threads"] = %provider.numThreads
   result["retries"] = %max(0,provider.maxRetries - 1)
+  # Preserve the old fingerprint for the default profile, but include an
+  # explicit native override in reproducibility / behavior compatibility.
+  if provider.nativeThink != otDefault:
+    result["nativeThink"] = %($provider.nativeThink)
 
 proc ollamaAuthHeaders(provider: OllamaProvider): seq[(string, string)] =
   result = @[("Content-Type", "application/json")]

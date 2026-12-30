@@ -82,6 +82,19 @@ suite "Provider Wire Protocols & SSE Parsing (Offline)":
     routing.only = @["a", "A"]
     expect ValueError: discard allModelsRoutingJson(routing)
 
+  test "Ollama native think participates in explicit behavior settings":
+    let p = newOllamaProvider(baseUrl = "http://127.0.0.1:11434", model = "fixture")
+    let defaultSettings = p.behaviorSettings()
+    check not defaultSettings.hasKey("nativeThink")
+    for mode in [otFalse, otTrue, otLow, otMedium, otHigh]:
+      p.nativeThink = mode
+      check p.behaviorSettings()["nativeThink"].getStr == $mode
+      let copy = OllamaProvider(p.copyWithModel("other-fixture"))
+      check copy.nativeThink == mode
+      check copy.behaviorSettings()["nativeThink"].getStr == $mode
+    p.nativeThink = otDefault
+    check p.behaviorSettings() == defaultSettings
+
   test "standard service tier is opt-in on the OpenAI wire":
     let messages = @[userMsg("hello")]
     check not buildOpenAIRequestBody("fixture", messages).hasKey("service_tier")
