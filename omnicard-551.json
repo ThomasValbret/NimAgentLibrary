@@ -1,0 +1,47 @@
+{
+  "number": 551,
+  "version": "c72825ea9883c15affac45cdd9f3375e7bf9702f",
+  "budget_usd": 1.5,
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "key_file": true,
+    "providers": [
+      "ollama"
+    ],
+    "required_model_parallelism": 1,
+    "resumable": true,
+    "independent": true,
+    "parameters": {
+      "catalogue-tokens": 2048,
+      "repetitions": 2,
+      "context-limit": 131072,
+      "inference-pool": "inference-ollama",
+      "inference-wait-seconds": 60,
+      "models": [
+        "mimo-v2.6-pro"
+      ],
+      "architectures": [
+        "review"
+      ],
+      "editor-modes": [
+        "declared"
+      ],
+      "effort-modes": [
+        "budget_hints"
+      ],
+      "arms": [
+        "omit=stable"
+      ],
+      "cases": [
+        "catalogue-code-repair-python-clamp-mission-report",
+        "catalogue-code-repair-javascript-affine-mission-report",
+        "catalogue-code-repair-python-clamp-mission-report-delegate-guided",
+        "catalogue-code-repair-javascript-affine-mission-report-delegate-guided"
+      ],
+      "max-steps": 24,
+      "output-tokens": 4096
+    }
+  }
+}

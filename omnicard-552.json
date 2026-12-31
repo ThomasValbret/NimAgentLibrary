@@ -1,0 +1,39 @@
+{
+  "number": 552,
+  "version": "c72825ea9883c15affac45cdd9f3375e7bf9702f",
+  "budget_usd": 1,
+  "recipe": {
+    "runner": "scripts/qa/campaign_catalogue.py",
+    "generator": "scripts/qa/catalogue_omnicard.py",
+    "budget_required": true,
+    "key_file": true,
+    "providers": [
+      "ollama"
+    ],
+    "required_model_parallelism": 1,
+    "resumable": true,
+    "independent": true,
+    "parameters": {
+      "catalogue-tokens": 2048,
+      "repetitions": 2,
+      "context-limit": 131072,
+      "inference-pool": "inference-ollama",
+      "inference-wait-seconds": 60,
+      "models": [
+        "deepseek-v4.1-flash:1017"
+      ],
+      "architectures": [
+        "review"
+      ],
+      "arms": [
+        "omit=stable",
+        "before_history=handoff"
+      ],
+      "cases": [
+        "catalogue-code-repair-python-clamp",
+        "catalogue-code-repair-javascript-affine"
+      ],
+      "max-steps": 16
+    }
+  }
+}
