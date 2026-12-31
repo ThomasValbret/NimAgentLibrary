@@ -103,7 +103,7 @@ def selected_arms(settings):
             or "placements" in settings or "model_placements" in settings):
         raise ValueError("Explicit arms cannot be combined with a ranking/placement panel")
     specs = settings["arms"]
-    if not isinstance(specs, list) or not 2 <= len(specs) <= len(PLACEMENTS) * len(RANKINGS):
+    if not isinstance(specs, list) or not 1 <= len(specs) <= len(PLACEMENTS) * len(RANKINGS):
         raise ValueError("Expected a bounded list of explicit PLACEMENT=RANKING arms")
     arms = []
     for spec in specs:
@@ -136,9 +136,11 @@ def build_plan(revision, settings, toolchain, worker_sha):
         raise ValueError("Model placements must assign each selected model one non-omit selected placement")
     cases = selected_cases(settings)
     editor_modes = settings.get("editor_modes", ["exact"])
-    click = settings.get("corpus_profile") in click_panel.PROFILES
-    pilot = settings.get("corpus_profile") in ("click-pilot", "click-paired", "click-recovery", "click-closure", "click-read-window")
-    paired_reads = settings.get("corpus_profile") in ("click-paired", "click-recovery", "click-closure", "click-read-window")
+    profile = settings.get("corpus_profile")
+    click = profile in click_panel.PROFILES
+    paired_reads = profile in ("click-paired", "click-recovery", "click-closure",
+                               "click-read-window", "click-confirmation")
+    pilot = paired_reads or profile == "click-pilot"
     if click:
         click_panel.check_settings(settings)
     if (not click and "editor_modes" in settings and (
@@ -681,7 +683,8 @@ def comparison(plan, records, attempts):
     return {"protocol": "nimagent-catalogue-comparison/1", "plan_sha256": sha256(plan),
             "sdk_sha": plan["sdk_sha"], "campaign_id": plan["campaign_id"],
             "cells": cells, "matched_comparisons": matched,
-            **({"click_panel": click_panel.compare(cells)}
+            **({"click_panel": click_panel.compare(
+                cells, confirmation=plan["settings"].get("corpus_profile") == "click-confirmation")}
                if plan["settings"].get("corpus_profile") in click_panel.PROFILES else {}),
             **({"effort_comparison": effort_comparison} if effort_comparison is not None else {}),
             **({"fixed_effort_mode": effort_modes[0]} if len(effort_modes) == 1 else {}),

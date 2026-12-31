@@ -12,17 +12,21 @@ RECOVERY_EDITORS = ("exact", "exact_retry", "compact_inline", "compact_inline_re
 CLOSURE_EDITORS = ("exact", "exact_reserve", "compact_inline", "compact_inline_reserve")
 WINDOW_EDITORS = ("exact", "exact_reserve", "exact_window",
                   "compact_inline", "compact_inline_reserve", "compact_inline_window")
+CONFIRM_EDITORS = ("exact", "compact_inline")
 DATA = Path(__file__).resolve().parents[2] / "tests/campaigns/click"
 CASES = {"catalogue-click-" + row["id"]: row
          for row in json.loads((DATA / "controls.json").read_text(encoding="utf-8"))}
 PILOT = tuple("catalogue-click-" + key for key in
               ("C22D77D", "C124DBA", "C4626CA", "C07B86A", "C5B60D2", "C262682"))
 PROFILES = {"click": tuple(CASES), "click-pilot": PILOT, "click-paired": PILOT[:4],
-            "click-recovery": PILOT[:3], "click-closure": PILOT[:3], "click-read-window": PILOT[:3]}
+            "click-recovery": PILOT[:3], "click-closure": PILOT[:3],
+            "click-read-window": PILOT[:3], "click-confirmation": PILOT[:1]}
 
 
 def paired_order(modes, case_index, model_index, repetition):
     """Keep the two read presentations adjacent and alternate which is first."""
+    if tuple(modes) == CONFIRM_EDITORS:
+        return modes[::-1] if (case_index + model_index + repetition) % 2 == 0 else modes[:]
     if tuple(modes) == WINDOW_EDITORS:
         # Keep each editor's three arms together; rotate both group and arm order.
         index = case_index + model_index + repetition - 1
@@ -40,7 +44,8 @@ def check_settings(settings):
     modes = settings.get("editor_modes")
     profile = settings.get("corpus_profile")
     ordered = {"click-recovery": RECOVERY_EDITORS, "click-paired": PAIRED_EDITORS,
-               "click-closure": CLOSURE_EDITORS, "click-read-window": WINDOW_EDITORS}.get(profile)
+               "click-closure": CLOSURE_EDITORS, "click-read-window": WINDOW_EDITORS,
+               "click-confirmation": CONFIRM_EDITORS}.get(profile)
     if (not isinstance(modes, list) or not all(isinstance(m, str) for m in modes)
             or (tuple(modes) != ordered if ordered is not None else
                 len(modes) != len(EDITORS) or set(modes) != set(EDITORS))
@@ -235,7 +240,7 @@ def closure_funnel(cells, editors=CLOSURE_EDITORS):
     return rows
 
 
-def compare(cells):
+def compare(cells, *, confirmation=False):
     """Report partial coverage explicitly. Never pair a missing or unpriced trial."""
     blocks = defaultdict(dict)
     for c in cells:
@@ -249,8 +254,11 @@ def compare(cells):
     recovery = any(c["editor_mode"].endswith("_retry") for c in cells)
     closure = any(c["editor_mode"].endswith("_reserve") for c in cells)
     window = any(c["editor_mode"].endswith("_window") for c in cells)
-    paired = not recovery and not closure and not window and any(c["editor_mode"].endswith("_inline") for c in cells)
-    editors = WINDOW_EDITORS if window else CLOSURE_EDITORS if closure else RECOVERY_EDITORS if recovery else PAIRED_EDITORS if paired else EDITORS
+    paired = not confirmation and not recovery and not closure and not window and any(
+        c["editor_mode"].endswith("_inline") for c in cells)
+    editors = (CONFIRM_EDITORS if confirmation else WINDOW_EDITORS if window
+               else CLOSURE_EDITORS if closure else RECOVERY_EDITORS if recovery
+               else PAIRED_EDITORS if paired else EDITORS)
     windows = []
     for (model, size), planned in sorted(groups.items()):
         matched = [b for b in planned if set(b) == set(editors) and all(eligible(c) for c in b.values())]
@@ -283,7 +291,7 @@ def compare(cells):
             if mode != "exact":
                 baseline = (mode.removesuffix("_reserve").removesuffix("_window") if mode.endswith(("_reserve", "_window")) else "exact") if closure else (mode.removesuffix("_retry") if mode.endswith("_retry") else "exact") if recovery else {
                     "compact": "hashline", "separate": "declared", "hashline_inline": "hashline",
-                    "compact_inline": "compact"}.get(mode, "exact")
+                    "compact_inline": "exact" if confirmation else "compact"}.get(mode, "exact")
                 pairs = [(b[mode], b[baseline]) for b in matched]
                 row.update(baseline=baseline,
                            editor_only=sum(a["quality_pass"] and not b["quality_pass"] for a,b in pairs),
@@ -296,6 +304,8 @@ def compare(cells):
                     row["both_pass_" + field + "_n"] = len(comparable)
                     row["both_pass_" + field + "_delta"] = sum(a-b for a,b in comparable) if comparable else None
             rows.append(row)
+    if confirmation:
+        return {"schema": "click-editors/confirmation/1", "groups": rows}
     if window:
         return {"schema": "click-editors/5", "groups": rows, "closure_pairs": contrasts,
                 "window_pairs": windows, "funnel": closure_funnel(cells, editors)}

@@ -25,6 +25,33 @@ def plan(**overrides):
 
 
 class ClickPanel(unittest.TestCase):
+    def test_confirmation_schedules_only_the_exact_and_compact_click_pair(self):
+        opts = dict(corpus_profile="click-confirmation", editor_modes=list(panel.CONFIRM_EDITORS),
+                    models=["gemma4:31b"], repetitions=2, max_steps=32,
+                    max_completion_tokens=16384)
+        p = plan(**opts)
+        self.assertEqual(p["max_posts"], 128)
+        self.assertEqual([j["harness_source"] for j in p["jobs"]],
+                         ["paired_exact", "paired_compact_inline",
+                          "paired_compact_inline", "paired_exact"])
+        self.assertEqual({j["case_id"] for j in p["jobs"]}, {"catalogue-click-C22D77D"})
+        self.assertTrue(all(j["placement"] == "omit" and j["max_tool_calls"] == 64
+                            for j in p["jobs"]))
+        for left, right in zip(p["jobs"][::2], p["jobs"][1::2]):
+            self.assertEqual(left["initial_corpus_sha256"], right["initial_corpus_sha256"])
+        rows = campaign.comparison(p, [], [])["click_panel"]
+        self.assertEqual(rows["schema"], "click-editors/confirmation/1")
+        self.assertEqual(rows["groups"][1]["baseline"], "exact")
+        self.assertEqual(rows["groups"][1]["planned"], 2)
+        self.assertEqual(rows["groups"][1]["matched"], 0)
+        with self.assertRaises(ValueError):
+            plan(**(opts | {"editor_modes": ["exact", "compact_inline", "exact_reserve"]}))
+
+    def test_only_omit_is_a_valid_explicit_fixed_catalogue_arm(self):
+        self.assertEqual(campaign.selected_arms({"arms": ["omit=stable"]}), [("omit", "stable")])
+        with self.assertRaises(ValueError):
+            campaign.selected_arms({"arms": ["before_history=handoff"]})
+
     def test_recovery_plan_pairs_and_receipts(self):
         opts = dict(corpus_profile="click-recovery", editor_modes=list(panel.RECOVERY_EDITORS),
                     max_steps=32, max_completion_tokens=16384)
