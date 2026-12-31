@@ -16,8 +16,9 @@ from campaign import campaign_lock
 from campaign_budget import BudgetError, cost
 from campaign_plan import sha256
 from transport_550 import approved, publish
-from transport_550_episode import Episode, interactive
-from transport_550_fixture import ARG_SENTINEL, KEY_SENTINEL, REASON_SENTINEL, available, profile, simulated
+from transport_550_episode import Episode, LOOKUP, interactive, message_for
+from transport_550_fixture import (ARG_SENTINEL, KEY_SENTINEL, REASON_SENTINEL, OllamaReplay,
+                                   available, profile, replay_call, replay_response, simulated)
 from transport_550_omnicard import make_card
 from transport_550_plan import ALIASES, BUDGET, CONTEXT, OUTPUT, RESERVES, build_plan, recipe
 from transport_550_runner import BlockLedger, execute
@@ -48,6 +49,88 @@ class Transport550(unittest.TestCase):
         with campaign_lock(self.temp):
             return execute(self.kit, plan, self.temp, "f" * 64, KEY_SENTINEL,
                            profile(), available(), transport=transport, **options)
+
+    def replay_episodes(self, responses, directory):
+        ledger = BlockLedger(directory / "budget.sqlite", self.plan, "f" * 64)
+        worker = self.output / "worker" / "transport-550"
+        for arm in ("native", "sdk"):
+            job = ledger.jobs["b-m0-r0-chain-" + arm]
+            replay = OllamaReplay(responses)
+            yield Episode(ledger, ledger.lanes[job["lane_id"]], job, KEY_SENTINEL,
+                          worker, transport=replay), replay
+
+    def replay_batch(self, episode, reverse):
+        """Return synthetic results by call ID, outside the sequential mission oracle."""
+        values = {"a": "17", "b": "29"}
+        history = message_for("chain")
+        with episode.gateway:
+            for count in (2, 1, 0):
+                reply, _, error = episode.turn(history, LOOKUP)
+                self.assertIsNone(error)
+                self.assertEqual(reply["finish"], "stop")
+                calls = reply["calls"]
+                self.assertEqual(len(calls), count)
+                if not calls:
+                    self.assertEqual(reply["content"], "46")
+                    continue
+                history.append({"role": "assistant", "content": reply["content"], "tool_calls": calls})
+                for call in reversed(calls) if reverse else calls:
+                    function = call["function"]
+                    history.append({"role": "tool", "content": values[function["arguments"]["key"]],
+                                    "tool_name": function["name"], "tool_call_id": call["id"]})
+
+    def test_replay_same_ollama_bytes_and_associate_multiple_results(self):
+        variants = ((None, ("ollama_tc_1", "ollama_tc_2", "ollama_tc_1_1")),
+                    ("ollama_tc_1", ("ollama_tc_1_1", "ollama_tc_1", "ollama_tc_1_2")))
+        for supplied_id, ids in variants:
+            responses = (replay_response(ALIASES[0], replay_call("a"), replay_call("b", supplied_id)),
+                         replay_response(ALIASES[0], replay_call("a")),
+                         replay_response(ALIASES[0], content="46"))
+            for reverse in (False, True):
+                with self.subTest(supplied_id=supplied_id, reverse=reverse):
+                    with tempfile.TemporaryDirectory(dir=self.temp) as directory:
+                        requests = []
+                        for episode, replay in self.replay_episodes(responses, Path(directory)):
+                            self.replay_batch(episode, reverse)
+                            self.assertEqual(len(replay.requests), len(responses))
+                            requests.append(replay.requests)
+                        self.assertEqual(requests[0], requests[1])
+
+                    # Check the emitted wire independently of both clients' projections.
+                    history = json.loads(requests[0][-1])["messages"]
+                    self.assertEqual([msg["role"] for msg in history],
+                                     ["user", "assistant", "tool", "tool", "assistant", "tool"])
+                    calls = history[1]["tool_calls"] + history[4]["tool_calls"]
+                    self.assertEqual([(c["id"], c["type"], c["function"]) for c in calls],
+                                     [(identifier, "function", {"name": "lookup", "arguments": {"key": key}})
+                                      for identifier, key in zip(ids, ("a", "b", "a"))])
+                    first_results = [(ids[0], "17"), (ids[1], "29")]
+                    if reverse:
+                        first_results.reverse()
+                    results = history[2:4] + history[5:]
+                    self.assertEqual([(m["tool_call_id"], m["content"]) for m in results],
+                                     first_results + [(ids[2], "17")])
+                    self.assertEqual([m["tool_name"] for m in results], ["lookup"] * 3)
+
+    def test_replay_refusals_leave_the_sequential_oracle_intact(self):
+        scenarios = ((replay_call("a"), replay_call("b"), "model", "wrong_tool_turn"),
+                     (replay_call("a", "duplicate"), replay_call("b", "duplicate"),
+                      "client", "client_or_decode"))
+        for first, second, layer, reason in scenarios:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory(dir=self.temp) as directory:
+                # The second response must stay unused after the first turn is refused.
+                responses = (replay_response(ALIASES[0], first, second),
+                             replay_response(ALIASES[0], content="46"))
+                requests = []
+                for episode, replay in self.replay_episodes(responses, Path(directory)):
+                    result, effects = interactive(episode)
+                    receipt = episode.receipt(result, effects)
+                    self.assertEqual((result, effects), (("failed", layer, reason), 0))
+                    self.assertEqual(len(replay.requests), 1)
+                    self.assertEqual([turn["post_ordinals"] for turn in receipt["turns"]], [[1]])
+                    self.assertEqual([a["status"] for a in receipt["attempts"]], ["settled"])
+                    requests.append(replay.requests)
+                self.assertEqual(requests[0], requests[1])
 
     def test_exact_budget_model_counters_and_scope(self):
         self.assertEqual(self.plan["posts_by_phase"], {"B": 192, "C": 96, "D": 48})
@@ -230,7 +313,7 @@ class Transport550(unittest.TestCase):
         self.assertTrue(all(r["reason"] == "model_identity_changed" for r in report["receipts"]))
 
     def test_exact_wire_guard_before_reservation(self):
-        from transport_550_episode import body_for, message_for, post_native
+        from transport_550_episode import body_for, post_native
         plan = self.subset()
         job = next(j for j in plan["jobs"] if j["arm"] == "native")
         state = self.temp / "state"
