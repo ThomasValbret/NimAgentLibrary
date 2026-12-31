@@ -1,6 +1,9 @@
 ## Deterministic classification of repair stop reasons (no network).
-import std/[strutils, unittest]
+import std/[json, os, sequtils, strutils, tables, tempfiles, unittest]
 import nimagent
+import nimagent/tools/work_tools
+import nimagent/utils/digest
+import nimagent/workspace/fingerprint
 import ../examples/repair_stop_report
 
 suite "repair stop report":
@@ -138,3 +141,162 @@ suite "repair stop report":
     check summary.stopKind == "verify_failed"
     check not summary.verifyPassed
     check not repairSucceeded(summary)
+
+type RepairReplay = ref object of LLMProvider
+  replies: seq[Message]
+  consumed: int
+
+method generate(p: RepairReplay, messages: seq[Message], toolsSchema: JsonNode,
+    forceJson: bool, requestOptions: GenerationOptions): Future[Message] {.async.} =
+  doAssert p.consumed < p.replies.len, "Unexpected decision after the replay boundary"
+  result = p.replies[p.consumed]
+  inc p.consumed
+
+const replayFile = "module.txt"
+
+proc seedReplay(root, body: string): string =
+  result = root / "repo"
+  createDir(result)
+  writeFile(result / replayFile, body)
+  for args in [@["init", "-q"], @["add", "--", replayFile],
+               @["-c", "core.hooksPath=" & (root / "no-hooks"),
+                 "-c", "user.name=Replay fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-qm", "seed"]]:
+    let gitResult = runGit(result, args, localOnly = true)
+    doAssert not gitResult.launchFailed and not gitResult.timedOut and gitResult.exitCode == 0,
+      gitResult.output
+
+proc decision(id, name: string, args: JsonNode): Message =
+  assistantMsg("", @[ToolCall(id: id, name: name, arguments: $args)])
+
+proc replayRead(id: string): Message =
+  decision(id, WorkReadToolName, %*{"path": replayFile})
+
+proc replayEdit(id, body, oldText, newText: string): Message =
+  decision(id, WorkEditToolName, %*{"path": replayFile, "expectedRevision": sha256Hex(body),
+    "oldText": oldText, "newText": newText})
+
+proc replayConfig(steps: int): AgentConfig =
+  result = buildConfig(interfaceEnabled = false, workspaceTools = false)
+  result.enableTracing = false
+  result.maxSteps = steps
+
+proc toolReplies(a: Agent, run: RunResult): seq[SessionEntry] =
+  a.session.entries.filterIt(it.runId == run.runId and it.message.role == Role.Tool)
+
+proc checkReplayTerminal(a: Agent, run: RunResult, outcome, code: string) =
+  let terminal = a.journal.events.filterIt(it.runId == run.runId and
+    it.kind in {jekRunCompleted, jekRunFailed})
+  require terminal.len == 1
+  check terminal[0].attributes["outcome"].getStr == outcome
+  check terminal[0].attributes["code"].getStr == code
+  check a.journal.indeterminateActions.len == 0
+
+suite "Repair stop offline replays with real workspace tools":
+  test "552: verification survives budget suspension and a final answer completes the control":
+    const
+      expected = "answer = 42\n"
+      broken = "answer = 41\n"
+    for finish in [false, true]:
+      let root = createTempDir("nimagent-verified-replay-", "")
+      defer: removeDir(root)
+      let repo = seedReplay(root, expected)
+      writeFile(repo / replayFile, broken)
+      let verifyArgs = @["diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--", replayFile]
+      let baseline = runGit(repo, verifyArgs, localOnly = true)
+      require not baseline.launchFailed and not baseline.timedOut and baseline.exitCode == 1
+
+      let provider = RepairReplay(options: defaultGenerationOptions(), replies: @[
+        replayRead("read"),
+        replayEdit("edit", broken, "41", "42"),
+        decision("verify", WorkCommandToolName, %*{"commandId": "verify"}),
+        (if finish: assistantMsg("Repair verified.") else: replayRead("extra-read"))])
+      let storage = newMemoryStorageBackend()
+      storage.toolCallBudget = newProviderSendRegistry(3)
+      let a = newAgent(provider = provider, storage = storage, config = replayConfig(8))
+      a.bindWorkTools(repo, @[replayFile], strategy = esExact, readablePrefixes = @[],
+        commands = @[approvedCommand("verify", "git", verifyArgs)], stateDir = root / "state")
+      let run = a.runSync("Repair the file and verify the result.")
+      check provider.consumed == provider.replies.len
+      check storage.toolCallBudget.reservedCount() == 3
+      check readFile(repo / replayFile) == expected
+
+      let replies = a.toolReplies(run)
+      require replies.mapIt(it.message.toolCallId) == @["read", "edit", "verify"]
+      let edit = parseJson(replies[1].message.content)
+      let verify = parseJson(replies[2].message.content)
+      check edit["applied"].getBool
+      check edit["revision"].getStr == sha256Hex(expected)
+      check verify["status"].getStr == "ok" and verify["exitCode"].getInt == 0
+      check verify["worktreeExclusiveVerified"].getBool
+      check edit["postSourceFingerprint"].getStr.len > 0
+      check verify["postSourceFingerprint"] == edit["postSourceFingerprint"]
+      let proof = parseJson(storage.getArtifactRaw(verify["artifactId"].getStr))
+      check proof["exitCode"].getInt == 0
+      check proof["postSourceFingerprint"] == verify["postSourceFingerprint"]
+
+      let summary = summarizeRepairStop(run, replies.mapIt(it.message))
+      check summary.verifyAfterLastEdit and summary.verifyPassed
+      check repairSucceeded(summary) == finish
+      if finish:
+        check run.status == rsCompleted
+        check summary.stopKind == "verified"
+        a.checkReplayTerminal(run, "completed", "")
+      else:
+        check run.status == rsSuspended
+        check run.code == "tool_call_budget_exhausted"
+        check summary.stopKind == "verify_acquired_run_incomplete"
+        a.checkReplayTerminal(run, "suspended", "tool_call_budget_exhausted")
+
+  test "553: repeated ambiguous Exact edits settle without effects and a unique target can progress":
+    const
+      original = "first\nreturn value\nsecond\nreturn value\n"
+      expected = "first\nreturn value\nsecond\nreturn fixed\n"
+      attempts = 3
+    for clarify in [false, true]:
+      let root = createTempDir("nimagent-exact-replay-", "")
+      defer: removeDir(root)
+      let repo = seedReplay(root, original)
+      let provider = RepairReplay(options: defaultGenerationOptions())
+      for i in 1..attempts:
+        provider.replies.add replayRead("read-" & $i)
+        provider.replies.add replayEdit("edit-" & $i, original, "return value", "return fixed")
+      if clarify:
+        provider.replies.add replayEdit("unique", original, "second\nreturn value",
+          "second\nreturn fixed")
+        provider.replies.add assistantMsg("Edited the second occurrence.")
+      var cfg = replayConfig(provider.replies.len)
+      cfg.effortComponents = {ecBudgetHints, ecReadHints}
+      let a = newAgent(provider = provider, config = cfg)
+      a.bindWorkTools(repo, @[replayFile], strategy = esExact, readablePrefixes = @[],
+        stateDir = root / "state")
+      let run = a.runSync("Change the return value in the second block.")
+      check provider.consumed == provider.replies.len
+      let replies = a.toolReplies(run)
+      require replies.len == attempts * 2 + ord(clarify)
+      for i in 0..<attempts:
+        let read = parseJson(replies[2 * i].message.content)
+        let editEntry = replies[2 * i + 1]
+        let edit = parseJson(editEntry.message.content)
+        check replies[2 * i].message.toolName == WorkReadToolName
+        check read["content"].getStr == original
+        check read["revision"].getStr == sha256Hex(original)
+        check editEntry.message.toolCallId == "edit-" & $(i + 1)
+        check edit["status"].getStr == "invalid_edit"
+        check edit["code"].getStr == "ambiguous_edit"
+        let rec = a.journal.actions[editEntry.actionId]
+        check rec.effectSkipped and rec.effectConfirmed
+        check rec.effectOutcome == "epsAbsent"
+      if clarify:
+        check run.status == rsCompleted
+        check parseJson(replies[^1].message.content)["applied"].getBool
+        check readFile(repo / replayFile) == expected
+        a.checkReplayTerminal(run, "completed", "")
+      else:
+        check run.status == rsSuspended
+        check run.code == RunCodeMaxSteps
+        check readFile(repo / replayFile) == original
+        let summary = summarizeRepairStop(run, replies.mapIt(it.message))
+        check summary.stopKind == "edit_rejected"
+        check not summary.editApplied and not summary.verifySeen
+        a.checkReplayTerminal(run, "suspended", RunCodeMaxSteps)
