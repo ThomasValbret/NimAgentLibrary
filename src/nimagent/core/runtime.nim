@@ -167,6 +167,7 @@ type
     installedModuleFacts: seq[ModuleInstallFact]
     goalSettlementObservers: seq[GoalSettlementObserver]
     localPreferences:JsonNode
+    operatorAttached: bool
     contributors: seq[ContextContributor]
     roleHandler: proc(verb, key, value: string): string {.closure.}
     callNormalizer: CallNormalizer
@@ -224,6 +225,18 @@ proc requireModuleIdle*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
       agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc claimOperator*(agent: Agent): proc() {.closure.} =
+  ## Local and remote interactive hosts share one dispatcher and one owner.
+  ## The release callback belongs to this claim and is safe to call twice.
+  agent.requireModuleIdle()
+  if agent.operatorAttached: raise newException(ValueError, "Agent already has an operator")
+  agent.operatorAttached = true
+  var released = false
+  result = proc() =
+    if not released:
+      agent.operatorAttached = false
+      released = true
 
 proc attachGoalSettlementObserver*(agent:Agent,observer:GoalSettlementObserver) =
   ## Trusted optional synchronous observer, after the goal board has been saved

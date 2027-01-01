@@ -1,0 +1,10 @@
+{
+  "agents": [
+    {
+      "id": "agent",
+      "label": "Atelier",
+      "control": {"transport": "http"},
+      "telemetry": {"transport": "socket"}
+    }
+  ]
+}

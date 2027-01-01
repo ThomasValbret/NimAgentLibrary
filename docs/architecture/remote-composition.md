@@ -5,6 +5,81 @@ transfer cryptography by default. Local execution journal semantics are
 unchanged. These are three independently composed capabilities, not a
 remote-management stack that all agents must link.
 
+## HTTP and framed TCP (experimental v1)
+
+[French setup guide](../guides/remote.fr.md) · [Agent module](../../src/nimagent/remote.nim) · [Transport](../../src/nimagent/remote/transport.nim) · [Fleet bridge](../../src/nimagent/remote/controller.nim)
+
+A host declares one optional control service and one optional telemetry
+service. Each has a separate listener, token and optional directional keys.
+`startRemote` starts only the declared listeners. Construction and import
+open no ports. A control host holds the interactive operator claim until
+`close` and `waitClosed` finish. Keep the event loop responsive. The local
+TUI and CLI can be compiled into that program and used in a separate mode.
+A read-only service does not claim the operator slot.
+
+The fleet bridge accepts only a host-defined registry of numeric IPv4
+addresses. A browser can select an endpoint id and an allowed action.
+It cannot submit a destination, transport, token or key to the bridge.
+The [loopback console](browser-console.md) has a separate short-lived
+credential. The controller contacts only the selected agent's services.
+A telemetry outage cannot abort an operator poll or replay a command.
+One browser credential grants the whole configured registry. Use separate
+processes and secret environments for different principals.
+
+### Wire sequence
+
+Call `remotePeer(id, kind, transport, token, host, port, crypto)` then
+`await peer.call(action, payload)` for the supplied client. Each call opens
+a fresh TCP connection and carries exactly two request/response pairs.
+
+1. The client sends `nimagent/v1/{id}/{control|telemetry}/{http|socket}`.
+   The listener requires its exact channel and replies with 24 random
+   bytes represented as 48 hex characters. This public challenge is valid
+   only on this connection, for its single call.
+2. The request body is a UTF-8 JSON object with `id` (a fresh 48-digit hex
+   request id), `token`, `action` and `payload`. The response contains that
+   `id` and a JSON object `data`. Pinned authenticated protection, when
+   configured, wraps the entire body. Its contexts are
+   `{channel}/{challenge}/request` and
+   `{channel}/{challenge}/response/{id}`. Use separate keys per service.
+   A non-loopback peer requires authenticated protection in both directions.
+   Invalid frames, failed authentication and timeouts close the connection.
+   The client never retries a submission.
+3. HTTP uses `POST /v1/challenge`, then `POST /v1/call` on the same connection,
+   with HTTP/1.1, explicit Content-Length, Host and
+   `application/octet-stream`. Responses use HTTP 200 on success. A narrow
+   header allowlist excludes transfer coding, proxies and upgrades. TCP
+   uses an unsigned big-endian four-byte length before each body. Limits
+   are 4096 header bytes, 64 KiB per call, 2 MiB per reply, 16 simultaneous
+   client connections per listener and five seconds per exchange.
+
+Control accepts `connect` with an empty object, `poll` with `connection, after`,
+`submit` with `connection, frame` and `disconnect` with `connection`. The
+inner [operator protocol](operator-link.md) checks the active session,
+epoch, request sequence and grants. Idle connect/poll replies can include
+the live level and public settings when text and settings were granted.
+Remote composition controls keep local bounds, permissions and durable
+receipts. Protected prompts, CLI-only startup controls and arbitrary
+endpoints are unavailable. A failed reply can follow an accepted action.
+Reconcile from the receipt and durable journal before acting again.
+
+Telemetry accepts only `read` with `after`. Records come from the bounded
+trace feed below. The visible list and filtered JSON download are views
+of that feed. Neither can replace durable state or replay an operation.
+
+### Build and tests
+
+`nimble agent examples/remote/workshop.nim` builds a matching console per
+agent by default. It runs the SDK build driver, which checks retained
+factory markers before building the companion. Raw `nim c` keeps its
+single-target behavior. Use `--agent-only` to skip companion compilation or
+`--separate` to compile isolated profiles. `nimble remote_acceptance`
+checks standalone processes, split credentials, mixed transports and two
+agents on loopback. Set `NIMAGENT_TEST_CHROMIUM` to a trusted executable
+with Playwright installed for the optional DOM test. `tests/test_remote.nim`
+exercises real pinned encryption when `NIMAGENT_TEST_SODIUM_PATH` is set.
+These local checks do not qualify a WAN deployment or a multi-tenant host.
+
 ## Read-only trace
 
 ```nim

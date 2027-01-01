@@ -6,6 +6,7 @@ Availability is not activation or qualification. Many capabilities require expli
 
 | Area | Module family | Composition | Guide |
 |---|---|---|---|
+| Remote control and telemetry | `nimagent/remote` | Independent HTTP and TCP endpoints, bounded journal feed, fleet console | [Guide](guides/remote.fr.md) |
 | Local testing | `nimagent/testing` | newScriptedProvider, calls, toolReplies | [SDK manual](guides/sdk.md) |
 | Project search and editing | `nimagent/workspace/modules` | projectSearchModule, projectEditModule | [Grants](work_tools.md) |
 | Construction, execution and typed outcomes | `nimagent` | newAgent, buildAgent, runSync, runResult | [Read](guides/agents.md) |

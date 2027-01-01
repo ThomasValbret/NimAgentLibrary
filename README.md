@@ -36,6 +36,14 @@ quit(agent.start())
 
 Run `./agent --settings` to inspect it without sending a prompt. Omit `cli()` for an interactive-only program, or omit both adapters and use `runSync` in your application. This overload requires an explicit model, named providers or offline mode. It starts with no automatic project grants. [Manuel du terminal et des réglages](docs/guides/composition.fr.md) · [Interface contract](docs/guides/tui.md).
 
+### Control or observe an agent over HTTP or TCP
+
+Add `import nimagent/remote` and choose `httpControl()` or `socketControl()`, `httpTelemetry()` or `socketTelemetry()`, or one of each. Call `agent.serveRemote()` to listen explicitly. Only `grant = interactiveGrant()` or an equivalent explicit grant enables conversation. Telemetry alone exposes a read-only journal projection.
+
+From this checkout, `nimble agent examples/remote/workshop.nim` builds the [sample agent](examples/remote/workshop.nim) and its standalone fleet console. Use `--agent-only` for the agent alone or `--separate` for independent consoles. Raw `nim c` builds only the requested target. The operator’s browser stays on loopback. Off-host channels require pinned authenticated encryption in both directions.
+
+[Guide de la flotte et de la télémétrie](docs/guides/remote.fr.md) · [Fleet file](examples/remote/fleet.json) · [Wire contract](docs/architecture/remote-composition.md)
+
 ### First run without a model
 
 Use the development checkout containing this example, Nim 2.4+ and a C compiler. Run `nim c -r --path:src -d:nimagentProfile=offline examples/start/first_run.nim` from the repository root. The program prints `Hello` without a server or API key.

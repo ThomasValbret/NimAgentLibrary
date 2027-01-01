@@ -27,35 +27,11 @@ proc accessToken*(c:BrowserConsole):string =
   if c==nil or c.closed: raise newException(ValueError,"Console closed")
   c.token
 
-proc tokenEquals(a,b:string):bool =
-  if a.len!=b.len: return false
-  var diff=0
-  for i in 0..<a.len: diff=diff or (ord(a[i]) xor ord(b[i]))
-  diff==0
-
 proc oneHeader(req:Request,key:string):string =
   if not req.headers.hasKey(key): return ""
   let values=req.headers[key]
   if seq[string](values).len!=1: return ""
   seq[string](values)[0]
-
-proc shallowJson(body:string):bool =
-  ## Bound nesting before recursive JSON parsing. The parser checks syntax.
-  var depth=0
-  var quoted,escaped=false
-  for ch in body:
-    if quoted:
-      if escaped: escaped=false
-      elif ch=='\\': escaped=true
-      elif ch=='"': quoted=false
-    elif ch=='"': quoted=true
-    elif ch in {'{','['}:
-      inc depth
-      if depth>32: return false
-    elif ch in {'}',']'}:
-      dec depth
-      if depth<0: return false
-  depth==0 and not quoted
 
 proc securityHeaders(contentType:string):HttpHeaders =
   newHttpHeaders([("Content-Type",contentType),
@@ -104,7 +80,11 @@ proc handle(c:BrowserConsole,req:Request):Future[void] {.async.} =
       if n.len!=1: raise newException(ValueError,"Unexpected catalog fields")
       output = %*{"version":1,"endpoints":[]}
       for e in c.endpoints:
-        output["endpoints"].add(%*{"id":e.id,"label":e.label,"kind":e.kind})
+        var row = %*{"id":e.id,"label":e.label,"kind":e.kind}
+        if e.agentId.len>0:
+          row["agent"] = %e.agentId
+          row["transport"] = %e.transport
+        output["endpoints"].add(row)
     else:
       if n.len!=3 or n{"endpoint"}==nil or n["endpoint"].kind!=JString or
           n{"payload"}==nil or n["payload"].kind!=JObject:
@@ -113,7 +93,8 @@ proc handle(c:BrowserConsole,req:Request):Future[void] {.async.} =
       for e in c.endpoints:
         if e.id==n["endpoint"].getStr():
           found=true
-          output=e.invoke(action,n["payload"])
+          if e.invokeAsync!=nil: output=await e.invokeAsync(action,n["payload"])
+          else: output=e.invoke(action,n["payload"])
           break
       if not found: raise newException(ValueError,"Unknown endpoint")
     let encoded = $output
@@ -145,9 +126,14 @@ proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0)):Bro
   ## Explicit call, no automatic browser launch or public listener.
   if endpoints.len notin 1..32: raise newException(ValueError,"Explicit endpoints required")
   var ids:seq[string]
+  var groups:seq[(string,string)]
   for e in endpoints:
+    let group = if e.agentId.len>0: e.agentId else: e.id
+    if group.len>64 or not group.allCharsInSet(IdentChars + {'-'}) or (group,e.kind) in groups:
+      raise newException(ValueError,"Ambiguous agent capability")
+    groups.add((group,e.kind))
     if e.id.len notin 1..64 or e.label.len notin 1..128 or e.kind notin ["trace","control"] or
-        e.invoke==nil or e.id in ids:
+        (e.invoke==nil)==(e.invokeAsync==nil) or e.id in ids:
       raise newException(ValueError,"Invalid console endpoint")
     for ch in e.id:
       if ch notin {'a'..'z','A'..'Z','0'..'9','-','_'}:

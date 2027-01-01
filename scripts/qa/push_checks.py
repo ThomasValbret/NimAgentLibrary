@@ -54,6 +54,7 @@ UNITS = {
     "providers": ["providers_protocol", "provider_router", "provider_tool_call_adapter"],
     "mission_trace": ["mission_trace_compare_regressions", "trace_export_redaction",
                       "mission_trace_replay"],
+    "remote": ["remote", "browser_console", "operator_link", "trace_feed"],
     "retrieval": ["context_selection_api"],
     "roles": ["context_roles"], "runtime": ["runtime", "journal_and_trace"],
     "skills": ["phase3_features"], "storage": ["storage_and_artifacts"],
@@ -124,6 +125,11 @@ def commands(paths):
                   ["-d:release"], run=False)
         yield nim("src/nimagent/workspace/namespace_lock.nim", "namespace-lock",
                   ["-d:release"], run=False)
+    if "remote" in domains or any(
+            p.as_posix().startswith(("examples/remote/", "src/nimagent/experimental/console")) or
+            p.name in {"browser_console.nim", "build_agent.py", "remote_acceptance.py"}
+            for p in paths):
+        yield ["nimble", "remote_acceptance"]
     if "composition" in domains or any(
             p.name in {"sdk_composition_acceptance.py", "test_progressive_composition.nim",
                        "agentcli.nim", "tui_view.nim", "terminal.nim"} for p in paths):

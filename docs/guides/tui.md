@@ -1,5 +1,7 @@
 # Interactive terminal (development main)
 
+[Remote control and telemetry](../architecture/remote-composition.md) · [Guide en français](remote.fr.md)
+
 [Manuel en français](composition.fr.md) · [Standalone example programs](../../examples/agents/)
 
 ## Give an agent a terminal

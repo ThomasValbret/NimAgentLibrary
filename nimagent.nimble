@@ -156,6 +156,7 @@ task test, "Run all unit and integration tests":
     "test_operator_link",
     "test_trace_feed",
     "test_browser_console",
+    "test_remote",
     "test_asymmetric_transfer",
     "test_documentary_ingestion",
     "test_deep_v0",
@@ -223,6 +224,19 @@ task campaign, "Qualify offline, or --live for the bounded provider comparison":
     elif arg == "campaign":
       afterTask = true
   exec cmd
+
+task agent, "Compile an agent and its declared companion consoles":
+  var cmd = "python3 scripts/build_agent.py"
+  var afterTask = false
+  for i in 1 .. paramCount():
+    let arg = paramStr(i)
+    if afterTask:
+      cmd.add " " & quoteShell(arg.replace("--out-dir:", "--out-dir=").replace("--define:", "--define="))
+    elif arg == "agent": afterTask = true
+  exec cmd
+
+task remote_acceptance, "Build and connect standalone HTTP and socket operators":
+  exec "python3 tests/remote_acceptance.py"
 
 task examples, "Compile all example binaries":
   let shard = qaShard()

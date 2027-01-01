@@ -6,6 +6,12 @@ This map links to owning source modules and contracts, not to an invented parall
 
 [SDK manual](../guides/sdk.md) · [Manuel en français](../guides/sdk.fr.md)
 
+## Remote modules
+
+[Agent constructors](../../src/nimagent/remote.nim) · [Transport and client](../../src/nimagent/remote/transport.nim) · [Pinned keys](../../src/nimagent/remote/crypto.nim) · [Fleet controller](../../src/nimagent/remote/controller.nim) · [Operator guide](../guides/remote.fr.md)
+
+Use `httpControl` or `socketControl` for host-granted input, `httpTelemetry` or `socketTelemetry` for read-only telemetry. `startRemote` returns the lifecycle handle. `serveRemote` runs in the foreground. All require a network profile.
+
 ## Choose a configuration or module
 
 | Recommended name | Compatible name | Responsibility |

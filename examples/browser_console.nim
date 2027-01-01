@@ -22,6 +22,9 @@ if mode!="control":
 if mode!="trace":
   l=newOperatorLink(a,OperatorGrant(controls: @["status"],allowText:true))
   endpoints.add(controlConsoleEndpoint("control","Example controller",l))
+for endpoint in endpoints.mitems:
+  endpoint.agentId = "example"
+  endpoint.label = "Exemple local"
 let c=startBrowserConsole(endpoints)
 stderr.writeLine("Local URL: " & c.consoleUrl())
 stderr.writeLine("Temporary access token (enter into the page; do not share): " & c.accessToken())

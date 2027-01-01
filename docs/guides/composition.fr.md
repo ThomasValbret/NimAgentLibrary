@@ -4,7 +4,7 @@
 
 **Vous préparez un exécutable ?** Commencez par [les exemples](../../examples/agents/). Ces programmes utilisent le SDK de cette révision. La bibliothèque ne lance aucun programme à l’import. Le tag `v0.5.1` précède cette API.
 
-[Prise en main](#1-prendre-en-main-le-terminal) · [Compilation](#2-choisir-les-composants-à-compiler) · [Réglages](#3-affiner-sans-réécrire-lagent) · [Garanties et rejeu](#4-vérifier-ce-qui-sest-réellement-passé) · [Contrôle et traces HTTP](#http)
+[Prise en main](#1-prendre-en-main-le-terminal) · [Compilation](#2-choisir-les-composants-à-compiler) · [Réglages](#3-affiner-sans-réécrire-lagent) · [Garanties et rejeu](#4-vérifier-ce-qui-sest-réellement-passé) · [Contrôle et télémétrie](#http)
 
 ## 1. Prendre en main le terminal
 
@@ -169,7 +169,7 @@ Pour reproduire les contrôles sous Linux, exécutez à la racine du dépôt `ni
 
 <a id="http"></a>
 
-## 5. Contrôler ou observer par HTTP
+## 5. Contrôler ou observer par HTTP ou socket TCP
 
 La bibliothèque sépare **le droit de commander** et **le droit de lire des données**. Le contrôle distant ne s’active pas en ajoutant `tui()`, `cli()` ou `tracing()`. Les exemples de ce guide n’ouvrent aucun serveur HTTP.
 
@@ -180,7 +180,9 @@ La bibliothèque sépare **le droit de commander** et **le droit de lire des don
 | Envoyer à un serveur externe | [newHttpJournalSink](../../src/nimagent/runtime/journal_http.nim) | Un collecteur fourni par l’application reçoit les lots par HTTP POST. Sa réponse ne commande jamais l’agent |
 | Collecter les mesures de consommation | [usage_costs_http](../../src/nimagent/runtime/usage_costs_http.nim) | Un destinataire configuré reçoit les lots d’usage et de coûts disponibles |
 
-**La [console Web expérimentale](../architecture/browser-console.md) fonctionne sur la machine de l’agent.** Le programme héberge le serveur et fournit la page au navigateur. Il peut déclarer plusieurs agents ou flux dans ce même processus. Le serveur écoute exclusivement sur `127.0.0.1`. Les appels `POST /api` vérifient le jeton et l’origine. Le dépôt ne fournit pas de console centrale autonome qui se connecte à une flotte d’agents par le réseau. Pour séparer les machines, l’hôte doit fournir un transport authentifié et protégé. Conservez l’écoute locale de l’exemple.
+**Pour utiliser une console autonome**, suivez le [manuel de la flotte](remote.fr.md). L’import `nimagent/remote` fournit `httpControl()`, `socketControl()`, `httpTelemetry()` et `socketTelemetry()`. `nimble agent` construit par défaut le compagnon des modules inclus. La console rassemble les deux fonctions à l’écran. `--separate` produit deux consoles et `--agent-only` compile uniquement l’agent. Les réglages de composition ajustables utilisent le même état et les mêmes contrôles que le terminal.
+
+**Pour héberger la page dans votre propre application**, utilisez la [console Web locale](../architecture/browser-console.md) décrite ci-dessous. Dans les deux architectures, le navigateur communique exclusivement sur `127.0.0.1` avec vérification du jeton et de l’origine.
 
 ### Essai local sans fournisseur de modèle
 
@@ -194,7 +196,7 @@ nim c --path:src -o:build/browser_console examples/browser_console.nim
 
 Ouvrez l’adresse locale affichée et saisissez le jeton temporaire uniquement dans cette page. Essayez la commande de démonstration `status` et observez les événements synthétiques. Arrêtez le programme avec Ctrl-C. Remplacez `both` par `trace` pour la lecture seule ou `control` pour le contrôle seul.
 
-L’hôte doit déclarer `cmRemote`, les commandes autorisées et leurs droits dans `OperatorGrant`. Le catalogue distant exclut les réglages de démarrage, les saisies sensibles et les commandes qui attendent une saisie locale. Les réglages du menu ne deviennent donc pas télécommandables automatiquement. Un contrôleur actif a l’usage exclusif de l’agent. L’observation passive peut accompagner une autre interface.
+Dans cet assemblage manuel, l’hôte déclare `cmRemote` et les commandes autorisées dans `OperatorGrant`. Les contrôles réservés au démarrage, les saisies sensibles et les commandes qui attendent une saisie locale restent exclus. Les réglages publics de composition peuvent être accordés explicitement pour une utilisation en cours de session. Un contrôleur actif a l’usage exclusif de l’agent. L’observation passive peut accompagner une autre interface.
 
 Le flux de traces commence à l’abonnement et garde un nombre borné d’événements. Vérifiez `gap` et `omittedRecords`. L’historique complet et la reprise relèvent du stockage de session. Le flux exporte les métadonnées par défaut. Pour le collecteur HTTP, les points de reprise sont inclus par défaut et peuvent contenir des données sensibles. Utilisez `includeCheckpoints = false` si vous souhaitez uniquement les événements. Le mode par défaut peut perdre un lot en cas d’échec. Le mode `jsmStrict` propage l’erreur d’envoi. Aucun des deux ne garantit une livraison unique.
 

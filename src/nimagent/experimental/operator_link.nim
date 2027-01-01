@@ -70,13 +70,16 @@ proc sameSession(l:OperatorLink):bool =
   l.agent.session==l.session and l.agent.session.sessionId==l.sessionId and
     l.agent.allowsControl(cmRemote)
 
+proc remotelyCallable(item: ControlDeclaration): bool =
+  not item.secureInput and item.promptForValue.len == 0 and
+    (not item.startupSetting or item.isRemoteSetting)
+
 proc capabilities(l:OperatorLink):JsonNode =
   result = %*{"turn":l.grant.allowTurn,"cancel":l.grant.allowCancel,
     "intervention":l.grant.allowIntervention,"text":l.grant.allowText,
     "remoteApproval":l.grant.approvalGate!=nil,"controls":[]}
   for item in l.agent.declaredControls(cmRemote):
-    if item.id in l.grant.controls and not item.secureInput and
-        item.promptForValue.len==0 and not item.startupSetting:
+    if item.id in l.grant.controls and item.remotelyCallable:
       # No dynamic choices or handler execution on discovery.
       result["controls"].add(%*{"id":item.id,"parameter":item.parameter,
         "inspection":item.isQuery(),"description":item.description,"choices":item.choices})
@@ -96,7 +99,7 @@ proc newOperatorLink*(a:Agent,grant:OperatorGrant,capacity=128):OperatorLink =
   for id in l.grant.controls:
     var found=false
     for item in a.declaredControls(cmRemote):
-      if item.id==id and not item.secureInput and item.promptForValue.len==0 and not item.startupSetting:
+      if item.id==id and item.remotelyCallable:
         found=true
     if not found: raise newException(ValueError,"Remote control not explicitly declared")
 
@@ -316,7 +319,7 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
       return l.reply(id,"reject","control_refused")
     var found=false
     for item in l.agent.declaredControls(cmRemote):
-      if item.id==control and not item.secureInput and item.promptForValue.len==0 and not item.startupSetting:
+      if item.id==control and item.remotelyCallable:
         found=true
     if not found: return l.reply(id,"reject","control_refused")
   else:

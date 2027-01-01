@@ -66,7 +66,7 @@ type
     current: proc(agent: Agent): string {.closure.}
     level: DetailLevel
     hint: string
-    settingsMenu, auditSetting: bool
+    settingsMenu, auditSetting, liveRemote: bool
     inspection: bool
     parse: proc(input: string) {.closure.}
     apply: proc(agent: Agent, input: string, channel: ControlMode): Future[string] {.closure.}
@@ -137,7 +137,7 @@ proc isQuery*(item: ControlDeclaration): bool =
 
 proc asSetting*(item: ControlDeclaration, level: DetailLevel,
     current: proc(agent: Agent): string {.closure.}, hint = "",
-    handlerRecordsReceipt = false): ControlDeclaration =
+    handlerRecordsReceipt = false, liveRemote = false): ControlDeclaration =
   ## A public, non-secret value read from the agent, never a second copy in the UI.
   if current == nil or item.secureInput or item.parameter.len == 0 or
       item.promptForValue.len > 0 or not (item.binding of CommandBinding):
@@ -145,11 +145,17 @@ proc asSetting*(item: ControlDeclaration, level: DetailLevel,
   result = item
   var binding = CommandBinding()
   binding[] = CommandBinding(item.binding)[]
+  binding.liveRemote = liveRemote
   binding.current = current
   binding.auditSetting = not handlerRecordsReceipt
   binding.level = level
   binding.hint = hint
   result.binding = binding
+
+proc isRemoteSetting*(item: ControlDeclaration): bool =
+  ## Only a public live setting explicitly bound to the remote channel.
+  cmRemote in item.channels and item.binding of CommandBinding and
+    CommandBinding(item.binding).liveRemote and not item.secureInput and item.promptForValue.len == 0
 
 proc settingsMenu*(): ControlDeclaration =
   ## The adapter owns input. Invoking this via an API must never read stdin.
@@ -225,9 +231,11 @@ proc detailLevel*(a: Agent): DetailLevel =
     if value == $level: return level
   dlSimple
 
-proc settingList*(agent: Agent, channel: ControlMode, level: DetailLevel): seq[SettingInfo] =
+proc settingList*(agent: Agent, channel: ControlMode, level: DetailLevel,
+    liveOnly = false): seq[SettingInfo] =
   ## Filter using the live channel and permission checks before reading a value.
   for item in agent.controlSurface(channel):
+    if liveOnly and not item.isRemoteSetting: continue
     if not (item.binding of CommandBinding) or item.secureInput: continue
     let b = CommandBinding(item.binding)
     if b.current == nil or b.level > level: continue

@@ -5,8 +5,7 @@ server, UI, authentication service or extra capabilities are installed.
 The trusted application authenticates its peer, owns the Agent exclusively
 on one async event loop, and calls this adapter. Do not expose it directly
 to an unauthenticated process, run other interfaces against the same Agent
-concurrently, or share it across threads. Transport authentication and
-browser security are a separate increment.
+concurrently, or share it across threads. See the [HTTP and TCP adapters](remote-composition.md) for transport authentication and browser isolation.
 
 ## Assembly
 
@@ -27,8 +26,10 @@ let hello = link.connect() # only AFTER authentication by the host
 
 cmRemote is disabled without an explicit ControlPolicy. A remote control
 must also declare cmRemote and appear in the host's additional controls
-allowlist. No local/embedded authority is inherited. Startup, prompted and
-secure-input controls are refused even if allowlisted. Catalogue discovery
+allowlist. No local/embedded authority is inherited. Startup-only, prompted and
+secure-input controls are refused even if allowlisted. A typed public
+setting marked for live remote use can also serve as a CLI startup
+setting. It must still be declared on cmRemote and in the operator grant. Catalogue discovery
 uses inert declarations, not handlers or dynamic suggestions. Ordinary
 runResult and invokeControl are reused; the adapter never installs shell,
 research, goal or secret modules. The host must review any custom control
@@ -98,6 +99,5 @@ Nim tests exercise explicit channel/grants, malformed frames, duplicate and
 stale requests, reconnect gaps, actual async cooperative interruption and
 explicit continuation, correlated approval and disconnect denial, and private
 canaries excluded from metadata. CI exercises the same tests on Linux/macOS/
-Windows. No network or Python dependency is added. Real authenticated
-loopback HTTP/browser transport, Origin/Host/CSRF checks, multi-agent registry
-and browser rendering remain next-lot work; this is not yet a remote server.
+Windows. No network or Python dependency is added. See [remote composition](remote-composition.md) for the separate
+HTTP, TCP and browser qualification.

@@ -24,7 +24,7 @@ proc roles*(choices: openArray[BuiltinRole]): ControlModule =
     plan.policy.modules.add operatorModule(cmkRole, proc(): ModuleInstance =
       result.attach = proc(a: Agent) = a.attachRoles(profiles, names[0]))
     if names.len > 1 and plan.adjustable != {}:
-      if plan.adjustable != (plan.policy.modes * operatorChannels):
+      if (plan.adjustable * operatorChannels) != (plan.policy.modes * operatorChannels):
         raise newException(ValueError, "Selectable roles require settings on each local interface")
       plan.policy.roles.selectable = names
       var choose = declareControl[string]("persona", "Rôle actif", plan.adjustable,

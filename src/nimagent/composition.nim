@@ -12,6 +12,11 @@ type
     answerOnly = "direct", actWithTools = "react", planFirst = "plan"
   LocalTerminal* = proc(a: Agent, stream, autoRun: bool): Future[void] {.closure.}
   LocalArguments* = proc(a: Agent, terminal: LocalTerminal): int {.closure.}
+  RemoteInterface* = ref object of ControlBinding
+    ## Transport-independent declaration. Only a controller enables cmRemote.
+    remoteControl*, remoteSettings*: bool
+    remoteLabel*: string
+    remoteCatalogue*: proc(providers: seq[NamedProvider]): ControlDeclaration {.closure.}
   LocalInterface = ref object of ControlBinding
     channel: ControlMode
     settings: bool
@@ -59,6 +64,8 @@ proc start*(a: Agent): int {.discardable.} =
       let entry = LocalInterface(m.binding)
       if entry.channel == cmArguments: arguments = entry.arguments
       else: terminal = entry.terminal
+  let release = a.claimOperator()
+  defer: release()
   if arguments != nil: return arguments(a, terminal)
   if terminal != nil:
     waitFor terminal(a, false, false)
@@ -74,7 +81,7 @@ proc settingsText(a: Agent, ch: ControlMode, labels: seq[string]): string =
   if a.provider != nil: result.add("\nModèle · " & a.provider.resolvedModel())
   if a.activeRoleId.len > 0: result.add("\nRôle · " & a.activeRoleId)
   result.add("\nRéglages · " & $a.detailLevel)
-  for item in a.settingList(ch, a.detailLevel):
+  for item in a.settingList(ch, a.detailLevel, liveOnly = ch == cmRemote):
     result.add("\n" & prefix & item.id & "  " & item.label & " = " & item.value)
     if item.choices.len > 0: result.add("  [" & item.choices.join(" | ") & "]")
     if item.hint.len > 0: result.add("  " & item.hint)
@@ -111,7 +118,8 @@ proc recentActivity(a: Agent): string =
 proc builtInSetting(item: ControlDeclaration, level: DetailLevel,
     current: proc(a: Agent): string {.closure.}, hint = ""): ControlDeclaration =
   ## These handlers record the validated canonical value themselves.
-  item.asSetting(level, current, hint, handlerRecordsReceipt = true)
+  item.asSetting(level, current, hint, handlerRecordsReceipt = true,
+    liveRemote = cmRemote in item.channels)
 
 proc settingsControls(channels: set[ControlMode], labels: seq[string]): seq[ControlDeclaration] =
   result.add declareControl[DetailLevel]("level", "Niveau de détail", channels,
@@ -302,6 +310,18 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
         plan.adjustable.incl entry.channel
         if entry.channel == cmInteractive or cmInteractive notin plan.adjustable:
           level = entry.level
+    elif m.binding of RemoteInterface:
+      let entry = RemoteInterface(m.binding)
+      let key = if entry.remoteControl: "remote-control" else: "remote-telemetry"
+      if key in keys: raise newException(ValueError, "Duplicate module " & key)
+      keys.add(key)
+      if entry.remoteControl:
+        plan.policy.modes.incl cmRemote
+        if entry.remoteSettings:
+          plan.adjustable.incl cmRemote
+          if providers.len > 1 and entry.remoteCatalogue != nil:
+            plan.policy.commands.add(entry.remoteCatalogue(@providers))
+      plan.labels.add(entry.remoteLabel)
     elif m.binding of Part:
       let key = Part(m.binding).key
       if key in keys: raise newException(ValueError, "Duplicate module " & key)
@@ -320,7 +340,7 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       if not spec.prerequisite: spec.prepare(plan)
     else:
       plan.policy.modules.add(m)
-      if not (m.binding of LocalInterface):
+      if not (m.binding of LocalInterface or m.binding of RemoteInterface):
         plan.labels.add(if m.kind == cmkCustom: "Extension" else: ($m.kind)[3..^1])
   if plan.adjustable != {}:
     plan.policy.commands = settingsControls(plan.adjustable, plan.labels) & plan.policy.commands

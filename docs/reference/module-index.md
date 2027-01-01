@@ -1,6 +1,6 @@
 # Source module inventory
 
-The current tree contains **297 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
+The current tree contains **301 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
 
 ## Files added since the comparison below
 
@@ -8,7 +8,7 @@ These paths supplement the pinned inventory. The release comparison below remain
 
 | Source directory | Additional files |
 |---|---|
-| `src/nimagent` | [`cognition.nim`](../../src/nimagent/cognition.nim) · [`composition.nim`](../../src/nimagent/composition.nim) · [`diagnostics.nim`](../../src/nimagent/diagnostics.nim) · [`interface.nim`](../../src/nimagent/interface.nim) · [`state_machine.nim`](../../src/nimagent/state_machine.nim) · [`testing.nim`](../../src/nimagent/testing.nim) |
+| `src/nimagent` | [`cognition.nim`](../../src/nimagent/cognition.nim) · [`composition.nim`](../../src/nimagent/composition.nim) · [`diagnostics.nim`](../../src/nimagent/diagnostics.nim) · [`interface.nim`](../../src/nimagent/interface.nim) · [`remote.nim`](../../src/nimagent/remote.nim) · [`state_machine.nim`](../../src/nimagent/state_machine.nim) · [`testing.nim`](../../src/nimagent/testing.nim) |
 | `src/nimagent/cli` | [`secure_terminal.nim`](../../src/nimagent/cli/secure_terminal.nim) · [`tui.nim`](../../src/nimagent/cli/tui.nim) · [`tui_completion.nim`](../../src/nimagent/cli/tui_completion.nim) · [`tui_view.nim`](../../src/nimagent/cli/tui_view.nim) · [`windows_console_input.nim`](../../src/nimagent/cli/windows_console_input.nim) |
 | `src/nimagent/cognition` | [`catalog.nim`](../../src/nimagent/cognition/catalog.nim) · [`compute_tool.nim`](../../src/nimagent/cognition/compute_tool.nim) · [`deliberation.nim`](../../src/nimagent/cognition/deliberation.nim) · [`metacognition.nim`](../../src/nimagent/cognition/metacognition.nim) · [`postures.nim`](../../src/nimagent/cognition/postures.nim) · [`procedures.nim`](../../src/nimagent/cognition/procedures.nim) · [`semantic.nim`](../../src/nimagent/cognition/semantic.nim) |
 | `src/nimagent/compat` | [`constructors.nim`](../../src/nimagent/compat/constructors.nim) |
@@ -25,6 +25,7 @@ These paths supplement the pinned inventory. The release comparison below remain
 | `src/nimagent/normalization` | [`final_output.nim`](../../src/nimagent/normalization/final_output.nim) |
 | `src/nimagent/optional_tools` | [`workspace_ocr.nim`](../../src/nimagent/optional_tools/workspace_ocr.nim) |
 | `src/nimagent/providers` | [`ollama_metadata.nim`](../../src/nimagent/providers/ollama_metadata.nim) · [`scoped_native.nim`](../../src/nimagent/providers/scoped_native.nim) · [`scoped_openai.nim`](../../src/nimagent/providers/scoped_openai.nim) |
+| `src/nimagent/remote` | [`controller.nim`](../../src/nimagent/remote/controller.nim) · [`crypto.nim`](../../src/nimagent/remote/crypto.nim) · [`transport.nim`](../../src/nimagent/remote/transport.nim) |
 | `src/nimagent/runtime` | [`intent_priority.nim`](../../src/nimagent/runtime/intent_priority.nim) · [`trace_feed.nim`](../../src/nimagent/runtime/trace_feed.nim) |
 | `src/nimagent/secrets` | [`broker.nim`](../../src/nimagent/secrets/broker.nim) · [`crypto_gcm.nim`](../../src/nimagent/secrets/crypto_gcm.nim) · [`encrypted_enrollment.nim`](../../src/nimagent/secrets/encrypted_enrollment.nim) · [`enrollment.nim`](../../src/nimagent/secrets/enrollment.nim) · [`envelope.nim`](../../src/nimagent/secrets/envelope.nim) · [`scoped_http.nim`](../../src/nimagent/secrets/scoped_http.nim) |
 | `src/nimagent/state_machine` | [`agent_events.nim`](../../src/nimagent/state_machine/agent_events.nim) · [`induction.nim`](../../src/nimagent/state_machine/induction.nim) · [`plasticity_events.nim`](../../src/nimagent/state_machine/plasticity_events.nim) · [`procedural_traces.nim`](../../src/nimagent/state_machine/procedural_traces.nim) · [`session_binding.nim`](../../src/nimagent/state_machine/session_binding.nim) |

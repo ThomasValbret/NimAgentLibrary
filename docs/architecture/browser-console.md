@@ -31,8 +31,11 @@ An array may contain up to 32 uniquely named endpoints, for one or more
 agents or feeds. No agent, provider, session or tool is constructed by
 the server. Only a selected control endpoint opens a control connection.
 A trace-only endpoint cannot submit commands; control-only has no trace
-subscription. When both are present the browser can select a companion
-trace while controlling an agent; trace and control cursors are separate.
+subscription. Explicitly assign the same `agentId` to group a controller and
+trace in one fleet card. Each endpoint keeps an independent cursor.
+Ungrouped endpoints are separate entries. Selecting Observe opens the feed
+without creating a control lease. While controlling an agent the telemetry
+tab leaves its control lease intact.
 Do not attach multiple controllers to an agent or run another interface
 concurrently with an active OperatorLink. Host labels are descriptive;
 the host is responsible for matching a trace to the intended agent.
@@ -97,8 +100,10 @@ trusted loopback. Neither application-layer asymmetric_transfer nor any
 other encryption implementation is required or loaded. The developer can
 instead use trace_feed/operator_link directly with their own transport,
 TLS, IPC, VPN or optional public-key protection. Do not expose this HTTP
-console via a public reverse proxy or tunnel. A non-loopback authenticated
-transport is a separate capability with its own security qualification.
+console via a public reverse proxy or tunnel. The [fleet companion](remote-composition.md) runs this loopback HTTP
+adapter on the operator workstation and forwards requests asynchronously
+to host-configured HTTP or TCP destinations. It requires authenticated
+encryption for all non-loopback agent channels.
 
 ## Qualification
 

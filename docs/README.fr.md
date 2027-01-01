@@ -6,6 +6,7 @@ NimAgent est un SDK Nim natif pour composer des agents à partir d'un runtime co
 
 | Besoin | Documentation |
 |---|---|
+| Piloter ou observer une flotte | [Console, contrôle HTTP ou TCP, télémétrie et clés](guides/remote.fr.md) · [Exemple](../examples/remote/) |
 | Utiliser un agent sans écrire de code | [Terminal, choix des modules, limites et journal](guides/composition.fr.md) · [Exemples](../examples/agents/) |
 | Installer et écrire un premier agent | [Démarrage](guides/quickstart.md) · [API simple](sdk_simple_api.fr.md) |
 | Composer un agent | [Composition](agent_composition.fr.md) · [Catalogue des modules](agent_modules.fr.md) |

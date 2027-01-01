@@ -188,3 +188,7 @@ export json_compat
 when not NimAgentNoNetwork:
   import nimagent/utils/http_compat
   export http_compat
+
+when defined(withRemote):
+  import nimagent/remote
+  export remote
