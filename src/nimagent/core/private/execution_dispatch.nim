@@ -1006,6 +1006,9 @@ proc makeAgentRequestOptions*(
     result = agent.sessionRequestOptions()
     let effort = agent.localPreference("reasoning-effort")
     if effort in agent.provider.reasoningEfforts(): result.reasoningEffort = effort
+    if agent.turnSampling != nil:
+      agent.turnSampling(result)
+      result = agent.sessionRequestOptions(result)
   if clearSchema:
     result.responseSchema = nil
   elif responseSchema != nil:

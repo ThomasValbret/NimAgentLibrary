@@ -12,10 +12,15 @@ type
     answerOnly = "direct", actWithTools = "react", planFirst = "plan"
   LocalTerminal* = proc(a: Agent, stream, autoRun: bool): Future[void] {.closure.}
   LocalArguments* = proc(a: Agent, terminal: LocalTerminal): int {.closure.}
+  RemoteExtension* = ref object of ControlBinding
+    ## Explicit, trusted remote commands supplied by the host.
+    label*: string
+    workspacePaths*: seq[string]
   RemoteInterface* = ref object of ControlBinding
     ## Transport-independent declaration. Only a controller enables cmRemote.
     remoteControl*, remoteSettings*: bool
     remoteLabel*: string
+    terminalSettings*: seq[ControlDeclaration]
     remoteCatalogue*: proc(providers: seq[NamedProvider]): ControlDeclaration {.closure.}
   LocalInterface = ref object of ControlBinding
     channel: ControlMode
@@ -326,6 +331,21 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       let key = Part(m.binding).key
       if key in keys: raise newException(ValueError, "Duplicate module " & key)
       keys.add(key)
+  for m in modules:
+    if m.binding of RemoteInterface and cmInteractive in plan.adjustable:
+      plan.policy.commands.add(RemoteInterface(m.binding).terminalSettings)
+    if m.binding of RemoteExtension:
+      if "remote-control" notin keys:
+        raise newException(ValueError, "Remote extension needs a control interface")
+      let allowed = RemoteExtension(m.binding).workspacePaths
+      if allowed.len > 0:
+        if cfgWorkspace in plan.policy.features:
+          raise newException(ValueError, "Conflicting workspace policies")
+        plan.policy.features.incl cfgWorkspace
+        let previous = plan.policy.acceptsValue
+        plan.policy.acceptsValue = proc(field: string, value: JsonNode): bool =
+          (field != "workspace" or value.getStr in allowed) and
+            (previous == nil or previous(field, value))
   # Collect interfaces first, then roots and role contracts before their dependents.
   for m in modules:
     if m.binding of Part and Part(m.binding).prerequisite:
@@ -340,7 +360,9 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       if not spec.prerequisite: spec.prepare(plan)
     else:
       plan.policy.modules.add(m)
-      if not (m.binding of LocalInterface or m.binding of RemoteInterface):
+      if m.binding of RemoteExtension:
+        plan.labels.add(RemoteExtension(m.binding).label)
+      elif not (m.binding of LocalInterface or m.binding of RemoteInterface):
         plan.labels.add(if m.kind == cmkCustom: "Extension" else: ($m.kind)[3..^1])
   if plan.adjustable != {}:
     plan.policy.commands = settingsControls(plan.adjustable, plan.labels) & plan.policy.commands
@@ -348,6 +370,8 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
   if plan.openStorage != nil: plan.options.storage = plan.openStorage()
   try:
     result = buildAgent(name, plan.options)
+    if "remote-control" in keys:
+      result.setLocalPreference("composition.modules", $(%plan.labels))
     if level != dlSimple: result.setLocalPreference("composition.level", $level)
     for check in plan.finish: check(result)
   except:

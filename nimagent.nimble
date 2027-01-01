@@ -231,7 +231,7 @@ task agent, "Compile an agent and its declared companion consoles":
   for i in 1 .. paramCount():
     let arg = paramStr(i)
     if afterTask:
-      cmd.add " " & quoteShell(arg.replace("--out-dir:", "--out-dir=").replace("--define:", "--define="))
+      cmd.add " " & quoteShell(arg.replace("--out-dir:", "--out-dir=").replace("--define:", "--define=").replace("--direction:", "--direction="))
     elif arg == "agent": afterTask = true
   exec cmd
 

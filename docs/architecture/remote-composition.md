@@ -10,7 +10,7 @@ remote-management stack that all agents must link.
 [French setup guide](../guides/remote.fr.md) · [Agent module](../../src/nimagent/remote.nim) · [Transport](../../src/nimagent/remote/transport.nim) · [Fleet bridge](../../src/nimagent/remote/controller.nim)
 
 A host declares one optional control service and one optional telemetry
-service. Each has a separate listener, token and optional directional keys.
+service. Each has one to four independent routes, each with a separate token and optional directional keys.
 `startRemote` starts only the declared listeners. Construction and import
 open no ports. A control host holds the interactive operator claim until
 `close` and `waitClosed` finish. Keep the event loop responsive. The local
@@ -21,12 +21,38 @@ The fleet bridge accepts only a host-defined registry of numeric IPv4
 addresses. A browser can select an endpoint id and an allowed action.
 It cannot submit a destination, transport, token or key to the bridge.
 The [loopback console](browser-console.md) has a separate short-lived
-credential. The controller contacts only the selected agent's services.
+credential. The fleet checks authenticated `status` on all configured routes without
+opening a control lease. Each open tab owns isolated session, receipt,
+draft, telemetry cursor and calibration state. Each service shares its
+operator epoch or trace feed across all routes. A fresh server instance
+identifier guards route changes. Network settings on the console select
+only host-approved addresses.
 A telemetry outage cannot abort an operator poll or replay a command.
 One browser credential grants the whole configured registry. Use separate
 processes and secret environments for different principals.
 
-### Wire sequence
+### Initiator and authentication
+
+The agent normally connects out to distinct controller and collector
+addresses. `--direction=agent` and `--direction=controller` restrict the
+build. The default `both` permits either. Port zero requests an ephemeral
+agent listener. Control and telemetry are independent in all layouts.
+
+In agent-initiated mode the agent posts `offer` with the channel and a
+fresh 24-byte value. The console responds with its own 24-byte challenge.
+The agent submits a `wait` proof. The controller checks it before releasing
+one pending browser call, or returns an empty object after 1.5 seconds.
+The agent validates the command and sends `result` with its request id
+on that connection. Each step after the challenge uses HMAC-SHA-256 of
+the phase context, NUL and the wire payload, using the route token. The
+context includes both challenges, the direction and the request id for
+results. Optional pinned encryption is applied before authentication.
+No bearer token is sent in this mode. HTTP uses POST on `/v1/offer`,
+`/v1/wait` and `/v1/result`. TCP uses length-prefixed frames. An inbox
+holds eight pending calls. Reconnection reopens the rendezvous only.
+Submitted commands are never put back in the queue.
+
+### Controller-initiated wire sequence
 
 Call `remotePeer(id, kind, transport, token, host, port, crypto)` then
 `await peer.call(action, payload)` for the supplied client. Each call opens
@@ -53,6 +79,8 @@ a fresh TCP connection and carries exactly two request/response pairs.
    are 4096 header bytes, 64 KiB per call, 2 MiB per reply, 16 simultaneous
    client connections per listener and five seconds per exchange.
 
+Both channels accept a passive `status` with an empty object. Only control
+with text rights can return module inventory and allowed folder aliases.
 Control accepts `connect` with an empty object, `poll` with `connection, after`,
 `submit` with `connection, frame` and `disconnect` with `connection`. The
 inner [operator protocol](operator-link.md) checks the active session,
@@ -63,9 +91,26 @@ receipts. Protected prompts, CLI-only startup controls and arbitrary
 endpoints are unavailable. A failed reply can follow an accepted action.
 Reconcile from the receipt and durable journal before acting again.
 
-Telemetry accepts only `read` with `after`. Records come from the bounded
+Beyond `status`, telemetry accepts only `read` with `after`. Records come from the bounded
 trace feed below. The visible list and filtered JSON download are views
 of that feed. Neither can replace durable state or replay an operation.
+
+### Inference relay
+
+A third, independent, agent-initiated `inference` route is available only
+when explicitly compiled and configured. It uses the two-exchange protocol
+above, accepts only `generate` and never exposes control or telemetry.
+The agent reserves the send before delegating, never retries the call
+and keeps tool execution, journal and effect decisions. The trusted local
+console receives model inputs, selects an enabled host profile, uses a
+single scoped credential grant for one POST and returns the assistant
+message, tool requests and reported usage. The browser can enroll a named
+key into a local encrypted envelope. These operations are consumed locally
+before any dispatch to the agent. Provider calls use no redirects, retries
+or raw HTTP capture. Store secrets outside the workspace and limit access
+to the console principal. A relay timeout may leave a billed upstream call.
+The relay supports non-streaming generation, up to 64 KiB for the framed
+request, a two-minute provider timeout and a 125-second exchange deadline.
 
 ### Build and tests
 

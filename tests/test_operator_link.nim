@@ -2,6 +2,7 @@ import std/[json, options, strutils, unittest]
 import nimagent
 import nimagent/controls/declarations
 import nimagent/experimental/operator_link
+import nimagent/testing
 import nimagent/runtime/[errors, journal]
 import nimagent/utils/async_compat
 
@@ -175,3 +176,40 @@ suite "Experimental operator link":
     check l.submit(frame(a,e2,7,"approval",%*{"target":6,"run":third["run"],
       "action":third["action"],"approved":true}))["kind"].getStr()=="reject"
     check effects==1
+
+  test "calibration is opt-in and denies interactive tool approvals without prompting":
+    var prompts, effects: int
+    let gate = Tool(name: "mustConfirm", description: "Requires operator confirmation",
+      schema: %*{"type": "object"}, permissions: defaultSafePermissions(),
+      securityLevel: secStandard, mandatoryConfirmation: true,
+      action: proc(args: JsonNode): Future[string] {.async.} =
+        inc effects
+        return "effect")
+    let provider = newScriptedProvider([
+      assistantMsg("", @[ToolCall(id: "c1", name: "mustConfirm", arguments: "{}")]),
+      assistantMsg("done")])
+    let a = newAgent("test", provider, tools = [gate], config = AgentConfig(
+      control: some(ControlPolicy(modes: {cmRemote}))))
+    a.approvalHandler = proc(req: ApprovalRequest): Future[ApprovalDecision] {.async.} =
+      inc prompts
+      return ApprovalDecision(approved: true)
+    var grant = OperatorGrant(allowTurn: true, allowText: true)
+    let ordinary = newOperatorLink(a, grant)
+    let request = %*{"text": "test", "sampling": {}}
+    let first = ordinary.connect().epoch
+    check ordinary.submit(frame(a, first, 1, "test", request))["code"].getStr == "calibration_refused"
+    check provider.calls == 0
+    ordinary.close()
+    grant.allowCalibration = true
+    let operator = newOperatorLink(a, grant)
+    defer: operator.close()
+    let epoch = operator.connect().epoch
+    check operator.submit(frame(a, epoch, 1, "test", request))["kind"].getStr == "ack"
+    waitFor operator.waitIdle()
+    check provider.calls == 2
+    check prompts == 0 and effects == 0
+    check operator.poll(epoch, 0)["pendingApproval"].kind == JNull
+    var denied = false
+    for event in a.journal.events:
+      if event.kind == jekToolDenied: denied = true
+    check denied

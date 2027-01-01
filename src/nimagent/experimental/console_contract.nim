@@ -5,8 +5,10 @@ type
   ConsoleEndpoint* = object
     id*, label*, kind*: string
     agentId*, transport*: string
+    routeIndex*: int
     invokeAsync*: proc(action:string, payload:JsonNode):Future[JsonNode] {.closure.}
     invoke*: proc(action:string, payload:JsonNode):JsonNode {.closure.}
+    start*: proc() {.closure.}
     tick*: proc() {.closure.}
     detach*: proc() {.closure.}
 

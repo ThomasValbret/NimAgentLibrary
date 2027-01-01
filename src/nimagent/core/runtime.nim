@@ -168,6 +168,8 @@ type
     goalSettlementObservers: seq[GoalSettlementObserver]
     localPreferences:JsonNode
     operatorAttached: bool
+    turnSampling*: proc(options: var GenerationOptions) {.closure.}
+      ## Optional host adjustment of a per-turn snapshot, never the shared provider.
     contributors: seq[ContextContributor]
     roleHandler: proc(verb, key, value: string): string {.closure.}
     callNormalizer: CallNormalizer

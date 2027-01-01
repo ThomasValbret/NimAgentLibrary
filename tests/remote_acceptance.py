@@ -45,7 +45,7 @@ def api(url, token, action, endpoint="", payload=None):
         return json.load(response)
 
 
-def browser_check(url, token, chromium):
+def browser_check(url, token, chromium, profile):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=chromium)
@@ -53,38 +53,109 @@ def browser_check(url, token, chromium):
         page.set_default_timeout(10000)
         failures = []
         page.on("pageerror", lambda exc: failures.append(str(exc)))
+        page.on("dialog", lambda dialog: dialog.accept())
         page.goto(url)
         page.fill("#token", token)
         page.click("#loginBtn")
-        page.locator("#cards button:has-text('Observer')").first.click()
-        page.wait_for_selector("text=En direct")
-        page.click("#controlTab")
-        page.select_option("#value-level", "expert")
-        page.click("#settings div:has(#value-level) button")
-        page.wait_for_selector("#value-recent")
-        page.focus("#value-recent")
-        with page.expect_response(lambda response: response.url == url + "/api" and
-                                  response.request.post_data_json["action"] == "poll"):
-            pass
-        assert page.evaluate("document.activeElement.id") == "value-recent"
-        page.fill("#instruction", "Hello")
-        page.click("#turn")
-        page.wait_for_selector("text=Reply from north")
-        page.click("#telemetryTab")
-        page.wait_for_selector("#eventList li")
-        page.select_option("#view", "summary")
-        page.wait_for_selector("#eventList meter")
-        page.fill("#filter", "ConfigUpdated")
-        page.select_option("#view", "json")
-        page.wait_for_selector("#eventList pre")
-        with page.expect_download() as download:
-            page.click("#download")
-        assert "jekConfigUpdated" in download.value.path().read_text()
-        page.set_viewport_size({"width": 390, "height": 840})
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        page.select_option("#endpoint", "south")
-        page.wait_for_selector("#agentName:has-text('South')")
-        assert "Reply from north" not in page.inner_text("#conversation")
+        page.locator("#cards article:has-text('North') button.primary:enabled").click()
+        north = page.locator('[data-agent="north"]')
+        if profile == "mixed":
+            north.locator("#controlTab").click()
+            north.locator("#instruction").fill("Private north draft")
+            north.locator("#overviewBtn").click()
+            north.locator("#route-control").select_option("north-control-2")
+            north.locator("#acquire").wait_for()
+            north.locator("#controlTab").click()
+            assert north.locator("#instruction").input_value() == "Private north draft"
+            assert north.locator("#route-control").input_value() == "north-control-2"
+            north.locator("#telemetry").wait_for()
+            page.select_option("#endpoint", "south")
+            south = page.locator('[data-agent="south"]')
+            south.locator("#testTab").click()
+            south.locator("#startTests").wait_for()
+            assert south.locator("#telemetry").is_hidden()
+            assert page.locator("#telemetryTab").is_hidden()
+            assert page.locator("#agentTabs .tabGroup").count() == 2
+            page.click("#agentTabs button:has-text('North')")
+            assert page.locator("#telemetryTab").is_visible()
+            assert north.locator("#instruction").input_value() == "Private north draft"
+        elif profile == "control":
+            for mode in ["#controlTab", "#testTab"]:
+                north.locator(mode).click()
+                assert page.locator("#telemetryTab").is_hidden()
+                assert north.locator("#openTelemetry").is_hidden()
+                assert north.locator("#telemetry").is_hidden()
+                assert "split" not in (north.locator("#desk").get_attribute("class") or "")
+            north.locator("#sample-temperature").fill("0.4")
+            north.locator(".step textarea").fill("Independent calibration")
+            north.locator("#startTests").click()
+            north.locator("#results .result").wait_for()
+        elif profile == "telemetry":
+            assert north.locator("#controlTab").is_hidden()
+            assert north.locator("#testTab").is_hidden()
+            assert north.locator("#acquire").is_hidden()
+            north.locator("#openTelemetry").click()
+            north.locator("#eventList li").first.wait_for()
+        else:
+            north.locator("#openTelemetry").click()
+            north.locator("#traceState:has-text('En direct')").wait_for()
+            north.locator("#controlTab").click()
+            north.locator("#value-level").select_option("expert")
+            north.locator("#settings div:has(#value-level) button").click()
+            north.locator("#value-recent").focus()
+            with page.expect_response(lambda response: response.url == url + "/api" and
+                                      response.request.post_data_json["action"] == "poll"):
+                pass
+            assert page.evaluate("document.activeElement.shadowRoot?.activeElement?.id") == "value-recent"
+            north.locator("#instruction").fill("Hello")
+            north.locator("#turn").click()
+            north.locator("#conversation:has-text('Reply from north')").wait_for()
+            page.click("#telemetryTab")
+            north.locator("#eventList li").first.wait_for()
+            north.locator("#view").select_option("summary")
+            north.locator("#eventList meter").first.wait_for()
+            north.locator("#filter").fill("ConfigUpdated")
+            north.locator("#view").select_option("json")
+            north.locator("#eventList pre").first.wait_for()
+            with page.expect_download() as download:
+                north.locator("#download").click()
+            assert "jekConfigUpdated" in download.value.path().read_text()
+            north.locator("#archiveFile").set_input_files(download.value.path())
+            north.locator("#archiveNotice:has-text('lecture locale')").wait_for()
+            assert north.locator("#scope").input_value() == "archive"
+            north.locator("#eventList pre").first.wait_for()
+            page.set_viewport_size({"width": 390, "height": 840})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            north.locator("#controlTab").click()
+            north.locator("#instruction").fill("Draft from north")
+            north.locator("#testTab").click()
+            north.locator(".step textarea").fill("First")
+            north.locator(".step input").fill("Calibration")
+            north.locator("#addStep").click()
+            north.locator(".step textarea").last.fill("Next")
+            north.locator("#sample-temperature").fill("0.3")
+            north.locator("#startTests").click()
+            page.select_option("#endpoint", "south")
+            south = page.locator('[data-agent="south"]')
+            south.locator("#controlTab").click()
+            south.locator("#instruction").fill("Draft from south")
+            assert "Reply from north" not in south.locator("#conversation").inner_text()
+            assert page.locator("#agentTabs .tabGroup").count() == 2
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.click("#agentTabs button:has-text('North')")
+            north.locator("#progress:has-text('2 tours terminés')").wait_for()
+            with page.expect_download() as results:
+                north.locator("#exportResults").click()
+            report = json.loads(results.value.path().read_text(encoding="utf-8"))
+            assert [r["text"] for r in report["results"]] == ["Calibration 1", "Calibration 2"]
+            assert all(r["sampling"]["temperature"] == 0.3 for r in report["results"])
+            assert report["results"][0]["matched"]
+            north.locator("#controlTab").click()
+            assert north.locator("#instruction").input_value() == "Draft from north"
+            page.click("#agentTabs button[aria-label='Fermer North']")
+            page.wait_for_selector('[data-agent="north"]', state="detached")
+            page.click("#agentTabs button:has-text('South')")
+            assert south.locator("#instruction").input_value() == "Draft from south"
         page.click("#disconnectBtn")
         page.wait_for_selector("#login")
         assert not failures, failures
@@ -109,8 +180,8 @@ def main(root):
             proc = stack.enter_context(process([merged / ("station" + SUFFIX), id],
                                                {**os.environ, CONTROL: a, TRACE: b}))
             agents.append(dict(id=id, label=id.title(),
-                               control=dict(transport=control, port=int(proc.readline()), tokenEnv=CONTROL + id),
-                               telemetry=dict(transport=trace, port=int(proc.readline()), tokenEnv=TRACE + id)))
+                               control=dict(direction="controller", transport=control, port=int(proc.readline()), tokenEnv=CONTROL + id),
+                               telemetry=dict(direction="controller", transport=trace, port=int(proc.readline()), tokenEnv=TRACE + id)))
         fleet = root / "fleet.json"
         fleet.write_text(json.dumps({"agents": agents}), encoding="utf-8")
         for path, profile, expected in [(merged, "console", {"control", "trace"}),
@@ -151,9 +222,27 @@ def main(root):
                             assert error.code == 400
                         else:
                             raise AssertionError("Control request reached telemetry")
-                if path == merged and os.getenv("NIMAGENT_TEST_CHROMIUM"):
-                    browser_check(url, token, os.environ["NIMAGENT_TEST_CHROMIUM"])
-                    print("PASS Chromium, switching, settings and filtered telemetry export")
+                if path in (merged, split) and os.getenv("NIMAGENT_TEST_CHROMIUM"):
+                    browser_check(url, token, os.environ["NIMAGENT_TEST_CHROMIUM"], profile)
+                    print("PASS Chromium", profile)
+        if os.getenv("NIMAGENT_TEST_CHROMIUM"):
+            # A combined bridge facing an actual control-only agent alongside a dual-route agent.
+            env["NIMAGENT_ALT_TOKEN"] = secrets.token_hex()
+            dual = stack.enter_context(process([merged / ("station" + SUFFIX), "north", "extra"],
+                {**env, CONTROL: env[CONTROL + "north"], TRACE: env[TRACE + "north"]}))
+            single = stack.enter_context(process([root / "write" / ("station" + SUFFIX), "south"],
+                {**os.environ, CONTROL: env[CONTROL + "south"]}))
+            agents[0]["control"]["port"] = int(dual.readline())
+            agents[0]["telemetry"]["port"] = int(dual.readline())
+            agents[0]["control"] = [agents[0]["control"], dict(direction="controller", transport="socket", port=int(dual.readline()),
+                                                              tokenEnv="NIMAGENT_ALT_TOKEN")]
+            agents[1]["control"]["port"] = int(single.readline())
+            del agents[1]["telemetry"]
+            fleet.write_text(json.dumps({"agents": agents}), encoding="utf-8")
+            with process([merged / ("station.console" + SUFFIX), fleet], env) as proc:
+                browser_check(proc.readline().strip(), proc.readline().strip(),
+                              os.environ["NIMAGENT_TEST_CHROMIUM"], "mixed")
+            print("PASS Chromium mixed fleet, route switch and per-agent telemetry")
     print("PASS companion selection, standalone controllers, 2 agents, HTTP/TCP, independent credentials")
 
 

@@ -14,7 +14,11 @@ const
   Css = staticRead(currentSourcePath().parentDir / "console/style.css")
   Js = staticRead(currentSourcePath().parentDir / "console/app.js")
 
+type ConsoleAssets* = object
+  html*, css*, js*: string
+
 type BrowserConsole* = ref object
+  assets: ConsoleAssets
   server: AsyncHttpServer
   endpoints: seq[ConsoleEndpoint]
   origin, authority, token: string
@@ -54,9 +58,9 @@ proc handle(c:BrowserConsole,req:Request):Future[void] {.async.} =
     return
   if req.reqMethod==HttpGet:
     case req.url.path
-    of "/": await req.send(Http200,Html,"text/html; charset=utf-8")
-    of "/style.css": await req.send(Http200,Css,"text/css; charset=utf-8")
-    of "/app.js": await req.send(Http200,Js,"text/javascript; charset=utf-8")
+    of "/": await req.send(Http200,c.assets.html,"text/html; charset=utf-8")
+    of "/style.css": await req.send(Http200,c.assets.css,"text/css; charset=utf-8")
+    of "/app.js": await req.send(Http200,c.assets.js,"text/javascript; charset=utf-8")
     else: await req.reject(Http404)
     return
   if req.reqMethod!=HttpPost or req.url.path!="/api":
@@ -122,16 +126,17 @@ proc acceptLoop(c:BrowserConsole):Future[void] {.async.} =
     except CatchableError:
       if not c.closed: raise
 
-proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0)):BrowserConsole =
+proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0),
+    assets = ConsoleAssets(html: Html, css: Css, js: Js)):BrowserConsole =
   ## Explicit call, no automatic browser launch or public listener.
   if endpoints.len notin 1..32: raise newException(ValueError,"Explicit endpoints required")
   var ids:seq[string]
-  var groups:seq[(string,string)]
+  var groups:seq[(string,string,int)]
   for e in endpoints:
     let group = if e.agentId.len>0: e.agentId else: e.id
-    if group.len>64 or not group.allCharsInSet(IdentChars + {'-'}) or (group,e.kind) in groups:
+    if group.len>64 or not group.allCharsInSet(IdentChars + {'-'}) or e.routeIndex notin 0..3 or (group,e.kind,e.routeIndex) in groups:
       raise newException(ValueError,"Ambiguous agent capability")
-    groups.add((group,e.kind))
+    groups.add((group,e.kind,e.routeIndex))
     if e.id.len notin 1..64 or e.label.len notin 1..128 or e.kind notin ["trace","control"] or
         (e.invoke==nil)==(e.invokeAsync==nil) or e.id in ids:
       raise newException(ValueError,"Invalid console endpoint")
@@ -141,9 +146,16 @@ proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0)):Bro
     ids.add(e.id)
   var random:array[32,byte]
   if not urandom(random): raise newException(ValueError,"Console entropy unavailable")
-  let c=BrowserConsole(endpoints: @endpoints,server:newAsyncHttpServer(maxBody=MaxConsoleRequestBytes))
+  let c=BrowserConsole(assets: assets, endpoints: @endpoints,server:newAsyncHttpServer(maxBody=MaxConsoleRequestBytes))
   for b in random: c.token.add(toHex(int(b),2).toLowerAscii())
-  c.server.listen(port,"127.0.0.1")
+  try:
+    for e in endpoints:
+      if e.start != nil: e.start()
+    c.server.listen(port,"127.0.0.1")
+  except CatchableError:
+    for e in endpoints:
+      if e.start != nil and e.detach != nil: e.detach()
+    raise
   c.authority="127.0.0.1:" & $c.server.getPort().int
   c.origin="http://" & c.authority
   c.serving=c.acceptLoop()

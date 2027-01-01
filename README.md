@@ -38,9 +38,15 @@ Run `./agent --settings` to inspect it without sending a prompt. Omit `cli()` fo
 
 ### Control or observe an agent over HTTP or TCP
 
-Add `import nimagent/remote` and choose `httpControl()` or `socketControl()`, `httpTelemetry()` or `socketTelemetry()`, or one of each. Call `agent.serveRemote()` to listen explicitly. Only `grant = interactiveGrant()` or an equivalent explicit grant enables conversation. Telemetry alone exposes a read-only journal projection.
+Add `import nimagent/remote` and choose `httpControl()` or `socketControl()`, `httpTelemetry()` or `socketTelemetry()`, or one of each. Call `agent.serveRemote()` to start the declared connections. Only `grant = interactiveGrant()` or an equivalent explicit grant enables conversation. Telemetry alone exposes a read-only journal projection.
 
 From this checkout, `nimble agent examples/remote/workshop.nim` builds the [sample agent](examples/remote/workshop.nim) and its standalone fleet console. Use `--agent-only` for the agent alone or `--separate` for independent consoles. Raw `nim c` builds only the requested target. The operator’s browser stays on loopback. Off-host channels require pinned authenticated encryption in both directions.
+
+The fleet opens one tab per agent. Run and calibration use the full width when telemetry is absent. `interactiveGrant(calibration = true)` enables consecutive test turns on that agent. Use `recording()` for optional trace levels and `remoteFolders(...)` from `nimagent/remote/locations` to offer named workspace, diagnostic and backup folders.
+
+By default the agent opens connections to the control console and telemetry collector independently. Give each route a separate token. `--direction=controller` keeps the controller-initiated layout of earlier builds. `--setup` offers terminal connection settings.
+
+Add `fullConsole()` to the agent’s modules alongside control to build all inference adapters in the companion, or use `fullConsole({cpOpenAI, cpOllama})` for a subset. Inference stays with the agent by default. Only an explicit `relayModel(...)` from `nimagent/remote/relay` delegates requests to a separately authorized and activated GUI relay. The provider key stays in the console’s encrypted vault.
 
 [Guide de la flotte et de la télémétrie](docs/guides/remote.fr.md) · [Fleet file](examples/remote/fleet.json) · [Wire contract](docs/architecture/remote-composition.md)
 

@@ -17,6 +17,10 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--agent-only", action="store_true")
     group.add_argument("--separate", action="store_true")
+    parser.add_argument("--direction", choices=["agent", "controller", "both"], default="both",
+                        help="Connection initiator allowed in both binaries (both defaults to agent)")
+    parser.add_argument("--relay", action="store_true", help="Include the opt-in inference relay in the control companion")
+    parser.add_argument("--setup", action="store_true", help="Ask for connection settings before serving")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--define", action="append", default=[], help="Nim define for the agent")
     args = parser.parse_args()
@@ -25,6 +29,7 @@ def main():
     args.out_dir.mkdir(parents=True, exist_ok=True)
     suffix = ".exe" if os.name == "nt" else ""
     common = ["nim", "c", "--path:" + str(ROOT / "src")]
+    common.append("-d:nimagentDirection=" + args.direction)
     if args.release:
         common.append("-d:release")
 
@@ -35,6 +40,10 @@ def main():
         return target
 
     flags = ["-d:" + value for value in args.define]
+    if any(value.split("=", 1)[0].split(":", 1)[0].lower() == "nimagentdirection" for value in args.define):
+        parser.error("Use --direction so both binaries agree")
+    if args.setup:
+        flags.append("-d:nimagentSetup")
     if not args.agent_only:
         flags.append("-d:nimagentBundle")
     name = args.source.stem
@@ -45,12 +54,22 @@ def main():
     # No execution, source heuristics, debug symbols or shell expansion required.
     data = agent.read_bytes()
     kinds = [k for k in KINDS if ("nimagent:companion:v1:" + k).encode() in data]
+    families = ("openai", "allmodels", "anthropic", "gemini", "ollama", "lmstudio", "llamacpp")
+    providers = [family for family in families
+                 if ("nimagent:companion:v1:provider:" + family + ";").encode() in data]
+    if args.relay and not providers:
+        providers = list(families)
+    if providers and "control" not in kinds:
+        parser.error("--relay requires a control module")
     if not kinds:
         return
     profiles = kinds if args.separate else ["both" if len(kinds) == 2 else kinds[0]]
     for profile in profiles:
         label = profile if args.separate else "console"
-        build(CONTROLLER, name + "." + label, ["-d:nimagentConsole=" + profile])
+        options = ["-d:nimagentConsole=" + profile]
+        if providers and profile != "telemetry":
+            options.extend(["-d:nimagentRelay", "-d:ssl", "-d:nimagentRelayProviders=" + ",".join(providers)])
+        build(CONTROLLER, name + "." + label, options)
 
 
 if __name__ == "__main__":

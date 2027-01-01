@@ -1,7 +1,7 @@
 ## Experimental transport-independent operator link. No sockets or authentication.
 ## The host authenticates the peer BEFORE connect/submit/poll and exclusively
 ## owns this Agent on one async event loop. Not a thread-safe RPC server.
-import std/[json, strutils, deques, unicode, monotimes, times]
+import std/[json, strutils, deques, unicode, monotimes, times, options]
 import ../core/[runtime, execution, security, run_result]
 import ../controls/declarations
 import ../memory/session
@@ -25,6 +25,7 @@ type
   OperatorGrant* = object
     controls*: seq[string] ## Explicit IDs additionally declared on cmRemote.
     allowTurn*, allowCancel*, allowIntervention*, allowText*: bool
+    allowCalibration*: bool ## Requires turn and text grants. No new tool or approval rights.
     approvalTimeoutMs*: int ## Zero selects 30 seconds; maximum 120 seconds.
     approvalGate*: RemoteApprovalGate ## nil: preserve local approval handler.
   OperatorLink* = ref object
@@ -77,7 +78,7 @@ proc remotelyCallable(item: ControlDeclaration): bool =
 proc capabilities(l:OperatorLink):JsonNode =
   result = %*{"turn":l.grant.allowTurn,"cancel":l.grant.allowCancel,
     "intervention":l.grant.allowIntervention,"text":l.grant.allowText,
-    "remoteApproval":l.grant.approvalGate!=nil,"controls":[]}
+    "remoteApproval":l.grant.approvalGate!=nil,"calibration":l.grant.allowCalibration,"controls":[]}
   for item in l.agent.declaredControls(cmRemote):
     if item.id in l.grant.controls and item.remotelyCallable:
       # No dynamic choices or handler execution on discovery.
@@ -91,6 +92,8 @@ proc newOperatorLink*(a:Agent,grant:OperatorGrant,capacity=128):OperatorLink =
   a.requireModuleIdle()
   if grant.approvalTimeoutMs notin 0..120_000:
     raise newException(ValueError,"Invalid approval timeout")
+  if grant.allowCalibration and (not grant.allowTurn or not grant.allowText or a.provider == nil):
+    raise newException(ValueError, "Calibration requires a model and explicit turn and text grants")
   if grant.allowIntervention and (not grant.allowTurn or not grant.allowCancel):
     raise newException(ValueError,"Intervention requires turn and cancellation grants")
   let l=OperatorLink(agent:a,session:a.session,sessionId:a.session.sessionId,
@@ -169,13 +172,63 @@ proc finish(l:OperatorLink,id:int64,data:JsonNode) =
   l.token=nil
   l.emit("receipt",id,data)
 
-proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.async.} =
+proc calibrationLimits*(a: Agent): JsonNode =
+  if a.provider == nil: return newJNull()
+  let opts = a.provider.options
+  var cap = opts.maxTokens.get(65536)
+  if a.config.contextBudget.fullOutputReservation:
+    cap = min(cap, a.config.contextBudget.reservedOutputTokens)
+  %*{"temperature": opts.temperature, "topP": opts.topP, "maxTokens": cap,
+    "timeoutMs": opts.timeoutMs, "maxRetries": opts.maxRetries,
+    "efforts": a.provider.reasoningEfforts(), "effort": opts.reasoningEffort}
+
+proc validSampling(a: Agent, values: JsonNode): bool =
+  if a.provider == nil or values == nil or values.kind != JObject: return false
+  let limits = a.calibrationLimits()
+  for field, value in values:
+    case field
+    of "temperature", "topP":
+      if value.kind notin {JInt, JFloat}: return false
+      let n = value.getFloat()
+      if field == "temperature":
+        if not (n >= 0.0 and n <= 2.0): return false
+      elif not (n > 0.0 and n <= 1.0): return false
+    of "maxTokens", "timeoutMs", "maxRetries":
+      if value.kind != JInt: return false
+      let low = if field == "maxRetries": 0 else: 1
+      var high = limits[field].getBiggestInt()
+      if field == "timeoutMs" and high == 0: high = 600000
+      if value.getBiggestInt() notin low.int64..high: return false
+    of "effort":
+      if value.kind != JString or value.getStr() notin a.provider.reasoningEfforts(): return false
+    else: return false
+  true
+
+proc applySampling(values: JsonNode, opts: var GenerationOptions) =
+  for key, value in values:
+    case key
+    of "temperature": opts.temperature = some(value.getFloat())
+    of "topP": opts.topP = some(value.getFloat())
+    of "maxTokens": opts.maxTokens = some(value.getInt())
+    of "maxRetries": opts.maxRetries = value.getInt()
+    of "timeoutMs": opts.timeoutMs = value.getInt()
+    of "effort": opts.reasoningEffort = value.getStr()
+    else: raise newException(ValueError, "Unsupported calibration field")
+
+proc runWork(l:OperatorLink,id:int64,kind,text,control:string, sampling: JsonNode):Future[void] {.async.} =
   let a=l.agent
+  let started = getMonoTime()
+  let priorSampling = a.turnSampling
   let priorToken=a.runCancellation
   let priorApproval=a.approvalHandler
   let priorConfirm=a.confirmationHandler
   a.runCancellation=l.token
+  if kind == "test":
+    a.turnSampling = proc(opts: var GenerationOptions) =
+      sampling.applySampling(opts)
+      if priorSampling != nil: priorSampling(opts)
   defer:
+    a.turnSampling = priorSampling
     a.runCancellation=priorToken
     a.approvalHandler=priorApproval
     a.confirmationHandler=priorConfirm
@@ -187,7 +240,8 @@ proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.as
   a.approvalHandler=proc(req:ApprovalRequest):Future[ApprovalDecision] {.async.} =
     let denied=ApprovalDecision(sessionId:req.sessionId,runId:req.runId,
       actionId:req.actionId,decisionId:"remote-denied-" & $id,approved:false)
-    if not l.connected or l.token.cancellationRequested() or
+    # Calibration never asks a local or remote operator to approve a tool.
+    if kind == "test" or not l.connected or l.token.cancellationRequested() or
         a.getToolSecurity(req.toolName)==secSudo: return denied
     if l.grant.approvalGate==nil:
       if priorApproval!=nil: return await priorApproval(req)
@@ -234,7 +288,12 @@ proc runWork(l:OperatorLink,id:int64,kind,text,control:string):Future[void] {.as
   except CatchableError:
     data = %*{"status":"exception","reconciliationRequired":a.journal.indeterminateActions.len>0}
   data["cancellationRequested"] = %l.token.cancellationRequested()
+  if kind == "test":
+    data["sampling"] = copy(sampling)
+    data["model"] = %a.provider.resolvedModel()
+    data["elapsedMs"] = %((getMonoTime() - started).inMilliseconds)
   # Restore callbacks before exposing idle/receipt to the caller.
+  a.turnSampling = priorSampling
   a.runCancellation=priorToken
   a.approvalHandler=priorApproval
   a.confirmationHandler=priorConfirm
@@ -267,6 +326,7 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
     if key in ["version","connection","request","session","kind"]: continue
     let allowed=case kind
       of "turn": key=="text"
+      of "test": key in ["text", "sampling"]
       of "control": key in ["control","text"]
       of "cancel": key=="target"
       of "intervene": key in ["target","text"]
@@ -306,7 +366,7 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
     if l.intervention.len==0: return l.reply(id,"reject","no_intervention")
     l.intervention=""
     return l.reply(id,"ack","discarded_no_reconciliation")
-  if kind notin ["turn","control","continue"]: return l.reply(id,"reject","unknown_kind")
+  if kind notin ["turn","test","control","continue"]: return l.reply(id,"reject","unknown_kind")
   if not l.agent.security or l.agent.runCancellation.cancellationRequested():
     return l.reply(id,"reject","host_policy_refused")
   try: l.agent.requireModuleIdle()
@@ -324,6 +384,8 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
     if not found: return l.reply(id,"reject","control_refused")
   else:
     if not l.grant.allowTurn: return l.reply(id,"reject","not_granted")
+    if kind == "test" and (not l.grant.allowCalibration or not l.agent.validSampling(n{"sampling"})):
+      return l.reply(id,"reject","calibration_refused")
     if kind=="continue":
       if l.intervention.len==0 or not l.grant.allowIntervention:
         return l.reply(id,"reject","no_intervention")
@@ -339,7 +401,7 @@ proc submit*(l:OperatorLink,frame:string):JsonNode =
   l.token=newRunCancellation(proc():bool = hostToken.cancellationRequested())
   if kind=="continue": l.intervention=""
   l.emit("accepted",id,newJObject())
-  l.work=l.runWork(id,kind,text,control)
+  l.work=l.runWork(id,kind,text,control,n{"sampling"})
   return l.reply(id,"ack","accepted_not_completed")
 
 proc waitIdle*(l:OperatorLink):Future[void] {.async.} =

@@ -1,6 +1,6 @@
 # Source module inventory
 
-The current tree contains **301 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
+The current tree contains **305 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
 
 ## Files added since the comparison below
 
@@ -25,7 +25,7 @@ These paths supplement the pinned inventory. The release comparison below remain
 | `src/nimagent/normalization` | [`final_output.nim`](../../src/nimagent/normalization/final_output.nim) |
 | `src/nimagent/optional_tools` | [`workspace_ocr.nim`](../../src/nimagent/optional_tools/workspace_ocr.nim) |
 | `src/nimagent/providers` | [`ollama_metadata.nim`](../../src/nimagent/providers/ollama_metadata.nim) · [`scoped_native.nim`](../../src/nimagent/providers/scoped_native.nim) · [`scoped_openai.nim`](../../src/nimagent/providers/scoped_openai.nim) |
-| `src/nimagent/remote` | [`controller.nim`](../../src/nimagent/remote/controller.nim) · [`crypto.nim`](../../src/nimagent/remote/crypto.nim) · [`transport.nim`](../../src/nimagent/remote/transport.nim) |
+| `src/nimagent/remote` | [`controller.nim`](../../src/nimagent/remote/controller.nim) · [`crypto.nim`](../../src/nimagent/remote/crypto.nim) · [`locations.nim`](../../src/nimagent/remote/locations.nim) · [`recording.nim`](../../src/nimagent/remote/recording.nim) · [`relay.nim`](../../src/nimagent/remote/relay.nim) · [`relay_host.nim`](../../src/nimagent/remote/relay_host.nim) · [`transport.nim`](../../src/nimagent/remote/transport.nim) |
 | `src/nimagent/runtime` | [`intent_priority.nim`](../../src/nimagent/runtime/intent_priority.nim) · [`trace_feed.nim`](../../src/nimagent/runtime/trace_feed.nim) |
 | `src/nimagent/secrets` | [`broker.nim`](../../src/nimagent/secrets/broker.nim) · [`crypto_gcm.nim`](../../src/nimagent/secrets/crypto_gcm.nim) · [`encrypted_enrollment.nim`](../../src/nimagent/secrets/encrypted_enrollment.nim) · [`enrollment.nim`](../../src/nimagent/secrets/enrollment.nim) · [`envelope.nim`](../../src/nimagent/secrets/envelope.nim) · [`scoped_http.nim`](../../src/nimagent/secrets/scoped_http.nim) |
 | `src/nimagent/state_machine` | [`agent_events.nim`](../../src/nimagent/state_machine/agent_events.nim) · [`induction.nim`](../../src/nimagent/state_machine/induction.nim) · [`plasticity_events.nim`](../../src/nimagent/state_machine/plasticity_events.nim) · [`procedural_traces.nim`](../../src/nimagent/state_machine/procedural_traces.nim) · [`session_binding.nim`](../../src/nimagent/state_machine/session_binding.nim) |

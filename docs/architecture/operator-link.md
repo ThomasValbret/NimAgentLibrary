@@ -49,6 +49,7 @@ the durable operational journal, not reuse of an old link.
 | kind | Additional fields | Effect |
 |---|---|---|
 | turn | text | Start the configured Agent run |
+| test | text, sampling | One consecutive calibration turn with explicit turn, text and calibration grants |
 | control | control, optional text | Invoke an explicitly granted declaration |
 | cancel | target | Request cooperative stop of exact active request |
 | intervene | target, text | Retain one update and request stop |
@@ -72,6 +73,21 @@ new work, including continuation. No automatic replay of interrupted tools,
 procedures or goals. The intervention is a new conversational turn, not an
 exact resumption of a prior program counter. The host must not replace the
 Agent's session or run a second controller while the link owns it.
+
+## Calibration
+
+Only `allowCalibration` with `allowText`, `allowTurn` and an installed model
+permits a test. The browser sequences a bounded plan, one correlated
+receipt at a time. Each frame carries one instruction and an object with
+optional `temperature` (0…2), `topP` (0 exclusive to 1 inclusive),
+`maxTokens`, `timeoutMs`, `maxRetries` and supported `effort`. The provider
+and context limits are checked before running. A provider with an unlimited
+timeout allows an explicit timeout of up to 600 000 ms. Unknown keys fail.
+Sampling applies to one run through the request snapshot, with no change to
+shared provider defaults. Receipts add requested sampling, model and elapsed
+time. These are live turns with normal budgets, effects and context. Tests
+deny requests for interactive approval before any approval callback. Other
+allowed tools can run. Test plans never grant new capabilities.
 
 ## Confidentiality and approval
 
