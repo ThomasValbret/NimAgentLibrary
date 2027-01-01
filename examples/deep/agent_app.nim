@@ -1780,7 +1780,7 @@ proc createDeepRuntime*(
     sinks = @[JournalSink(jSink)]
   )
 
-  var aCfg = defaultConfig()
+  var aCfg = baseConfig()
   aCfg.workspaceRoot = cfg.runDir
   aCfg.maxContextTokens = cfg.maxContextTokens
 

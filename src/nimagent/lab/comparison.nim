@@ -70,7 +70,7 @@ proc prepareTrial*(comparison: Comparison, strategy: EditStrategy, parent: strin
   let storage = newFileStorageBackend(directory / "storage", directory.lastPathPart)
   try:
     let session = newSession(storage = storage)
-    var config = defaultConfig()
+    var config = baseConfig()
     if controlPolicy.isSome: config.control=controlPolicy
     config.enableTracing = false
     config.workspaceRoot = workspace

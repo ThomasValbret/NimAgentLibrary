@@ -173,7 +173,8 @@ proc effectiveEffortComponents*(config: AgentConfig): set[EffortComponent] =
   if config.budgetAwareEffort: {low(EffortComponent)..high(EffortComponent)}
   else: config.effortComponents
 
-proc defaultConfig*(): AgentConfig =
+proc baseConfig*(): AgentConfig =
+  ## Start with tracing enabled, no automatic workspace tools or control policy.
   AgentConfig(
     normalize: true,
     normalizationLevel: nlEnvelope,
@@ -199,15 +200,18 @@ proc defaultConfig*(): AgentConfig =
 
 const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding agent. Use only declared tools and authorized workspace paths. Inspect before changing files, preserve existing work, verify results against the user's request, and distinguish completed execution from independently verified success. Report missing capabilities and uncertainty; do not invent evidence."
 
-proc buildConfig*(interfaceEnabled = true, interactive = false,
-    workspaceTools = true, modules: openArray[ControlModule] = [],
+const ApplicationWorkspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools
+
+proc applicationConfig*(interfaceEnabled = true, interactive = false,
+    workspaceTools = ApplicationWorkspaceTools,
+    modules: openArray[ControlModule] = [],
     providers: openArray[NamedProvider] = [], providerName = "",
     argumentsEnabled = true, allowProviderChange = true, allowModelChange = true,
     normalize = true, normalizationLevel = nlEnvelope,
     structuredResponseRetries = 0, truncatedResponseRetries = 0): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
-  result = defaultConfig()
+  result = baseConfig()
   result.normalize = normalize
   result.normalizationLevel = normalizationLevel
   result.structuredResponseRetries = structuredResponseRetries
@@ -231,6 +235,22 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
     policy.localConfirmation = true
     policy.terminalInterrupt = interactive
   result.control = some(policy)
+
+proc defaultConfig*(): AgentConfig =
+  ## Compatibility spelling of baseConfig.
+  baseConfig()
+
+proc buildConfig*(interfaceEnabled = true, interactive = false,
+    workspaceTools = ApplicationWorkspaceTools,
+    modules: openArray[ControlModule] = [],
+    providers: openArray[NamedProvider] = [], providerName = "",
+    argumentsEnabled = true, allowProviderChange = true, allowModelChange = true,
+    normalize = true, normalizationLevel = nlEnvelope,
+    structuredResponseRetries = 0, truncatedResponseRetries = 0): AgentConfig =
+  ## Compatibility spelling of applicationConfig, including profile defaults.
+  applicationConfig(interfaceEnabled, interactive, workspaceTools, modules, providers,
+    providerName, argumentsEnabled, allowProviderChange, allowModelChange, normalize,
+    normalizationLevel, structuredResponseRetries, truncatedResponseRetries)
 
 proc validateProviderNames*(cfg: AgentConfig) =
   ## Aliases refer to the existing host selection list. No global registry.

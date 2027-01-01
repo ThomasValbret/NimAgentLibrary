@@ -34,9 +34,12 @@ def check_platform_defined_hygiene(root: Path = Path(".")) -> None:
 
 # Representative unit contracts. The merge workflow runs the exhaustive suite.
 UNITS = {
+    "agent": ["agent_construction_contract", "sdk_paths", "sdk_simple_api"],
+    "recipes": ["assistant_recipes", "sdk_paths"], "testing": ["sdk_paths"],
     "adaptation": ["adaptation"], "cli": ["core_and_cli", "declared_controls"],
     "context": ["context_roles", "context_selection_api"], "controls": ["declared_controls"],
-    "core": ["runtime_invariants", "sdk_simple_api"],     "delegation": ["bounded_delegation"],
+    "core": ["runtime_invariants", "sdk_simple_api", "sdk_paths"],
+    "delegation": ["bounded_delegation"],
     "docworkers": ["docworkers"],
     "optional_tools": ["optional_doc_reader", "optional_ocr_voice",
                        "optional_gmail_obsidian", "optional_mission_goal",
@@ -55,7 +58,7 @@ UNITS = {
     "skills": ["phase3_features"], "storage": ["storage_and_artifacts"],
     "tools": ["tool_registry", "work_tools", "adversarial_computer_control", "builtin_tools"],
     "utils": ["runtime_invariants", "message_codec"],
-    "validation": ["validation"], "workspace": ["project_tools", "local_authority"],
+    "validation": ["validation"], "workspace": ["project_tools", "local_authority", "assistant_recipes"],
 }
 
 def changed_paths(before, after):
@@ -135,6 +138,11 @@ def commands(paths):
             "README.md": ("sdk_installation_acceptance",),
             "docs/getting_started.md": ("sdk_installation_acceptance", "sdk_convergence_acceptance"),
             "nimagent.nimble": ("sdk_installation_acceptance",),
+            "tests/consumers/sdk_capabilities/main.nim": ("sdk_capabilities_acceptance",),
+            "src/nimagent/agent.nim": ("sdk_capabilities_acceptance",),
+            "src/nimagent/core/config.nim": ("sdk_capabilities_acceptance",),
+            **{p: ("sdk_capabilities_acceptance",) for p in changed
+               if p.startswith(("examples/start/", "src/nimagent/testing"))},
             # Installed Wave 3 copies these examples out of the source tree.
             # Qualify changes before merge, not only in the exhaustive main matrix.
             "examples/capture_scrub.nim": ("wave3_acceptance",),

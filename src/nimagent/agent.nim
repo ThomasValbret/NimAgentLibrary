@@ -6,7 +6,7 @@
 ## `skill_manager`), and optional CLI (`cli/agentcli` when `-d:withCli` / `-d:nimagentCli`
 ## is set), while keeping agent creation a concise 1-liner.
 
-import std/[options, strutils]
+import std/[macros, options, strutils]
 import ./messages
 import ./providers/base
 import ./core/features
@@ -259,7 +259,7 @@ type AgentOptions* = object
   ## Explicit construction, with no default provider or filesystem skill discovery.
   provider*: LLMProvider
   offline*: bool
-  config*: AgentConfig = defaultConfig()
+  config*: AgentConfig = baseConfig()
   tools*: seq[Tool]
   requireExplicitPermissions*: bool = true ## Set false only for legacy tool metadata.
   hooks*: RuntimeHooks
@@ -278,6 +278,8 @@ type AgentOptions* = object
     vectorMemory*: VectorMemory
 
 proc buildAgent*(name: string, options: AgentOptions): Agent =
+  ## Assemble explicit tools, storage and extensions. Choose a provider or offline mode.
+  ## Duplicate tool names and (by default) inferred permissions are refused.
   if (options.offline and options.provider != nil) or
       (not options.offline and initialProvider(options.config,options.provider,false)==nil):
     raise newException(ValueError, "Choose a configured provider or offline = true")
@@ -308,323 +310,141 @@ proc buildAgent*(name: string, options: AgentOptions): Agent =
   for contributor in options.contributors:
     result.attachContributor(contributor)
 
-when NimAgentWithRag and NimAgentWithSkills:
-  proc newAgent*(
-    name: string,
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: ToolRegistry = nil,
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    skills: SkillManager = nil,
-    vectorMemory: VectorMemory = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    result = buildAgentInternal(
-      name, provider, memory, session, storage, journal, sinks, tools, config, hooks,
-      confirmationHandler, forceJson, autoSave, systemPrompt,
-      security, executionMode, runtimeMode, offline
-    )
-    result.skills = if skills != nil: skills else: newSkillManager()
-    if skills != nil and skills.skills.len == 0: skills.loadSkills()
-    result.vectorMemory = vectorMemory
+# Full builds keep the historical positions between hooks and confirmationHandler.
+# Stripped builds used to omit *both* parameters. Append the surviving feature
+# after offline so that every pre-existing positional call keeps its meaning.
+macro profileParameters(definition: untyped): untyped =
+  result = definition
+  when not (NimAgentWithRag and NimAgentWithSkills):
+    let params = result.params
+    for i in countdown(params.len - 1, 1):
+      let param = params[i]
+      let skills = param[0].eqIdent("skills")
+      let vectors = param[0].eqIdent("vectorMemory")
+      if skills or vectors:
+        params.del(i)
+        if (skills and NimAgentWithSkills) or (vectors and NimAgentWithRag):
+          params.add(param)
 
-  proc newAgent*(
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: ToolRegistry = nil,
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    skills: SkillManager = nil,
-    vectorMemory: VectorMemory = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    ## Zero-name convenience constructor: `newAgent()`, `newAgent(newOpenAIProvider())`, etc.
-    newAgent(
-      name = "NimAgent",
-      provider = provider,
-      memory = memory,
-      tools = tools,
-      config = config,
-      hooks = hooks,
-      skills = skills,
-      vectorMemory = vectorMemory,
-      confirmationHandler = confirmationHandler,
-      forceJson = forceJson,
-      autoSave = autoSave,
-      systemPrompt = systemPrompt,
-      security = security,
-      executionMode = executionMode,
-      runtimeMode = runtimeMode,
-      session = session,
-      storage = storage,
-      journal = journal,
-      sinks = sinks,
-      offline = offline
-    )
+template attachExtensions(agent: Agent, manager, vectors: untyped) =
+  when NimAgentWithSkills:
+    agent.skills = if manager != nil: manager else: newSkillManager()
+    if manager != nil and manager.skills.len == 0: manager.loadSkills()
+  when NimAgentWithRag:
+    agent.vectorMemory = vectors
 
-else:
-  proc newAgent*(
-    name: string,
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: ToolRegistry = nil,
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    result = buildAgentInternal(
-      name, provider, memory, session, storage, journal, sinks, tools, config, hooks,
-      confirmationHandler, forceJson, autoSave, systemPrompt,
-      security, executionMode, runtimeMode, offline
-    )
-    when NimAgentWithSkills: result.skills = newSkillManager()
+proc newAgent*(
+  name: string,
+  provider: LLMProvider = nil,
+  memory: MemoryHistory = nil,
+  tools: ToolRegistry = nil,
+  config: AgentConfig = applicationConfig(),
+  hooks: RuntimeHooks = nil,
+  skills: SkillManager = nil,
+  vectorMemory: VectorMemory = nil,
+  confirmationHandler: ConfirmationCallback = nil,
+  forceJson: bool = false,
+  autoSave: bool = false,
+  systemPrompt: string = "",
+  security: bool = true,
+  executionMode: ExecutionMode = emReAct,
+  runtimeMode: RuntimeMode = rtOneShot,
+  session: Session = nil,
+  storage: StorageBackend = nil,
+  journal: ExecutionJournal = nil,
+  sinks: openArray[JournalSink] = [],
+  offline: bool = false
+): Agent {.profileParameters.} =
+  ## Name an agent and optionally provide its tool registry.
+  result = buildAgentInternal(
+    name, provider, memory, session, storage, journal, sinks, tools,
+    config, hooks, confirmationHandler, forceJson, autoSave, systemPrompt,
+    security, executionMode, runtimeMode, offline)
+  result.attachExtensions(skills, vectorMemory)
 
-  proc newAgent*(
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: ToolRegistry = nil,
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    newAgent(
-      name = "NimAgent",
-      provider = provider,
-      memory = memory,
-      tools = tools,
-      config = config,
-      hooks = hooks,
-      confirmationHandler = confirmationHandler,
-      forceJson = forceJson,
-      autoSave = autoSave,
-      systemPrompt = systemPrompt,
-      security = security,
-      executionMode = executionMode,
-      runtimeMode = runtimeMode,
-      session = session,
-      storage = storage,
-      journal = journal,
-      sinks = sinks,
-      offline = offline
-    )
+proc newAgent*(
+  provider: LLMProvider = nil,
+  memory: MemoryHistory = nil,
+  tools: ToolRegistry = nil,
+  config: AgentConfig = applicationConfig(),
+  hooks: RuntimeHooks = nil,
+  skills: SkillManager = nil,
+  vectorMemory: VectorMemory = nil,
+  confirmationHandler: ConfirmationCallback = nil,
+  forceJson: bool = false,
+  autoSave: bool = false,
+  systemPrompt: string = "",
+  security: bool = true,
+  executionMode: ExecutionMode = emReAct,
+  runtimeMode: RuntimeMode = rtOneShot,
+  session: Session = nil,
+  storage: StorageBackend = nil,
+  journal: ExecutionJournal = nil,
+  sinks: openArray[JournalSink] = [],
+  offline: bool = false
+): Agent {.profileParameters.} =
+  ## Use applicationConfig by default. Omit tools for compiled workspace defaults.
+  result = buildAgentInternal(
+    "NimAgent", provider, memory, session, storage, journal, sinks, tools,
+    config, hooks, confirmationHandler, forceJson, autoSave, systemPrompt,
+    security, executionMode, runtimeMode, offline)
+  result.attachExtensions(skills, vectorMemory)
 
-# Lists are required on these overloads: omitted tools / nil keep resolving to
-# the historical ToolRegistry constructors, including newAgent().
-when NimAgentWithRag and NimAgentWithSkills:
-  proc newAgent*(
-    name: string,
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: openArray[Tool],
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    skills: SkillManager = nil,
-    vectorMemory: VectorMemory = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    ## Convenience constructor; registers the supplied tools internally.
-    newAgent(
-      name = name,
-      provider = provider,
-      memory = memory,
-      tools = newToolRegistry(tools),
-      config = config,
-      hooks = hooks,
-      skills = skills,
-      vectorMemory = vectorMemory,
-      confirmationHandler = confirmationHandler,
-      forceJson = forceJson,
-      autoSave = autoSave,
-      systemPrompt = systemPrompt,
-      security = security,
-      executionMode = executionMode,
-      runtimeMode = runtimeMode,
-      session = session,
-      storage = storage,
-      journal = journal,
-      sinks = sinks,
-      offline = offline
-    )
+# A required list (even []) replaces automatic tools. Omission and nil
+# keep resolving to the historical registry overloads.
+proc newAgent*(
+  name: string,
+  provider: LLMProvider = nil,
+  memory: MemoryHistory = nil,
+  tools: openArray[Tool],
+  config: AgentConfig = applicationConfig(),
+  hooks: RuntimeHooks = nil,
+  skills: SkillManager = nil,
+  vectorMemory: VectorMemory = nil,
+  confirmationHandler: ConfirmationCallback = nil,
+  forceJson: bool = false,
+  autoSave: bool = false,
+  systemPrompt: string = "",
+  security: bool = true,
+  executionMode: ExecutionMode = emReAct,
+  runtimeMode: RuntimeMode = rtOneShot,
+  session: Session = nil,
+  storage: StorageBackend = nil,
+  journal: ExecutionJournal = nil,
+  sinks: openArray[JournalSink] = [],
+  offline: bool = false
+): Agent {.profileParameters.} =
+  ## Name an agent and replace automatic tools with the supplied list.
+  result = buildAgentInternal(
+    name, provider, memory, session, storage, journal, sinks, newToolRegistry(tools),
+    config, hooks, confirmationHandler, forceJson, autoSave, systemPrompt,
+    security, executionMode, runtimeMode, offline)
+  result.attachExtensions(skills, vectorMemory)
 
-  proc newAgent*(
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: openArray[Tool],
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    skills: SkillManager = nil,
-    vectorMemory: VectorMemory = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    ## Convenience constructor; registers the supplied tools internally.
-    newAgent(
-      provider = provider,
-      memory = memory,
-      tools = newToolRegistry(tools),
-      config = config,
-      hooks = hooks,
-      skills = skills,
-      vectorMemory = vectorMemory,
-      confirmationHandler = confirmationHandler,
-      forceJson = forceJson,
-      autoSave = autoSave,
-      systemPrompt = systemPrompt,
-      security = security,
-      executionMode = executionMode,
-      runtimeMode = runtimeMode,
-      session = session,
-      storage = storage,
-      journal = journal,
-      sinks = sinks,
-      offline = offline
-    )
-
-else:
-  proc newAgent*(
-    name: string,
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: openArray[Tool],
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    ## Convenience constructor; registers the supplied tools internally.
-    newAgent(
-      name = name,
-      provider = provider,
-      memory = memory,
-      tools = newToolRegistry(tools),
-      config = config,
-      hooks = hooks,
-      confirmationHandler = confirmationHandler,
-      forceJson = forceJson,
-      autoSave = autoSave,
-      systemPrompt = systemPrompt,
-      security = security,
-      executionMode = executionMode,
-      runtimeMode = runtimeMode,
-      session = session,
-      storage = storage,
-      journal = journal,
-      sinks = sinks,
-      offline = offline
-    )
-
-  proc newAgent*(
-    provider: LLMProvider = nil,
-    memory: MemoryHistory = nil,
-    tools: openArray[Tool],
-    config: AgentConfig = buildConfig(workspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools),
-    hooks: RuntimeHooks = nil,
-    confirmationHandler: ConfirmationCallback = nil,
-    forceJson: bool = false,
-    autoSave: bool = false,
-    systemPrompt: string = "",
-    security: bool = true,
-    executionMode: ExecutionMode = emReAct,
-    runtimeMode: RuntimeMode = rtOneShot,
-    session: Session = nil,
-    storage: StorageBackend = nil,
-    journal: ExecutionJournal = nil,
-    sinks: openArray[JournalSink] = [],
-    offline: bool = false
-  ): Agent =
-    ## Convenience constructor; registers the supplied tools internally.
-    newAgent(
-      provider = provider,
-      memory = memory,
-      tools = newToolRegistry(tools),
-      config = config,
-      hooks = hooks,
-      confirmationHandler = confirmationHandler,
-      forceJson = forceJson,
-      autoSave = autoSave,
-      systemPrompt = systemPrompt,
-      security = security,
-      executionMode = executionMode,
-      runtimeMode = runtimeMode,
-      session = session,
-      storage = storage,
-      journal = journal,
-      sinks = sinks,
-      offline = offline
-    )
+proc newAgent*(
+  provider: LLMProvider = nil,
+  memory: MemoryHistory = nil,
+  tools: openArray[Tool],
+  config: AgentConfig = applicationConfig(),
+  hooks: RuntimeHooks = nil,
+  skills: SkillManager = nil,
+  vectorMemory: VectorMemory = nil,
+  confirmationHandler: ConfirmationCallback = nil,
+  forceJson: bool = false,
+  autoSave: bool = false,
+  systemPrompt: string = "",
+  security: bool = true,
+  executionMode: ExecutionMode = emReAct,
+  runtimeMode: RuntimeMode = rtOneShot,
+  session: Session = nil,
+  storage: StorageBackend = nil,
+  journal: ExecutionJournal = nil,
+  sinks: openArray[JournalSink] = [],
+  offline: bool = false
+): Agent {.profileParameters.} =
+  ## Pass an empty list to start without automatic tools. Modules can add tools later.
+  result = buildAgentInternal(
+    "NimAgent", provider, memory, session, storage, journal, sinks, newToolRegistry(tools),
+    config, hooks, confirmationHandler, forceJson, autoSave, systemPrompt,
+    security, executionMode, runtimeMode, offline)
+  result.attachExtensions(skills, vectorMemory)

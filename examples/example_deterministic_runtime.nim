@@ -102,7 +102,7 @@ proc main() {.async.} =
     else:
       discard
 
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.enableTracing = false
   cfg.workspaceRoot = workdir
 

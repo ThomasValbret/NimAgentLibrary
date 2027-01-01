@@ -39,7 +39,8 @@ def assert_memory_isolated(profile, sdk, binary):
 
 def assert_work_isolated(profile, sdk, binary):
     if profile == "standard" and "nimagent/recipes.nim" in sdk:
-        assert_absent_entrypoints(binary, ["workModule", "workspaceModule", "bindWorkTools",
+        assert_absent_entrypoints(binary, ["workModule", "workspaceModule",
+            "projectEditModule", "projectSearchModule", "bindWorkTools",
             "newWorkTools", "newProjectTools", "installDiscovery", "installRetrieval"])
     else:
         assert "nimagent/tools/work_tools.nim" not in sdk, "unused work implementation"

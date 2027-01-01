@@ -8,7 +8,7 @@ proc assistantConfig*(instructions = "You are a helpful AI assistant.",
   ## Bounded defaults for a new application; legacy defaultConfig is unchanged.
   if min(maxSteps, min(maxInferences, maxPosts)) <= 0:
     raise newException(ValueError, "Assistant budgets must be positive")
-  result = defaultConfig()
+  result = baseConfig()
   result.systemPrompt = instructions
   result.maxSteps = maxSteps
   result.maxProviderSends = maxInferences
@@ -76,7 +76,7 @@ when NimAgentWithRag and NimAgentWithSkills:
     name: string,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = baseConfig(),
     hooks: RuntimeHooks = nil,
     skills: SkillManager = nil,
     vectorMemory: VectorMemory = nil,
@@ -117,7 +117,7 @@ when NimAgentWithRag and NimAgentWithSkills:
   proc newOfflineAgent*(
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = baseConfig(),
     hooks: RuntimeHooks = nil,
     skills: SkillManager = nil,
     vectorMemory: VectorMemory = nil,
@@ -155,7 +155,7 @@ else:
     name: string,
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = baseConfig(),
     hooks: RuntimeHooks = nil,
     confirmationHandler: ConfirmationCallback = nil,
     autoSave: bool = false,
@@ -191,7 +191,7 @@ else:
   proc newOfflineAgent*(
     memory: MemoryHistory = nil,
     tools: ToolRegistry = nil,
-    config: AgentConfig = defaultConfig(),
+    config: AgentConfig = baseConfig(),
     hooks: RuntimeHooks = nil,
     confirmationHandler: ConfirmationCallback = nil,
     autoSave: bool = false,

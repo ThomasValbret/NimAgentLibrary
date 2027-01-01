@@ -3,7 +3,7 @@ import nimagent
 
 proc navigationHarness*(root = "./documents", state = "./document-state",
     provider: LLMProvider = nil): Agent =
-  newAgent(provider = provider, config = buildConfig(interactive = true, workspaceTools = false,
+  newAgent(provider = provider, config = applicationConfig(interactive = true, workspaceTools = false,
     modules = [documentaryModule(root, state, automaticRetrieval = false,
       catalogueRanking = CatalogueRanking(mode: crmProgressive))]))
 

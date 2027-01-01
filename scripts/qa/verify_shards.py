@@ -2,6 +2,7 @@
 from collections import Counter
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -31,6 +32,15 @@ def main():
     for task, count in (("test", 4), ("examples", 2)):
         full = inventory(task, 0, 1)
         assert all(n == 1 for n in full.values()), (task, full)
+        if task == "test":
+            # A missing suite would also be missing from every shard.
+            tests = LOCAL_NIMBLE.parent
+            standalone = {p.name for p in tests.glob("test_*.nim")}
+            # This one needs the composition examples copied beside it in a2_ci.sh.
+            standalone.discard("test_installed_composition.nim")
+            selected = {Path(arg).name for cmd in full for arg in shlex.split(cmd)
+                        if Path(arg).parent == Path("tests") and arg.endswith(".nim")}
+            assert not standalone - selected, ("missing Nimble suites", sorted(standalone - selected))
         combined = Counter()
         for index in range(count):
             shard = inventory(task, index, count)

@@ -71,7 +71,7 @@ proc runChildCrashProcess(mode: string, workdir: string) =
       else:
         quit(42)
 
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.enableTracing = false
   cfg.workspaceRoot = workdir
   let tools = newToolRegistry(newReleaseBenchTools(sim, workdir))
@@ -120,7 +120,7 @@ proc runSingleCell(
     sim.counters.revisionReads = 1
     sim.counters.reportWrites = 1
 
-    var cfg = defaultConfig()
+    var cfg = baseConfig()
     cfg.enableTracing = false
     cfg.workspaceRoot = workdir
     let tools = newToolRegistry(newReleaseBenchTools(sim, workdir))
@@ -153,7 +153,7 @@ proc runSingleCell(
     )
 
   let sim = configureScenarioSimulator(scenario)
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.enableTracing = false
   cfg.workspaceRoot = workdir
 

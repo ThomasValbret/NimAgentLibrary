@@ -8,7 +8,7 @@ import nimagent/utils/async_compat
 
 let mode=if paramCount()==0: "both" else: paramStr(1)
 if mode notin ["trace","control","both"]: quit("Use trace, control or both.")
-var cfg=defaultConfig()
+var cfg=baseConfig()
 if mode!="trace":
   cfg.control=some(ControlPolicy(modes:{cmRemote},commands: @[
     declareQuery("status","Example status",{cmRemote},proc(a:Agent):string="Local example; no model configured")]))

@@ -2,6 +2,6 @@
 import nimagent
 
 when isMainModule:
-  let agent = newAgent(config = buildConfig(interactive = true,
+  let agent = newAgent(config = applicationConfig(interactive = true,
     workspaceTools = false, modules = [cognitionModule(amReview)]))
   quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))

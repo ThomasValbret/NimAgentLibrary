@@ -4006,7 +4006,7 @@ proc newCodeZeroAgent*(
     defaultSystemPrompt = "Code Zero mandated local programming agent."
   )
 
-  var agCfg = defaultConfig()
+  var agCfg = baseConfig()
   agCfg.workspaceRoot = cfg.mandate.runDir
   agCfg.enableTracing = cfg.enableConsoleTrace
   agCfg.diagnosticJsonlPath = cfg.diagnosticJsonlPath
