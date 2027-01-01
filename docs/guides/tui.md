@@ -4,6 +4,19 @@
 
 [Manuel en français](composition.fr.md) · [Standalone example programs](../../examples/agents/)
 
+## Operate a remote agent
+
+The fleet terminal runs in the operator’s companion. It works even when the agent omits `tui()`. Build and configure the [workshop](remote.fr.md) first. Use one of these commands on the operator’s machine.
+
+```bash
+./build/workshop.console --tui examples/remote/fleet.json
+./build/workshop.console --tui http://127.0.0.1:49152
+```
+
+The first starts the console in terminal mode. The second attaches to an existing local Web console. Substitute its port, then enter its ephemeral console token at the hidden prompt. Release the agent in the Web UI before taking control. Only the companion talks to the remote network routes.
+
+Choose an agent by number. **A** shows its inventory, **L** selects a link, **G** opens the granted controls and **F** returns to the fleet. **R** starts a conversation, **T** runs a confirmed series and **V** shows recent telemetry when available. With a configured relay, use **+** then **A** to create a named profile and **I** to choose inference. **P** then **M** edits terminal defaults. **P** then **S** saves them and **P** then **R** restores them separately from Web preferences. **Q** quits the terminal. An attached session leaves the Web console running.
+
 ## Give an agent a terminal
 
 Compile with `-d:withCli` to expose both declarations through `import nimagent`. Explicitly importing `"nimagent/interface/terminal"` also works. The SDK opens the interface only when the host calls `start()`.

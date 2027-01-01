@@ -58,6 +58,12 @@
     <button class="primary" id="applyInference">Appliquer</button>
     <span id="inferenceHint" role="status"></span>
   </section>
+  <details id="preferences" class="panel">
+    <summary>Mes réglages de console</summary>
+    <p>Enregistrez l’affichage de la télémétrie et les paramètres de test pour cet agent. Les instructions, les clés et le modèle actif sont exclus.</p>
+    <div class="actions"><button id="savePreferences">Enregistrer</button><button id="loadPreferences">Restaurer</button>
+      <span id="preferenceStatus" role="status"></span></div>
+  </details>
   <section id="agent" hidden>
     <div class="columns">
       <div>
@@ -69,7 +75,30 @@
         <section class="panel" id="relayBox" hidden>
           <div class="heading"><h2>Relais d’inférence</h2><span id="relayState" class="badge muted"></span></div>
           <p>La console appelle le fournisseur pour les modèles qui lui sont délégués. Les outils restent sur l’agent.</p>
-          <label>Profil du fournisseur<select id="relayProfile"></select></label>
+          <div class="actions"><button id="newProfile">+ Ajouter un profil</button>
+            <button id="refreshProfiles">Actualiser les profils</button></div>
+          <form id="profileForm" autocomplete="off" hidden>
+            <h3>Nouveau profil d’inférence</h3>
+            <div class="fields">
+              <label>Nom du profil<input id="profileName" placeholder="redaction" required pattern="[a-zA-Z0-9_\-]{1,48}" maxlength="48"></label>
+              <label>Fournisseur<select id="profileFamily" required></select></label>
+            </div>
+            <label>Identifiant du modèle<input id="profileModel" required maxlength="256" placeholder="Nom exact chez le fournisseur" spellcheck="false"></label>
+            <label>Destination autorisée<select id="profileOrigin"></select></label>
+            <p id="profileUrl"></p>
+            <label>Clé API<input id="profileSecret" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false"></label>
+            <p id="profileLifetime"></p>
+            <details><summary>Nom de clé et limites</summary>
+              <label>Nom de clé<input id="profileAlias" pattern="[a-zA-Z0-9_\-]{1,48}" maxlength="48" placeholder="Par défaut, le nom du profil"></label>
+              <div class="fields">
+                <label>Contexte en jetons<input id="profileContext" type="number" min="1" max="2147483647" value="8192" required></label>
+                <label>Sortie maximale<input id="profileCap" type="number" min="1" max="2147483647" value="2048" required></label>
+              </div>
+            </details>
+            <div class="actions"><button id="createProfile" class="primary">Créer le profil</button>
+              <button id="cancelProfile" type="button">Annuler</button></div>
+          </form>
+          <div id="existingProfiles"><label>Profil du fournisseur<select id="relayProfile"></select></label>
           <p id="relayTarget"></p>
           <form id="enroll" autocomplete="off">
             <label id="keyLabel" for="relayKey"></label>
@@ -79,6 +108,7 @@
           </form>
           <div class="actions"><button id="enableRelay" class="primary">Activer le relais</button>
             <button id="stopRelay">Désactiver</button></div>
+          </div>
           <p id="relayStatus" role="status"></p>
         </section>
         <section class="panel" id="privacyBox" hidden>

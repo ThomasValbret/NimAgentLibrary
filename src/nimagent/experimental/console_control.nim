@@ -19,6 +19,7 @@ proc controlConsoleEndpoint*(id,label:string,link:OperatorLink,
     deadline=getMonoTime()+initDuration(milliseconds=leaseMs)
   proc invoke(action:string,payload:JsonNode):JsonNode =
     tick()
+    if action=="status": return %*{"occupied":epoch>0}
     if action=="connect":
       result=link.connect()
       epoch=result.consoleInteger("connection")

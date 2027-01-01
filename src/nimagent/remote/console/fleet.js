@@ -63,6 +63,7 @@ function updateNav() {
   byId("telemetryTab").setAttribute("aria-current",current?.mode === "telemetry" ? "page" : "false");
   byId("status").textContent = current ? current.agent.label : "Flotte";
   for (const [id, view] of panels) {
+    if (id !== selected) view.clearSecrets();
     view.host.hidden = id !== selected;
     view.tab.setAttribute("aria-current",id === selected && view.mode !== "telemetry" ? "page" : "false");
     view.tab.textContent = view.agent.label + (view.busy ? " •" : "");

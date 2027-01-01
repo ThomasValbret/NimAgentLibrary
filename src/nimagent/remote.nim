@@ -208,7 +208,7 @@ proc control(transport: Transport, id, host, tokenEnv: string, port: int,
     result.endpoint = endpoint
     result.endpoint.invoke = proc(action: string, payload: JsonNode): JsonNode =
       if action == "status":
-        result = newJObject()
+        result = endpoint.invoke(action, payload)
         if permissions.allowText:
           result["inventory"] = a.inventory()
           result["options"] = newJArray()

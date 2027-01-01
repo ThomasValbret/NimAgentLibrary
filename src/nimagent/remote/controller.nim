@@ -1,7 +1,7 @@
 ## Fleet adapter. The browser never supplies a network address or a peer key.
 import std/[json, os, strutils, asyncdispatch]
 import ../experimental/browser_console
-import ./transport
+import ./[transport, preferences]
 export browser_console
 
 const nimagentConsole* {.strdefine.} = "both"
@@ -189,17 +189,39 @@ proc startFleet*(path: string, port = Port(0), sodium: AsymmetricTransfer = nil)
   if getFileSize(path) notin 1..131_072: invalid()
   let raw = readFile(path)
   if not shallowJson(raw): invalid()
-  startBrowserConsole(fleetEndpoints(parseJson(raw), sodium), port, FleetAssets)
+  var endpoints = fleetEndpoints(parseJson(raw), sodium)
+  for ep in endpoints.mitems: ep = ep.withPreferences(path)
+  startBrowserConsole(endpoints, port, FleetAssets)
 
 when isMainModule:
+  when not defined(nimagentGuiOnly):
+    import ./terminal
   proc main() =
-    if paramCount() != 1: quit("Usage: console fleet.json", 2)
+    var pathArg = 1
+    when not defined(nimagentGuiOnly):
+      if paramCount() == 2 and paramStr(1) == "--tui":
+        pathArg = 2
+        if paramStr(2).startsWith("http://"):
+          runRemoteTerminal((paramStr(2), ""))
+          return
+    if paramCount() != pathArg or paramStr(pathArg) == "--tui":
+      when defined(nimagentGuiOnly): quit("Usage: console fleet.json", 2)
+      else: quit("Usage: console [--tui] fleet.json | console --tui http://127.0.0.1:PORT", 2)
     var sodium: AsymmetricTransfer
     let path = getEnv("NIMAGENT_SODIUM")
     if path.len > 0: sodium = openAsymmetricTransfer(path)
     defer: sodium.close()
-    let console = startFleet(paramStr(1), sodium = sodium)
+    let console = startFleet(paramStr(pathArg), sodium = sodium)
     defer: console.close()
+    when not defined(nimagentGuiOnly):
+      if pathArg == 2:
+        when compileOption("threads"):
+          var operator: Thread[TerminalLogin]
+          createThread(operator, runRemoteTerminal, (console.consoleUrl(), console.accessToken()))
+          while operator.running: poll(100)
+          operator.joinThread()
+          return
+        else: quit("Enable threads or attach to a running console with --tui URL", 2)
     echo console.consoleUrl()
     echo console.accessToken()
     flushFile(stdout)

@@ -2,22 +2,17 @@
 import std/[json, strutils]
 import ../core/[config, runtime]
 import ../utils/async_compat
+import ./secure_input
+export secure_input
 export ControlDeclaration, ControlMode, ControlModule, ControlModuleKind
 
 type
-  SecureInputStatus* = enum
-    sisUnavailable, sisCancelled, sisAccepted, sisUnsafe
   SecureInputReader* = proc(value: var string): SecureInputStatus {.closure.}
   SecureInputUnsafeError* = object of IOError
   SecureControlSink* = proc(agent: Agent, name, value: string): bool {.closure.}
   SecureControlBinding = ref object of ControlBinding
     names: seq[string]
     sink: SecureControlSink
-
-proc clearSecureInput*(value: var string) =
-  ## Best effort for this local buffer, not for native/GC/OS copies.
-  for i in 0..<value.len: value[i] = '\0'
-  value.setLen(0)
 
 proc declareSecureControl*(id, description: string, names: seq[string],
     sink: SecureControlSink): ControlDeclaration =

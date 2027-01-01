@@ -130,6 +130,10 @@ def commands(paths):
             p.name in {"browser_console.nim", "build_agent.py", "remote_acceptance.py"}
             for p in paths):
         yield ["nimble", "remote_acceptance"]
+    if "remote" in domains or any(
+            p.name in {"relay_acceptance.py", "remote_acceptance.py", "build_agent.py", "secure_terminal.nim"}
+            or p.as_posix().startswith("examples/remote/") for p in paths):
+        yield ["python3", "tests/relay_acceptance.py"]
     if "composition" in domains or any(
             p.name in {"sdk_composition_acceptance.py", "test_progressive_composition.nim",
                        "agentcli.nim", "tui_view.nim", "terminal.nim"} for p in paths):

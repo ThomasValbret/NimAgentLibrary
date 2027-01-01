@@ -100,6 +100,8 @@ function makePanel(host, agent, tab) {
     show("acquire",canControl && !connected);
     show("release",connected);
     $("acquire").disabled = working;
+    $("savePreferences").disabled = $("loadPreferences").disabled = readonly;
+    show("preferences",!!routes.trace || !!canTest);
     $("editNetwork").disabled = connected || readonly;
     $("release").disabled = readonly;
     $("testTab").disabled = readonly && mode !== "tests";
@@ -137,6 +139,7 @@ function makePanel(host, agent, tab) {
     if (split && mode !== next && mode !== "telemetry") traceStart = monitor.cursor;
     mode = next;
     if (mode !== "agent") relay.clear();
+    if (mode === "agent" && hello) relay.refresh();
     show("agent",mode === "agent");
     show("control",split);
     show("tests",mode === "tests");
@@ -157,6 +160,7 @@ function makePanel(host, agent, tab) {
     if (!routes.control) throw new Error();
     const status = await api("status",routes.control.id);
     if (status.instance !== instance || closed) throw new Error();
+    if (status.occupied && !confirm("Un autre terminal ou onglet contrôle cet agent. Reprendre le contrôle peut interrompre son tour. Continuer ?")) return;
     hello = await api("connect",routes.control.id);
     if (hello.instance !== instance || closed) { await release(); throw new Error(); }
     after = hello.latestSeq;
@@ -182,6 +186,7 @@ function makePanel(host, agent, tab) {
     if (hello) { display(next); return; }
     exclusive(async () => {
       await connect();
+      if (!hello) return;
       if (next === "tests" && !hello.capabilities.calibration) return;
       display(next);
     });
@@ -391,6 +396,50 @@ function makePanel(host, agent, tab) {
     text("commandHelp",entry ? "/" + entry.id + "  " + entry.choices.join(" · ") : "");
   }
 
+  // Persist only explicit, bounded preferences. A restore never starts a test.
+  async function preferences(save) {
+    if (locked()) return;
+    const payload = {frontend:"gui"}, endpoint = routes.control || routes.trace;
+    const numbers = [...$("sampling").querySelectorAll('input[type="number"]')];
+    if (save) {
+      payload.values = {view:$("view").value};
+      if (sampling) {
+        const sample = {};
+        for (const input of numbers) {
+          if (!input.checkValidity()) {text("preferenceStatus","Vérifiez les valeurs dans Tests."); return;}
+          if (input.value !== "") sample[input.dataset.key] = input.valueAsNumber;
+        }
+        Object.assign(payload.values,{sampling:sample,repeat:$("repeat").valueAsNumber,onMismatch:$("onMismatch").value});
+      }
+    }
+    try {
+      if (save && !sampling && routes.control?.info?.calibration) {
+        const previous = await api("preferences-load",endpoint.id,{frontend:"gui"});
+        if (closed || locked()) return;
+        payload.values = {...previous.values,...payload.values};
+      }
+      const result = await api(save ? "preferences-save" : "preferences-load",endpoint.id,payload);
+      if (closed) return;
+      if (save) { text("preferenceStatus","Réglages Web enregistrés."); return; }
+      if (!result.saved) { text("preferenceStatus","Aucun réglage Web enregistré pour cet agent."); return; }
+      const v = result.values;
+      if (v.view) { $("view").value = v.view; $("view").onchange(); }
+      if (v.sampling && !sampling) {text("preferenceStatus","Affichage restauré. Ouvrez Tests puis restaurez les paramètres.");return;}
+      if (v.sampling) {
+        if (tester.running || numbers.some(input => {
+          const value = v.sampling[input.dataset.key];
+          return value != null && (value < Number(input.min) || value > Number(input.max));
+        })) {text("preferenceStatus","Paramètres de test incompatibles avec le modèle actif.");return;}
+        for (const input of numbers) input.value = v.sampling[input.dataset.key] ?? "";
+        $("repeat").value = v.repeat ?? 1;
+        $("onMismatch").value = v.onMismatch ?? "continue";
+        $("repeat").oninput();
+      }
+      text("preferenceStatus","Réglages Web restaurés.");
+    } catch {text("preferenceStatus","Préférences indisponibles. Vérifiez les valeurs et le dossier de configuration.");}
+  }
+  $("savePreferences").onclick = () => preferences(true);
+  $("loadPreferences").onclick = () => preferences(false);
   $("editNetwork").onclick = () => editNetwork(agent);
   const relay = makeRelay($,agent,() => locked(),sync);
   const inference = makeInference($,relay,item => exclusive(async () => {
@@ -431,7 +480,7 @@ function makePanel(host, agent, tab) {
   renderLinks();
   configureOptions(routes.control?.info?.options ?? []);
   display("agent");
-  return {agent,host,tab,open,get mode(){return mode;},get busy(){return !!active || tester.running || pending;},
+  return {agent,host,tab,open,clearSecrets:relay.clear,get mode(){return mode;},get busy(){return !!active || tester.running || pending;},
     get hasTrace(){return !!routes.trace;},
     back(){display(previousMode);},
     updated() {

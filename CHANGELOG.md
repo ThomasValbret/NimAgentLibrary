@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 Development main after v0.5.1 (baseline #144, `c8d8b77f`); no new package version or tag implied.
 
+- Added a remote fleet terminal in the companion. `--tui` starts it or attaches to a running Web console. Each interface saves its own per-agent display and calibration defaults. `--gui-only` omits the terminal.
+- The [relay console](docs/guides/remote.fr.md#ajouter-un-profil-en-direct) now accepts new named provider profiles and keys during operation. Profiles can stay in memory or persist in the operator’s vault. Activation remains explicit.
 - Added live provider and model selection in the local menu and CLI. With `fullConsole(inference = consoleInference())`, operators can switch inference between the agent and named console profiles between turns. Explicit locks remain in force. `relayModel` now accepts explicit `lockProvider` and `lockModel` flags instead of automatically locking the session.
 - Remote fleet tabs now isolate each agent’s drafts, calibration plans and telemetry. Optional recording controls retain the operational journal. Named host folders support native session copies.
 - Remote connections now start from the agent by default. Use `--direction=controller` for the previous direction or `--setup` for a local choice. Controller and collector routes remain independent.

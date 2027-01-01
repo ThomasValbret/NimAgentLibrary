@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--direction", choices=["agent", "controller", "both"], default="both",
                         help="Connection initiator allowed in both binaries (both defaults to agent)")
     parser.add_argument("--relay", action="store_true", help="Include the opt-in inference relay in the control companion")
+    parser.add_argument("--gui-only", action="store_true", help="Omit the native remote terminal from the companion")
     parser.add_argument("--setup", action="store_true", help="Ask for connection settings before serving")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--define", action="append", default=[], help="Nim define for the agent")
@@ -67,6 +68,8 @@ def main():
     for profile in profiles:
         label = profile if args.separate else "console"
         options = ["-d:nimagentConsole=" + profile]
+        if args.gui_only:
+            options.append("-d:nimagentGuiOnly")
         if providers and profile != "telemetry":
             options.extend(["-d:nimagentRelay", "-d:ssl", "-d:nimagentRelayProviders=" + ",".join(providers)])
         build(CONTROLLER, name + "." + label, options)

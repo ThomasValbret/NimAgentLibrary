@@ -109,7 +109,7 @@ The current generation profile remains active during validation.
 
 The agent acquires the session guard, checks locks, capabilities and history
 and uses the standard journal and selection ledger. Only after a matching
-successful receipt does the browser enable the new relay profile or stop
+successful receipt does the selected interface enable the new relay profile or stop
 the previous one on return. A disconnect can leave the two sides out of
 sync. Delegated generation checks the selected alias, family and model
 against the enabled profile and fails closed on mismatch. The operator
@@ -120,7 +120,7 @@ The agent reserves the send before delegating, never retries the call
 and keeps tool execution, journal and effect decisions. The trusted local
 console receives model inputs, selects an enabled host profile, uses a
 single scoped credential grant for one POST and returns the assistant
-message, tool requests and reported usage. The browser can enroll a named
+message, tool requests and reported usage. Both operator interfaces can enroll a named
 key into a local encrypted envelope. These operations are consumed locally
 before any dispatch to the agent. Provider calls use no redirects, retries
 or raw HTTP capture. Store secrets outside the workspace and limit access
@@ -128,13 +128,23 @@ to the console principal. A relay timeout may leave a billed upstream call.
 The relay supports non-streaming generation, up to 64 KiB for the framed
 request, a two-minute provider timeout and a 125-second exchange deadline.
 
+### Console-local profiles and interface settings
+
+The [terminal client](../../src/nimagent/remote/terminal.nim) starts alongside the loopback bridge or attaches to an existing one. Both clients use the same local authorization token, API, route catalog and agent grants. Standalone mode passes the token in memory. Attach mode accepts a literal loopback URL and a masked token, with redirects disabled. The status projection includes `occupied` for agents supporting the control lease indicator. The terminal checks it before requesting a connection. This is advisory. Explicit acquisition still rotates the operator epoch and the agent remains authoritative.
+
+With the relay compiled and configured, `relay-info` advertises compiled adapter destinations and same-family fleet aliases. `relay-create` takes a name, family, origin, model and optional limits and named credential. The bridge resolves the URL and validates the resulting profile under the same rules as preconfigured entries. It never accepts a URL from either interface. An empty `relay.providers` list is valid. The combined profile limit is 16 per agent. Enrollment leaves the active selection unchanged.
+
+The optional vault comes from `relay.vault` or `NIMAGENT_RELAY_VAULT`. Use a private directory per fleet. Newly enrolled records bind the encrypted key to agent, profile, family, model, key name and exact destination. Public metadata and the envelope are published together. A record is revalidated against the available destinations on startup. A missing destination or conflicting name blocks loading. No activation is restored. Without a vault the controller generates a transient encryption key and keeps the new records in memory. Existing fleet-provisioned keys still use their original vault envelopes.
+
+The [preference handler](../../src/nimagent/remote/preferences.nim) intercepts `preferences-save` and `preferences-load` on the console. The key combines the absolute fleet path, agent ID and frontend. A bounded schema permits display options, calibration numbers, repeat count and the Web mismatch policy. Each save replaces one local file. No prompt, API key, transport credential, active model or agent command is part of this format. Preferences are manually restored. The interfaces share the operator’s privileges, so separate settings provide no access isolation.
+
 ### Build and tests
 
 `nimble agent examples/remote/workshop.nim` builds a matching console per
 agent by default. It runs the SDK build driver, which checks retained
 factory markers before building the companion. Raw `nim c` keeps its
 single-target behavior. Use `--agent-only` to skip companion compilation or
-`--separate` to compile isolated profiles. `nimble remote_acceptance`
+`--separate` to compile isolated profiles. `--gui-only` omits the native operator terminal. `nimble remote_acceptance`
 checks standalone processes, split credentials, mixed transports and two
 agents on loopback. Set `NIMAGENT_TEST_CHROMIUM` to a trusted executable
 with Playwright installed for the optional DOM test. `tests/test_remote.nim`

@@ -1,7 +1,7 @@
 ## Compiled only into a controller built with --relay.
 import std/[asyncdispatch, json, os, strutils, options, monotimes, times]
 import ../providers/base
-import ../utils/http_compat
+import ../utils/[http_compat, digest]
 const
   nimagentRelayProviders {.strdefine.} = "openai,allmodels,anthropic,gemini,ollama,lmstudio,llamacpp"
   Families = nimagentRelayProviders.split(',')
@@ -18,14 +18,21 @@ import ../messages
 import ./transport
 
 type
-  Profile = object
+  Profile = ref object
     name, family, model, keyName, path: string
     scope: SecretScope
     reference: SecretRef
     local: bool
     cap, context: int
+    entry: JsonNode  # Public fields of a profile added at the operator console.
+    temporary: string
+  Destination = object
+    family, origin, url: string
+    local: bool
   Relay = ref object
     profiles: seq[Profile]
+    destinations: seq[Destination]
+    agent, vault, temporaryKey: string
     active, proposed: string
     deadline: MonoTime
     cipher: SecretCipher
@@ -39,8 +46,25 @@ proc master(): string =
   if key.len != 64 or not key.allCharsInSet(HexDigits): refuse()
   parseHexStr(key)
 
+proc record(path: string): JsonNode =
+  if symlinkExists(path) or not fileExists(path) or getFileSize(path) notin 1..16_384: refuse()
+  let raw = readFile(path)
+  if not shallowJson(raw): refuse()
+  result = parseJson(raw)
+  if result.kind != JObject or result.len != 2 or not result.hasKey("entry") or
+      not result.hasKey("sealed") or result["entry"].kind != JObject or result["sealed"].kind != JString: refuse()
+
+proc keySource(r: Relay): EnvelopeKeySource =
+  if r.vault.len > 0: return master
+  return proc(): string = r.temporaryKey
+
 proc source(r: Relay, profile: Profile): SecretSource =
-  r.cipher.envelopeSource(profile.reference, profile.scope, master, proc(): string =
+  r.cipher.envelopeSource(profile.reference, profile.scope, r.keySource(), proc(): string =
+    if profile.path.len == 0: return profile.temporary
+    if profile.entry != nil:
+      let data = record(profile.path)
+      if data["entry"] != profile.entry: refuse()
+      return data["sealed"].getStr
     if symlinkExists(profile.path) or getFileSize(profile.path) > MaxEnvelopeBytes: refuse()
     readFile(profile.path))
 
@@ -61,11 +85,124 @@ proc profile(r: Relay, name: string): Profile =
     if p.name == name: return p
   refuse()
 
-proc describe(r: Relay): JsonNode =
-  result = %*{"active": r.active, "busy": r.busy, "providers": []}
+proc checkedProfile(r: Relay, row: JsonNode, entry: JsonNode = nil): Profile =
+  ## The fleet loader and interactive enrollment use the same protocol and scope checks.
+  if row.kind != JObject or r.profiles.len >= 16: refuse()
+  for key, value in row:
+    case key
+    of "name", "family", "model", "keyName", "destination":
+      if value.kind != JString: refuse()
+    of "allowLoopbackHttp":
+      if value.kind != JBool: refuse()
+    of "maxTokens", "contextTokens":
+      if row.consoleInteger(key) notin 1..high(int32).int64: refuse()
+    else: refuse()
+  let name = named(row{"name"}.getStr)
+  let family = row{"family"}.getStr("openai")
+  if family notin Families: refuse()
+  let keyName = if row.hasKey("keyName"): named(row["keyName"].getStr) else: ""
+  let destination = row{"destination"}.getStr
+  let local = row{"allowLoopbackHttp"}.getBool
+  if keyName.len == 0:
+    if family notin ["ollama", "llamacpp", "lmstudio", "openai"] or not local or
+        not destination.startsWith("http://127.0.0.1:"): refuse()
+  elif r.vault.len == 0 and entry == nil: refuse()
+  for existing in r.profiles:
+    if existing.name == name or (keyName.len > 0 and existing.keyName == keyName): refuse()
+  let model = row{"model"}.getStr
+  validateModelId(model)
+  let scopeFamily = case family
+    of "anthropic": "AnthropicScoped"
+    of "gemini": "GeminiScoped"
+    else: family
+  var session = "relay-" & r.agent & "-" & name
+  if entry != nil:
+    session = "enrolled-" & sha256Hex($(%*[r.agent, name, model, family, keyName]))
+  let scope = SecretScope(sessionId: session, provider: scopeFamily, operation: "chat", destination: destination)
+  let path = if r.vault.len == 0: ""
+             elif entry != nil: r.vault / (r.agent & ".profile." & name & ".json")
+             else: r.vault / (r.agent & "." & keyName & ".nae")
+  result = Profile(name: name, family: family, model: model, keyName: keyName, scope: scope,
+    reference: secretRef("secret://relay/" & r.agent & "/" & keyName), path: path, entry: entry,
+    local: local, cap: row{"maxTokens"}.getInt(2048), context: row{"contextTokens"}.getInt(8192))
+  if result.cap notin 1..result.context: refuse()
+  let binding = r.binding(result)
+  when Native:
+    if family == "anthropic": discard newScopedAnthropicProvider(binding, model, result.context)
+    if family == "gemini": discard newScopedGeminiProvider(binding, model, result.context)
+  if family == "ollama" and not destination.endsWith("/api/chat"): refuse()
+  if family in ["openai","allmodels","lmstudio","llamacpp"] and not destination.endsWith("/chat/completions"):
+    refuse()
+
+proc initDestinations(r: Relay) =
+  # Never take an arbitrary service URL from a browser, a command or a model.
+  for family in Families:
+    let url = case family
+      of "openai": "https://api.openai.com/v1/chat/completions"
+      of "allmodels": "https://api.allmodels.io/oai/chat/completions"
+      of "anthropic": "https://api.anthropic.com/v1/messages"
+      of "gemini": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+      of "ollama": "http://127.0.0.1:11434/api/chat"
+      of "lmstudio": "http://127.0.0.1:1234/v1/chat/completions"
+      of "llamacpp": "http://127.0.0.1:8080/v1/chat/completions"
+      else: refuse()
+    r.destinations.add(Destination(family: family, origin: "sdk", url: url, local: url.startsWith("http://")))
   for p in r.profiles:
+    var url = p.scope.destination
+    if p.family == "gemini":
+      url = url[0 ..< url.len - (p.model & ":generateContent").len] & "{model}:generateContent"
+    r.destinations.add(Destination(family: p.family, origin: "fleet/" & p.name, url: url, local: p.local))
+
+proc newProfile(r: Relay, entry: JsonNode): Profile =
+  if entry.kind != JObject: refuse()
+  for k in entry.keys:
+    if k notin ["name", "family", "model", "keyName", "origin", "maxTokens", "contextTokens"]: refuse()
+  let model = entry{"model"}.getStr
+  if model.len notin 1..256: refuse()
+  for target in r.destinations:
+    if entry{"family"}.getStr != target.family or entry{"origin"}.getStr != target.origin: continue
+    let row = entry.copy()
+    row.delete("origin")
+    row["destination"] = %(if target.family == "gemini": target.url.replace("{model}", model) else: target.url)
+    row["allowLoopbackHttp"] = %target.local
+    return r.checkedProfile(row, entry)
+  refuse()
+
+proc save(r: Relay, p: Profile, secret: string, create: bool) =
+  var sealed: string
+  if p.keyName.len > 0:
+    if secret.len notin 1..MaxSecretBytes or not secret.allCharsInSet(
+        IdentChars + {'-', '.', '~', '+', '/', '='}): refuse()
+    if secret in [p.name, p.keyName, p.model]: refuse()
+    sealed = r.cipher.sealSecret(p.reference, p.scope, r.keySource(), secret)
+  elif secret.len > 0: refuse()
+  if p.path.len == 0:
+    p.temporary = sealed
+    return
+  let tmp = p.path & "." & newProviderSendId("new")
+  if symlinkExists(p.path) or symlinkExists(tmp) or fileExists(tmp) or
+      (create and fileExists(p.path)): refuse()
+  let content = if p.entry == nil: sealed else: $(%*{"entry": p.entry, "sealed": sealed})
+  try:
+    writeDurableFile(tmp, content, sspFsync)
+    if create:
+      # Publish the metadata and the envelope together, without replacing an existing entry.
+      createHardlink(tmp, p.path)
+    else: moveFile(tmp, p.path)
+  finally:
+    if fileExists(tmp): removeFile(tmp)
+
+proc describe(r: Relay): JsonNode =
+  result = %*{"active": r.active, "busy": r.busy, "providers": [], "destinations": [],
+    "persistent": r.vault.len > 0, "limit": 16}
+  for target in r.destinations:
+    result["destinations"].add(%*{"family": target.family, "origin": target.origin,
+      "url": target.url, "local": target.local})
+  for p in r.profiles:
+    let stored = p.keyName.len > 0 and (p.temporary.len > 0 or
+      (p.path.len > 0 and fileExists(p.path) and not symlinkExists(p.path)))
     result["providers"].add(%*{"name": p.name, "family": p.family, "model": p.model, "keyName": p.keyName,
-      "destination": p.scope.destination, "stored": fileExists(p.path) and not symlinkExists(p.path)})
+      "destination": p.scope.destination, "stored": stored, "custom": p.entry != nil})
 
 proc manage(r: Relay, action: string, data: JsonNode): JsonNode =
   if action == "relay-info" and data.len == 0: return r.describe()
@@ -73,33 +210,34 @@ proc manage(r: Relay, action: string, data: JsonNode): JsonNode =
   if action == "relay-stop" and data.len == 0:
     r.active = ""
     r.proposed = ""
-  else:
+  elif action in ["relay-create", "relay-store"]:
+    var secret: string
+    if data.hasKey("secret"):
+      if data["secret"].kind != JString: refuse()
+      secret = data["secret"].getStr()
+      data.delete("secret")
+    defer:
+      for i in 0..<secret.len: secret[i] = '\0'
+    if action == "relay-create":
+      let p = r.newProfile(data)
+      r.save(p, secret, true)
+      r.profiles.add(p)
+    else:
+      let p = r.profile(data{"name"}.getStr)
+      if data.len != 1 or r.active.len > 0 or p.keyName.len == 0: refuse()
+      r.save(p, secret, false)
+  elif action in ["relay-prepare", "relay-enable"] and data.len == 1:
     let p = r.profile(data{"name"}.getStr)
-    if action in ["relay-prepare", "relay-enable"] and data.len == 1:
-      # Verify the envelope and binding before accepting any agent request.
-      if p.keyName.len > 0:
-        var value = r.source(p)()
-        for i in 0..<value.len: value[i] = '\0'
-      if action == "relay-prepare":
-        # Permit a metadata check only. Keep the current generation route on rejection.
-        r.proposed = p.name
-        r.deadline = getMonoTime() + initDuration(seconds = 30)
-      else:
-        r.active = p.name
-        r.proposed = ""
-    elif action == "relay-store" and data.len == 2 and r.active.len == 0 and p.keyName.len > 0:
-      var secret = data{"secret"}.getStr()
-      data["secret"] = newJNull()
-      defer:
-        for i in 0..<secret.len: secret[i] = '\0'
-      if secret.len notin 1..MaxSecretBytes or not secret.allCharsInSet(
-          IdentChars + {'-', '.', '~', '+', '/', '='}): refuse()
-      let sealed = r.cipher.sealSecret(p.reference, p.scope, master, secret)
-      let tmp = p.path & "." & newProviderSendId("new")
-      if symlinkExists(p.path) or symlinkExists(tmp) or fileExists(tmp): refuse()
-      writeDurableFile(tmp, sealed, sspFsync)
-      moveFile(tmp, p.path)
-    else: refuse()
+    if p.keyName.len > 0:
+      var value = r.source(p)()
+      for i in 0..<value.len: value[i] = '\0'
+    if action == "relay-prepare":
+      r.proposed = p.name
+      r.deadline = getMonoTime() + initDuration(seconds = 30)
+    else:
+      r.active = p.name
+      r.proposed = ""
+  else: refuse()
   r.describe()
 
 proc inference(r: Relay, action: string, payload: JsonNode): Future[JsonNode] {.async.} =
@@ -192,47 +330,26 @@ proc inference(r: Relay, action: string, payload: JsonNode): Future[JsonNode] {.
   else: refuse()
 
 proc withRelay*(endpoint: ConsoleEndpoint, spec: JsonNode, peer: RemotePeer): ConsoleEndpoint =
-  let r = Relay(cipher: newSecretCipher())
-  let vault = spec{"vault"}.getStr()
-  if vault.len > 0 and (not vault.isAbsolute or not dirExists(vault) or symlinkExists(vault) or expandFilename(vault) != vault):
-    refuse()
-  if spec{"providers"} == nil or spec["providers"].kind != JArray or spec["providers"].len notin 1..16: refuse()
-  for row in spec["providers"]:
-    if row.kind != JObject: refuse()
-    for key in row.keys:
-      if key notin ["name","family","model","keyName","destination","allowLoopbackHttp","maxTokens","contextTokens"]: refuse()
-    let name = named(row{"name"}.getStr)
-    let family = row{"family"}.getStr("openai")
-    if family notin Families: refuse()
-    let keyName = if row.hasKey("keyName"): named(row["keyName"].getStr) else: ""
-    if keyName.len == 0:
-      if family notin ["ollama", "llamacpp", "lmstudio", "openai"] or
-          not row{"allowLoopbackHttp"}.getBool or not row{"destination"}.getStr.startsWith("http://127.0.0.1:"):
-        refuse()
-    elif vault.len == 0: refuse()
-    for existing in r.profiles:
-      if existing.name == name or (keyName.len > 0 and existing.keyName == keyName): refuse()
-    let model = row{"model"}.getStr
-    validateModelId(model)
-    let scopeFamily = case family
-      of "anthropic": "AnthropicScoped"
-      of "gemini": "GeminiScoped"
-      else: family
-    let scope = SecretScope(sessionId: "relay-" & endpoint.agentId & "-" & name,
-      provider: scopeFamily, operation: "chat", destination: row{"destination"}.getStr)
-    let profile = Profile(name: name, family: family, model: model, keyName: keyName,
-      reference: secretRef("secret://relay/" & endpoint.agentId & "/" & keyName), scope: scope,
-      path: vault / (endpoint.agentId & "." & keyName & ".nae"), local: row{"allowLoopbackHttp"}.getBool,
-      cap: row{"maxTokens"}.getInt(2048), context: row{"contextTokens"}.getInt(8192))
-    if profile.cap notin 1..profile.context: refuse()
-    let binding = r.binding(profile)
-    when Native:
-      if family == "anthropic": discard newScopedAnthropicProvider(binding, model, profile.context)
-      if family == "gemini": discard newScopedGeminiProvider(binding, model, profile.context)
-    if family == "ollama" and not scope.destination.endsWith("/api/chat"): refuse()
-    if family in ["openai","allmodels","lmstudio","llamacpp"] and not scope.destination.endsWith("/chat/completions"):
-      refuse()
-    r.profiles.add(profile)
+  if spec.hasKey("vault") and (spec["vault"].kind != JString or spec["vault"].getStr.len == 0): refuse()
+  let r = Relay(cipher: newSecretCipher(), agent: endpoint.agentId,
+    vault: spec{"vault"}.getStr(getEnv("NIMAGENT_RELAY_VAULT")))
+  if r.vault.len > 0:
+    if not r.vault.isAbsolute or not dirExists(r.vault) or symlinkExists(r.vault) or
+        expandFilename(r.vault) != r.vault: refuse()
+  else: r.temporaryKey = generateSecretKey()
+  if spec.hasKey("providers"):
+    if spec["providers"].kind != JArray or spec["providers"].len > 16: refuse()
+    for row in spec["providers"]: r.profiles.add(r.checkedProfile(row))
+  r.initDestinations()
+  if r.vault.len > 0:
+    for kind, path in walkDir(r.vault):
+      let file = extractFilename(path)
+      if not file.startsWith(r.agent & ".profile.") or not file.endsWith(".json"): continue
+      if kind != pcFile: refuse()
+      let data = record(path)
+      let added = r.newProfile(data["entry"])
+      if added.path != path or (added.keyName.len > 0) != (data["sealed"].getStr.len > 0): refuse()
+      r.profiles.add(added)
   result = endpoint
   result.start = proc() =
     endpoint.start()

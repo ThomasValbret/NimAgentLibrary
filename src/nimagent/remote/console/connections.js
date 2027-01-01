@@ -56,11 +56,17 @@ byId("closeNetwork").onclick = () => byId("networkDialog").close();
 
 function makeRelay($,agent,locked,updated) {
   const route = agent.routes.find(r => r.kind === "control" && r.info?.relay);
-  const clear = () => { $("relayKey").value = ""; };
+  const clear = () => { $("relayKey").value = $("profileSecret").value = ""; };
   let info, closed = false, sending = false;
   function show() {
     const p = info.providers.find(item => item.name === $("relayProfile").value);
     const active = !!info.active;
+    $("newProfile").disabled = sending || info.providers.length >= info.limit;
+    $("refreshProfiles").hidden = !$("profileForm").hidden;
+    $("refreshProfiles").disabled = sending;
+    $("createProfile").disabled = sending;
+    $("existingProfiles").hidden = !p || !$("profileForm").hidden;
+    if (!p) return;
     $("relayState").textContent = active ? "Actif · " + info.active : "Désactivé";
     $("relayState").className = "badge " + (active ? "ok" : "muted");
     $("relayProfile").disabled = active || sending;
@@ -79,7 +85,7 @@ function makeRelay($,agent,locked,updated) {
       $("relayStatus").textContent = "Attendez la fin de la demande en cours.";
       return;
     }
-    const selected = $("relayProfile").value;
+    const selected = action === "relay-create" ? data.name : $("relayProfile").value;
     sending = true;
     if (info) show();
     try {
@@ -91,13 +97,77 @@ function makeRelay($,agent,locked,updated) {
       $("relayProfile").replaceChildren();
       for (const p of info.providers) option($("relayProfile"),p.name,p.name + " · " + p.family + " · " + p.model);
       if (info.active || selected) $("relayProfile").value = info.active || selected;
-      $("relayStatus").textContent = action === "relay-store" ? "Clé enregistrée dans le coffre." : "";
+      $("relayStatus").textContent = action === "relay-store" ? "Clé enregistrée." :
+        action === "relay-create" ? "Profil créé · " + selected + ". Sélectionnez-le dans Inférence pour l’utiliser." : "";
     } catch {
-      $("relayStatus").textContent = "Opération refusée. Vérifiez le profil, le coffre et les demandes en cours.";
+      $("relayStatus").textContent = action === "relay-create" ?
+        "Création refusée. Vérifiez les noms uniques, le modèle, les limites et la configuration du coffre." :
+        "Opération refusée. Vérifiez le profil, le coffre et les demandes en cours.";
       return false;
     } finally {sending = false; if (info && !closed) { show(); updated(); }}
     return true;
   }
+  const family = $("profileFamily"), origin = $("profileOrigin"), form = $("profileForm");
+  function destination() {
+    return info.destinations.find(d => d.family === family.value && d.origin === origin.value);
+  }
+  function preview() {
+    const d = destination();
+    const optional = d.local && ["openai","ollama","lmstudio","llamacpp"].includes(d.family);
+    $("profileSecret").required = !optional;
+    $("profileSecret").placeholder = optional ? "Facultative pour ce serveur local" : "Clé du fournisseur";
+    $("profileUrl").textContent = d.url.replace("{model}",() => $("profileModel").value || "{modèle}");
+    $("profileLifetime").textContent = info.persistent ?
+      "Le profil et sa clé chiffrée seront conservés dans le coffre de la console." :
+      "Session uniquement. Le profil et sa clé seront perdus à l’arrêt de la console.";
+  }
+  function destinations() {
+    clear();
+    origin.replaceChildren();
+    for (const d of info.destinations.filter(d => d.family === family.value))
+      option(origin,d.origin,d.origin === "sdk" ? "Adresse standard" : "Flotte · " + d.origin.slice(6));
+    preview();
+  }
+  function toggleForm(open) {
+    clear();
+    form.reset();
+    form.hidden = !open;
+    $("newProfile").hidden = open;
+    if (open) {
+      $("relayStatus").textContent = "";
+      family.replaceChildren();
+      for (const name of new Set(info.destinations.map(d => d.family))) option(family,name,name);
+      destinations();
+      $("profileName").focus();
+    }
+    show();
+  }
+  $("newProfile").onclick = () => toggleForm(true);
+  $("refreshProfiles").onclick = () => { clear(); change("relay-info"); };
+  $("cancelProfile").onclick = () => toggleForm(false);
+  family.onchange = destinations;
+  origin.onchange = () => { clear(); preview(); };
+  $("profileModel").oninput = preview;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const data = {name:$("profileName").value, family:family.value, model:$("profileModel").value.trim(),
+      origin:origin.value, contextTokens:Number($("profileContext").value), maxTokens:Number($("profileCap").value)};
+    if ($("profileSecret").value) data.keyName = $("profileAlias").value || data.name;
+    if (data.maxTokens > data.contextTokens || info.providers.some(p => p.name === data.name ||
+        (data.keyName && p.keyName === data.keyName))) {
+      $("relayStatus").textContent = "Choisissez des noms uniques et une sortie inférieure ou égale au contexte.";
+      clear();
+      return;
+    }
+    if (!confirm("Créer " + data.name + " pour " + $("profileUrl").textContent + " ? Aucun appel ne sera effectué.")) {
+      clear(); return;
+    }
+    data.secret = $("profileSecret").value;
+    clear();
+    const request = change("relay-create",data);
+    delete data.secret;
+    if (await request) toggleForm(false);
+  };
   $("relayProfile").onchange = () => {clear(); show();};
   $("enroll").onsubmit = event => {
     event.preventDefault();
@@ -112,7 +182,7 @@ function makeRelay($,agent,locked,updated) {
   };
   $("stopRelay").onclick = () => change("relay-stop");
   if (route) change("relay-info");
-  return {clear,close(){closed = true; clear();},get info(){return info;},
+  return {clear,refresh(){if (route && !sending && form.hidden) change("relay-info");},close(){closed = true; clear();},get info(){return info;},
     prepare:name => change("relay-prepare",{name},true),
     commit:name => name ? change("relay-enable",{name},true) : change("relay-stop",{},true)};
 }

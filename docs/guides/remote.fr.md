@@ -26,6 +26,47 @@ agent_pid=$!
 
 L’atelier utilise le contrôle HTTP et la télémétrie TCP sur la boucle locale. Pour utiliser un vrai modèle Ollama installé, compilez avec `nimble agent examples/remote/workshop.nim --define=liveModel`. Un tour peut alors consommer des ressources du fournisseur.
 
+## Piloter la flotte depuis un terminal
+
+Choisissez une seule des deux commandes ci-dessous sur le poste opérateur. Les deux utilisent le même programme que le navigateur. Le module `tui()` embarqué dans un agent reste indépendant.
+
+**Démarrer sans navigateur.** Reprenez l’atelier ci-dessus avec les mêmes jetons. Remplacez la commande de lancement de la console par celle-ci.
+
+```bash
+./build/workshop.console --tui examples/remote/fleet.json
+```
+
+**Rejoindre une console Web déjà en marche.** Remplacez `49152` par le port affiché au démarrage de cette console. Entrez son jeton temporaire à l’invite masquée. Seules les adresses locales sous la forme `http://127.0.0.1:PORT` sont acceptées. L’adresse de l’agent distant reste dans la flotte.
+
+```bash
+./build/workshop.console --tui http://127.0.0.1:49152
+```
+
+Choisissez le numéro de l’agent puis validez chaque commande avec Entrée. Une ligne vide revient au menu précédent dans les listes numérotées. Avant de passer du Web au terminal, terminez le tour et cliquez sur **Libérer le contrôle**. Un agent n’a qu’un pilote actif. Une ancienne version de l’agent peut ignorer le signalement d’un contrôle déjà occupé.
+
+| Touche | Utilisation |
+|---|---|
+| **F** puis **A** | Sélectionner un agent, puis lire sa fiche, ses outils, sa mémoire et ses modules. |
+| **L** | Choisir le canal HTTP ou socket et, si la flotte le permet, le sens et l’adresse de la liaison. |
+| **G** | Consulter ou modifier les réglages que l’agent expose à distance. |
+| **+** puis **A** | Créer un profil d’inférence sur la console. **+** puis **C** remplace une clé quand le relais est arrêté. |
+| **I** | Choisir l’inférence sur l’agent ou sur la console et valider le profil. |
+| **R** | Échanger avec l’agent. Entrée sur une ligne vide termine la conversation. Sous POSIX, si l’hôte le permet, `/stop` demande l’interruption et `/intervenir nouvelle consigne` propose une correction. Confirmez le nouveau tour après le reçu précédent. |
+| **T** | Écrire une consigne par tour, terminer par une ligne vide et confirmer la série. Maximum 12 consignes, 30 tours avec les répétitions. Une demande d’approbation est refusée en mode test. |
+| **V** | Consulter les derniers événements. La console les affiche aussi après un tour ou une série si la télémétrie est disponible. |
+| **P** | Régler l’affichage et les valeurs de calibration de ce terminal. |
+| **Q** | Quitter. En mode attaché, la console Web continue de fonctionner. |
+
+Le terminal suit un agent à la fois. Revenez à **F** pour passer au suivant. Une console de collecte seule ne propose aucune commande de contrôle. Sans télémétrie, **V** disparaît. Pour travailler dans plusieurs onglets ou importer et exporter des plans de test, utilisez l’interface Web.
+
+## Sauvegarder les réglages de chaque interface
+
+- **Web** — Ouvrez **Tests** pour régler les valeurs numériques, les répétitions et le comportement en cas d’écart. Choisissez aussi la vue de télémétrie souhaitée. Dans **Mes réglages de console**, cliquez sur **Enregistrer**. Lors de la prochaine connexion, ouvrez **Tests** puis **Restaurer**. Pour une console de collecte seule, vous pouvez enregistrer et restaurer la vue directement.
+- **Terminal** — Utilisez **P** puis **M** pour choisir la vue, le nombre d’événements et les paramètres de test disponibles. **P** puis **S** les enregistre. **P** puis **R** les restaure. Un champ numérique de calibration laissé vide reprend le défaut du modèle.
+- **Portée** — Chaque interface a son propre fichier par agent et par chemin de flotte sur le poste opérateur. Sous Linux, les fichiers `gui-….json` et `tui-….json` se trouvent dans `$XDG_CONFIG_HOME/nimagent/console/` ou, par défaut, `~/.config/nimagent/console/`. Déplacer la flotte donne un nouveau jeu de préférences.
+
+Les champs numériques de calibration sont la température, le top P, les jetons de sortie, le délai et les réessais. Le modèle garde ses limites. Ces fichiers excluent les consignes, les résultats, les clés, les jetons, les adresses, le profil actif et les réglages de l’agent. Une restauration n’envoie rien au fournisseur. Pour conserver une session de l’agent, utilisez **Sauvegarder maintenant** dans sa fiche.
+
 ## Garder plusieurs agents ouverts
 
 La flotte vérifie les liaisons déclarées à l’ouverture puis toutes les 15 secondes. **Actualiser** force une nouvelle vérification. La carte présente le nom, le rôle éventuel, l’emplacement public, le transport et la protection de chaque liaison. **Partiel** indique qu’une partie seulement des liaisons répond. Des identités incompatibles bloquent l’ouverture de la fiche.
@@ -126,6 +167,7 @@ La commande de construction du SDK s’utilise à la racine du dépôt. Remplace
 |---|---|
 | `nimble agent examples/remote/workshop.nim` | `build/workshop` et `build/workshop.console` |
 | `nimble agent examples/remote/workshop.nim --separate` | `build/workshop`, `build/workshop.control` et `build/workshop.telemetry` |
+| `nimble agent examples/remote/workshop.nim --gui-only` | Agent et compagnon Web sans le terminal distant |
 | `nimble agent examples/remote/workshop.nim --agent-only` | `build/workshop` seul, avec ses modules internes |
 | `nimble agent examples/remote/workshop.nim --setup` | Menu de connexion au démarrage de l’agent |
 | `nimble agent examples/remote/workshop.nim --direction=agent` | Connexions sortantes de l’agent uniquement |
@@ -135,7 +177,7 @@ La commande de construction du SDK s’utilise à la racine du dépôt. Remplace
 
 Le [pilote de construction](../../scripts/build_agent.py) examine les marqueurs des fabriques conservées dans le binaire sans exécuter l’agent. Une seule capacité produit une console dédiée. Les deux réunies produisent une console commune par défaut. Sans module distant, aucun compagnon n’est construit. Un choix de modules effectué à l’exécution peut conserver plusieurs fabriques. Le fichier de flotte doit décrire les services effectivement démarrés. Utilisez un dossier de sortie distinct pour chaque variante afin d’éviter de distribuer les résultats d’une compilation précédente.
 
-`nim c --path:src mon_agent.nim` reste une compilation directe de l’agent seul. Pour construire uniquement le poste opérateur, utilisez `nim c -d:release --path:src -o:build/console src/nimagent/remote/controller.nim`. Avec `-d:nimagentConsole=control` ou `-d:nimagentConsole=telemetry`, le programme ignore entièrement la configuration et les secrets de l’autre canal. Ces programmes se lancent tous avec un seul argument, le fichier JSON de flotte.
+`nim c --path:src mon_agent.nim` reste une compilation directe de l’agent seul. Pour construire uniquement le poste opérateur, utilisez `nim c -d:release --path:src -o:build/console src/nimagent/remote/controller.nim`. Avec `-d:nimagentConsole=control` ou `-d:nimagentConsole=telemetry`, le programme ignore entièrement la configuration et les secrets de l’autre canal. Passez le fichier JSON de flotte en argument, avec `--tui` devant pour utiliser le terminal. La compilation directe avec `-d:nimagentGuiOnly` retire ce mode du compagnon.
 
 ## Choisir qui se connecte et où
 
@@ -199,7 +241,7 @@ Dans **Fiche → Liaisons**, choisissez une autre route joignable de la même in
 
 Par défaut, **l’agent appelle son fournisseur**. Pour inclure les adaptateurs du relais dans le compagnon, ajoutez une seule ligne `fullConsole(),` à la liste des modules à côté de `httpControl()` ou `socketControl()`. Cela ne change ni le modèle actif ni ses droits. Pour un compagnon réduit, utilisez par exemple `fullConsole({cpOpenAI, cpOllama})`. Sans modification du fichier, `--relay` inclut les adaptateurs sur le poste de contrôle. Avec `--separate`, le collecteur reste indépendant.
 
-Le harnais reste sur l’agent. Il compose le contexte et les schémas d’outils, contrôle le budget, vérifie les autorisations et exécute les outils. Le **processus de la console distante** appelle le fournisseur configuré et renvoie le message, les demandes d’outils et les compteurs disponibles. La page Web permet de gérer ce relais.
+Le harnais reste sur l’agent. Il compose le contexte et les schémas d’outils, contrôle le budget, vérifie les autorisations et exécute les outils. Le **processus de la console distante** appelle le fournisseur configuré et renvoie le message, les demandes d’outils et les compteurs disponibles. La page Web et le terminal de la console permettent de gérer ce relais.
 
 ### Changer de fournisseur entre deux tours
 
@@ -223,13 +265,29 @@ agent.serveRemote()
 4. Attendez la confirmation sous **Inférence active**. Vous pouvez ensuite poser une autre question, choisir un autre profil ou passer à **Tests**. Une série en cours garde ses paramètres jusqu’à son arrêt.
 5. Pour reprendre en local, choisissez **Agent**. L’interface présélectionne le dernier modèle local. Validez avec **Appliquer**. Le retour depuis un profil dynamique désactive le relais de cet agent. La session, les outils, les résultats précédents et les plafonds de requêtes sont conservés.
 
-Le choix sur **Agent** reprend le modèle déclaré avec `model` ou les paires autorisées par `providers`. L’atelier propose `rapide` et `analyse`. Définissez `NIMAGENT_FAST_MODEL` et `NIMAGENT_DEEP_MODEL` avant son lancement pour adapter leurs identifiants. Le choix sur **Console** reprend les profils `relay.providers` du fichier de flotte. Chaque profil fixe un nom, une famille, un modèle, une destination et ses limites. Pour ajouter un modèle sur la console, ajoutez un profil puis relancez la console. L’agent déjà équipé n’a pas à être recompilé.
+Le choix sur **Agent** reprend le modèle déclaré avec `model` ou les paires autorisées par `providers`. L’atelier propose `rapide` et `analyse`. Définissez `NIMAGENT_FAST_MODEL` et `NIMAGENT_DEEP_MODEL` avant son lancement pour adapter leurs identifiants. Le choix sur **Console** réunit les profils du fichier de flotte et ceux ajoutés en direct. Les deux interfaces d’une même console partagent cette liste. Utilisez **Actualiser les profils** dans la fiche Web pour retrouver un profil ajouté depuis le terminal.
 
 Pour réduire le compagnon et la liste autorisée par l’agent, utilisez par exemple `fullConsole({cpOllama}, inference = consoleInference(profiles = @["local"]))`. Pour TCP, choisissez `consoleInference(transport = viaSocket)` et `"transport": "socket"` dans le bloc `relay`. Un autre identifiant d’agent doit être identique dans `httpControl(id = ...)` ou `socketControl(id = ...)`, `consoleInference(id = ...)` et la flotte.
 
 Un verrou du fournisseur ou du modèle interdit le passage au relais. Un tour actif, une action à réconcilier, une capacité de contexte inconnue ou insuffisante et un historique incompatible peuvent aussi empêcher la transition. En cas de refus, le choix précédent reste en place. Si la connexion se coupe entre le changement sur l’agent et l’activation du relais, vérifiez les deux états dans la fiche et réappliquez le profil avant de poursuivre. Aucun envoi automatique de secours ne part vers un autre fournisseur.
 
 Les commandes [locales du TUI et de la CLI](composition.fr.md#choisir-le-fournisseur-et-le-modèle-sur-lagent) fonctionnent indépendamment du contrôle distant.
+
+### Ajouter un profil en direct
+
+Un profil associe un nom à un fournisseur, un modèle et, si nécessaire, une clé. **Vous pouvez ajouter un profil sans modifier le fichier de flotte, redémarrer la console ou recompiler l’agent.** Il faut avoir déployé une console dotée du relais, avoir déclaré le canal `relay` et son jeton distinct, puis avoir autorisé la délégation côté agent. L’[exemple de flotte](../../examples/remote/fleet-relay.json) est déjà prêt. À la première installation, un bloc `"relay": {}` suffit avec les paramètres réseau par défaut. La liste `providers` peut démarrer vide.
+
+1. Dans **Flotte**, ouvrez l’agent. Dans **Fiche → Relais d’inférence**, cliquez sur **+ Ajouter un profil**. Au terminal, utilisez **+** puis **A**.
+2. Saisissez un nom comme `redaction`, choisissez le fournisseur et entrez l’identifiant exact du modèle. Choisissez son adresse standard ou une destination de la même famille déjà autorisée dans la flotte. Vérifiez l’adresse affichée avant de saisir la clé. Un serveur sur `127.0.0.1` se trouve sur le poste de la console.
+3. Entrez la clé dans le champ masqué. Par défaut, elle porte le nom du profil. Vous pouvez donner un autre nom dans **Nom de clé**, par exemple `equipe-texte`. Au terminal, attendez l’invite de saisie masquée. Pour un serveur local sans authentification, laissez la clé vide si le champ est facultatif.
+4. Adaptez au besoin les limites de contexte et de sortie au modèle. Validez **Créer le profil**. Le modèle actif reste en place. La création ne vérifie pas la clé auprès du fournisseur et n’effectue aucune inférence.
+5. Pour utiliser le profil, ouvrez **Run** ou **Tests**, choisissez **Console**, le fournisseur et le modèle puis **Appliquer**. Au terminal, utilisez **I** et choisissez la ligne **Console** correspondante. Le premier tour réel peut être facturé.
+
+**Où va le profil ?** Sans coffre, le profil et sa clé chiffrée restent en mémoire jusqu’à l’arrêt du processus de la console. Fermer puis rouvrir le navigateur ne les efface pas. Avec un coffre, la console retrouve les profils et les clés chiffrées au démarrage. Il faut réactiver le relais avant le prochain appel. Les métadonnées publiques, notamment le nom du profil, le nom de clé et le modèle, sont lisibles sur disque. Ne placez aucun secret dans ces champs.
+
+Le formulaire indique le mode de conservation. Pour conserver les prochains ajouts sans modifier la flotte, fournissez au démarrage de la console `NIMAGENT_RELAY_VAULT`, le chemin absolu d’un répertoire privé existant, et `NIMAGENT_RELAY_MASTER_KEY` comme décrit plus bas. Le champ `relay.vault` de la flotte est prioritaire. Réservez un coffre distinct à chaque flotte. Un profil utilisant une destination de la flotte dépend de sa déclaration lors des prochains démarrages.
+
+**Limites.** Chaque agent peut avoir 16 profils en comptant les profils préchargés. Les noms de profil et les alias de clé doivent être uniques dans leur catégorie, sur 1 à 48 caractères parmi `a-z`, `A-Z`, `0-9`, `_` et `-`. Seuls les adaptateurs compilés sont proposés. Une URL libre ou un protocole supplémentaire nécessite une configuration de l’hôte. Si l’agent filtre les noms de profils ou verrouille son fournisseur, la création d’un profil ne lève pas cette restriction.
 
 ### Utiliser un modèle fixe sur la console
 
@@ -258,7 +316,7 @@ Le relais possède un troisième jeton `NIMAGENT_RELAY_TOKEN`, indépendant des 
 
 ### Enregistrer une clé sous un nom
 
-Créez un répertoire privé hors du dépôt et des dossiers accessibles aux outils. Sur le poste opérateur uniquement, fournissez `NIMAGENT_RELAY_MASTER_KEY`, une clé aléatoire de 32 octets représentée par 64 caractères hexadécimaux. Conservez-la dans un gestionnaire de secrets distinct du coffre. Une nouvelle clé maîtresse ne pourra pas déchiffrer les anciennes entrées. Remplacez le bloc `relay` de la flotte par un bloc comme celui-ci, en adaptant les chemins et le modèle.
+Créez un répertoire privé hors du dépôt et des dossiers accessibles aux outils. Sur le poste opérateur uniquement, fournissez `NIMAGENT_RELAY_MASTER_KEY`, une clé aléatoire de 32 octets représentée par 64 caractères hexadécimaux. Conservez-la dans un gestionnaire de secrets distinct du coffre. Une nouvelle clé maîtresse ne pourra pas déchiffrer les anciennes entrées. Pour précharger un profil lors du déploiement, vous pouvez aussi utiliser un bloc comme celui-ci dans la flotte, en adaptant les chemins et le modèle.
 
 ```json
 {
@@ -289,7 +347,7 @@ Dans **Relais d’inférence**, sélectionnez le profil et vérifiez sa destinat
 | `lmstudio` | `cpLMStudio` | Chat Completions de LM Studio |
 | `llamacpp` | `cpLlamaCpp` | Chat Completions de llama.cpp |
 
-Chaque profil a un nom et un alias de clé distincts par agent. La console accepte jusqu’à 16 profils déclarés par l’hôte. L’absence de clé n’est permise que pour les serveurs locaux compatibles OpenAI, Ollama, LM Studio et llama.cpp, avec `allowLoopbackHttp` explicite et une destination littérale sur `127.0.0.1`. La console n’accepte aucun changement d’URL du fournisseur par le modèle. Le fournisseur reçoit les messages et schémas nécessaires à l’appel, y compris en mode anonyme. Aucun réessai automatique, une requête encadrée de 64 Kio au maximum et deux minutes de délai fournisseur au maximum. Une perte de réponse peut correspondre à un appel facturé.
+Dans le fichier de flotte, l’absence de clé n’est permise que pour les serveurs locaux compatibles OpenAI, Ollama, LM Studio et llama.cpp, avec `allowLoopbackHttp` explicite et une destination littérale sur `127.0.0.1`. La console n’accepte aucun changement d’URL du fournisseur par le modèle. Le fournisseur reçoit les messages et schémas nécessaires à l’appel, y compris en mode anonyme. Aucun réessai automatique, une requête encadrée de 64 Kio au maximum et deux minutes de délai fournisseur au maximum. Une perte de réponse peut correspondre à un appel facturé.
 
 ## Chiffrer les échanges entre machines
 
@@ -343,6 +401,6 @@ L’enveloppe protège le contenu applicatif. Les adresses, la taille, le transp
 - Une perte de connexion ne provoque aucune répétition d’une commande. Reconnectez-vous et examinez le dernier reçu et le journal. Le bail de contrôle expire par défaut après 30 secondes sans activité. Une interruption demandée peut prendre du temps.
 - Le flux commence à l’abonnement. `capacity` vaut 128 par défaut. `gap` signale des événements perdus et `omittedRecords` compte les enregistrements trop volumineux. `kinds` filtre les types à la source. `fullKinds` autorise explicitement le contenu complet de types précis, potentiellement sensible. Les filtres de la page agissent après réception.
 - Si une fiche est inaccessible, comparez son identifiant, son transport, son port et les variables des deux hôtes. Un refus ne révèle aucun secret. Une panne de la télémétrie ne coupe pas la commande. Après un redémarrage, fermez la fiche, actualisez la flotte puis rouvrez l’agent pour vérifier sa nouvelle identité.
-- Pour vérifier la version locale, exécutez `nimble remote_acceptance`. Le test démarre deux agents simulés et des consoles distinctes. Avec Playwright installé, `NIMAGENT_TEST_CHROMIUM=/usr/bin/chromium nimble remote_acceptance` vérifie aussi le navigateur. `NIMAGENT_TEST_SODIUM_PATH=/chemin/absolu/libsodium.so nim c -r --path:src tests/test_remote.nim` teste les clés indépendantes sur les deux transports. `NIMAGENT_TEST_CHROMIUM=/usr/bin/chromium python3 tests/relay_acceptance.py` vérifie les sept profils avec un fournisseur HTTP simulé, le coffre et les traces.
+- Pour vérifier la version locale, exécutez `nimble remote_acceptance`. Le test démarre deux agents simulés et des consoles distinctes. Avec Playwright installé, `NIMAGENT_TEST_CHROMIUM=/usr/bin/chromium nimble remote_acceptance` vérifie aussi le navigateur. `NIMAGENT_TEST_SODIUM_PATH=/chemin/absolu/libsodium.so nim c -r --path:src tests/test_remote.nim` teste les clés indépendantes sur les deux transports. `NIMAGENT_TEST_CHROMIUM=/usr/bin/chromium python3 tests/relay_acceptance.py` vérifie les sept familles avec un fournisseur HTTP simulé, la création en direct, le coffre, les préférences et les traces. Sous POSIX, la même commande pilote le terminal en mode autonome et en mode attaché.
 
 [Contrat des échanges](../architecture/remote-composition.md) · [Contrôle](../architecture/operator-link.md) · [Console locale](../architecture/browser-console.md)

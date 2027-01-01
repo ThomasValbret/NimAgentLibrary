@@ -166,3 +166,10 @@ meter {width:100%}
 #inferenceBox label {flex:1 1 10rem;min-width:0}
 #inferenceBox select {width:100%;text-overflow:ellipsis}
 #inferenceHint:not(:empty) {flex-basis:100%;font-size:.92rem;color:var(--sub)}
+
+#profileForm {margin:.8rem 0;padding:1rem;background:var(--bg);border-radius:10px}
+#profileForm .actions,#profileForm details {margin-top:1rem}
+#profileUrl {font: .84rem ui-monospace,monospace}
+#profileLifetime,#preferences p {color:var(--sub)}
+#preferences {padding:.8rem 1.2rem;margin-bottom:1rem}
+#preferenceStatus {font-size:.9rem}

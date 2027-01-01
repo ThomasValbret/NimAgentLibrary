@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 from remote_acceptance import ROOT, SUFFIX, CONTROL, TRACE, api, process
 
 FAMILIES = ["openai", "allmodels", "anthropic", "gemini", "ollama", "lmstudio", "llamacpp"]
@@ -22,6 +23,138 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+def terminal_check(controller, target, env, token="", secret=""):
+    """Drive the installed companion through a real PTY. Secrets never enter argv."""
+    import pty
+    import select
+    master, slave = pty.openpty()
+    proc = subprocess.Popen([controller, "--tui", target], env=env, stdin=slave, stdout=slave,
+                            stderr=slave, close_fds=True)
+    os.close(slave)
+    data = bytearray()
+    position = 0
+
+    def until(text):
+        nonlocal position
+        expected = text.encode()
+        limit = time.monotonic() + 15
+        while expected not in data[position:]:
+            if time.monotonic() >= limit:
+                raise AssertionError("Missing terminal prompt " + text)
+            if select.select([master], [], [], .2)[0]:
+                data.extend(os.read(master, 16384))
+        position = data.index(expected, position) + len(expected)
+
+    def send(text):
+        os.write(master, (text + "\n").encode())
+    try:
+        if token:
+            until("Secure input (hidden")
+            send(token)
+        until("Agent · Entrée pour revenir > ")
+        if not token:
+            send("")
+        else:
+            send("1")
+            until("Console > ")
+            send("a")
+            until("Outils · ")
+            until("Console > ")
+            send("p")
+            until("[R] Restaurer > ")
+            send("m")
+            until("Affichage · Entrée pour revenir > ")
+            send("1")
+            until("Événements récents · 1 à 100 > ")
+            send("5")
+            until("Répétitions du plan · 1 à 10 > ")
+            send("1")
+            until("Température · vide pour le défaut du modèle > ")
+            send("0.3")
+            for _ in range(4):
+                until("vide pour le défaut du modèle > ")
+                send("")
+            until("Console > ")
+            send("p")
+            until("[R] Restaurer > ")
+            send("s")
+            until("Réglages TUI enregistrés.")
+            until("Console > ")
+            send("+")
+            until("relais fixe > ")
+            send("a")
+            until("Nom du profil > ")
+            send("term")
+            until("Fournisseur et destination")
+            send("8")  # Seven SDK destinations, then the fixture's OpenAI endpoint.
+            until("Identifiant du modèle > ")
+            send("terminal-model")
+            until("2048 par défaut > ")
+            send("")
+            until("8192 par défaut > ")
+            send("")
+            until("Ajouter une clé ? oui/non > ")
+            send("oui")
+            until("Nom de clé")
+            send("key-terminal")
+            until("Secure input (hidden")
+            send(secret)
+            until("Profil créé.")
+            until("Console > ")
+            send("i")
+            until("Console · term")
+            until("Inférence · Entrée pour revenir > ")
+            import re
+            number = re.search(rb"(\d+)  Console .*? term ", data.split(b"Console > ")[-1])
+            assert number
+            send(number.group(1).decode())
+            until("au prochain tour ? oui/non > ")
+            send("oui")
+            until("console/term")
+            until("Console > ")
+            send("r")
+            until("Run · Entrée pour revenir > ")
+            send("Hello terminal")
+            until("Answer openai")
+            until("Télémétrie")
+            until("Run · Entrée pour revenir > ")
+            send("Hello slow turn")
+            until("/intervenir suivi")
+            send("/intervenir Hello correction")
+            until("nouveau tour avec cette correction ? oui/non > ")
+            send("oui")
+            until("Answer openai")
+            until("Run · Entrée pour revenir > ")
+            send("")
+            until("Console > ")
+            send("t")
+            until("Tour 1 > ")
+            send("Hello calibration")
+            until("Tour 2 > ")
+            send("Hello next step")
+            until("Tour 3 > ")
+            send("")
+            until("lancer le test ? oui/non > ")
+            send("oui")
+            until("Answer openai")
+            until("Answer openai")
+            until("Console > ")
+            send("p")
+            until("[R] Restaurer > ")
+            send("r")
+            until("Réglages TUI restaurés")
+            until("Console > ")
+            send("q")
+        assert proc.wait(timeout=10) == 0
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=5)
+        os.close(master)
+        assert not any(value and value.encode() in data for value in (token, secret))
+    print("PASS console terminal", "attached" if token else "standalone")
 
 
 def exercise(root, agent, controller):
@@ -45,6 +178,8 @@ def exercise(root, agent, controller):
             assert secret not in json.dumps(body)
             assert "Hello" in json.dumps(body)
             sent.append(family)
+            if family == "openai" and "Hello slow turn" in json.dumps(body["messages"][-1]):
+                time.sleep(1)
             answer = "Answer " + family
             if family == "anthropic":
                 reply = dict(type="message", role="assistant", content=[dict(type="text", text=answer)],
@@ -102,7 +237,9 @@ def exercise(root, agent, controller):
         env.pop("NIMAGENT_FAST_MODEL", None)
         env.pop("NIMAGENT_DEEP_MODEL", None)
         env.pop(MASTER, None)
-        operator = dict(env)
+        env.pop("NIMAGENT_RELAY_VAULT", None)
+        operator = dict(env, XDG_CONFIG_HOME=str(root / "config"))
+        initial_fleet = fleet.read_bytes()
         operator[MASTER] = secrets.token_hex()
         proc = stack.enter_context(process([controller, fleet], operator))
         url, token = proc.readline().strip(), proc.readline().strip()
@@ -122,7 +259,9 @@ def exercise(root, agent, controller):
             child.stdin.write(f"1\nhttp://127.0.0.1:{control}\n1\n127.0.0.1:{trace}\n")
             child.stdin.close()
             child.stdin = None
+            assert not call("status")["occupied"]
             hello = call("connect")
+            assert call("status")["occupied"]
             assert hello["inventory"]["provider"] == "Ollama"
             assert hello["inventory"]["profile"] == ""
             assert len(hello["inventory"]["choices"]) == 2
@@ -168,6 +307,30 @@ def exercise(root, agent, controller):
                 if path.is_file():
                     assert secret.encode() not in path.read_bytes()
             call("disconnect", dict(connection=conn))
+            assert not call("status")["occupied"]
+            def refused(action, payload):
+                try:
+                    call(action, payload)
+                except urllib.error.HTTPError as error:
+                    assert error.code == 400 and secret.encode() not in error.read()
+                    return
+                raise AssertionError("Unexpected enrollment")
+            new = dict(name="fresh", keyName="new-key", family="openai", model="live",
+                       origin="fleet/openai", secret=secret)
+            for invalid in [dict(destination="http://127.0.0.1:12/api/chat"), dict(family="free"),
+                            dict(keyName="test-openai"), dict(name="openai"), dict(contextTokens=5),
+                            dict(origin="fleet/anthropic"), dict(name="../outside"), dict(secret="")]:
+                refused("relay-create", {**new, **invalid})
+            assert not list(vault.glob("*.json"))
+            refused("preferences-save", dict(frontend="gui", values=dict(secret=secret)))
+            refused("preferences-save", dict(frontend="gui", values=dict(sampling=dict(temperature=15))))
+            before = len(sent)
+            created = call("relay-create", new)
+            assert not created["active"] and created["providers"][-1]["stored"]
+            assert len(sent) == before
+            refused("relay-create",new)
+            call("relay-enable",dict(name="fresh"))
+            call("relay-stop")
             chromium = os.getenv("NIMAGENT_TEST_CHROMIUM")
             if chromium:
                 from playwright.sync_api import sync_playwright
@@ -194,13 +357,24 @@ def exercise(root, agent, controller):
                     page.wait_for_selector("#relayState:has-text('Actif')")
                     page.click("#stopRelay")
                     page.wait_for_selector("#relayState:has-text('Désactivé')")
+                    page.click("#newProfile")
+                    page.fill("#profileName", "studio")
+                    page.select_option("#profileFamily", "openai")
+                    page.select_option("#profileOrigin", "fleet/openai")
+                    page.fill("#profileModel", "atelier-live")
+                    page.fill("#profileSecret", secret)
+                    page.click("#createProfile")
+                    page.wait_for_selector("#relayStatus:has-text('Profil créé')")
+                    assert page.input_value("#profileSecret") == ""
+                    assert page.input_value("#relayProfile") == "studio"
+                    assert not call("relay-info")["active"]
                     page.click("#controlTab")
                     page.wait_for_selector("#activeInference:has-text('qwen3:8b')")
                     page.select_option("#inferenceSource", "console")
                     page.select_option("#inferenceProvider", "openai")
-                    page.select_option("#inferenceModel", "openai")
+                    page.select_option("#inferenceModel", "studio")
                     page.click("#applyInference")
-                    page.wait_for_selector("#activeInference:has-text('Console · openai · atelier')")
+                    page.wait_for_selector("#activeInference:has-text('Console · openai · atelier-live')")
                     page.fill("#instruction", "Hello")
                     page.click("#turn")
                     page.wait_for_selector("#conversation:has-text('Answer openai')")
@@ -208,7 +382,7 @@ def exercise(root, agent, controller):
                     page.select_option("#inferenceModel", "tiny")
                     page.click("#applyInference")
                     page.wait_for_selector("#panelNotice:has-text('refusé')")
-                    assert call("relay-info")["active"] == "openai"
+                    assert call("relay-info")["active"] == "studio"
                     page.select_option("#inferenceProvider", "ollama")
                     page.click("#applyInference")
                     page.wait_for_selector("#activeInference:has-text('Console · ollama · second')")
@@ -221,6 +395,17 @@ def exercise(root, agent, controller):
                     page.select_option("#inferenceModel", "rapide")
                     page.click("#applyInference")
                     page.wait_for_selector("#activeInference:has-text('Agent · Ollama · llama3.2')")
+                    page.click("#preferences summary")
+                    page.fill("#sample-temperature","0.4")
+                    page.select_option("#view","summary")
+                    page.click("#savePreferences")
+                    page.wait_for_selector("#preferenceStatus:has-text('enregistrés')")
+                    page.fill("#sample-temperature","0.1")
+                    page.select_option("#view","timeline")
+                    page.click("#loadPreferences")
+                    page.wait_for_selector("#preferenceStatus:has-text('restaurés')")
+                    assert page.input_value("#sample-temperature") == "0.4"
+                    assert page.input_value("#view") == "summary"
                     page.click("#controlTab")
                     page.fill("#instruction", "Hello back")
                     page.click("#turn")
@@ -231,11 +416,43 @@ def exercise(root, agent, controller):
                     page.click("#disconnectBtn")
                     assert not failures, failures
                     browser.close()
+            if os.name == "posix":
+                terminal_check(controller, url, operator, token, secret)
+                assert sent[-3:] == ["openai"] * 3
+                saved = call("preferences-load",dict(frontend="tui"))["values"]
+                assert saved == dict(view="timeline", rows=5, repeat=1, sampling={"temperature": 0.3})
+                if chromium:
+                    assert call("preferences-load",dict(frontend="gui"))["values"]["view"] == "summary"
+            assert fleet.read_bytes() == initial_fleet
+            events = api(url, token, "read", "agent-trace", {"after": 0})
+            assert secret not in json.dumps(events)
+            for path in root.rglob("*"):
+                if path.is_file() and agent.parent not in path.parents:
+                    assert secret.encode() not in path.read_bytes()
         finally:
             child.terminate()
             output = child.communicate(timeout=10)[0]
             assert secret not in output
             assert child.returncode == -15 or os.name == "nt"
+    with process([controller, fleet], operator) as restored:
+        restored_url, restored_token = restored.readline().strip(), restored.readline().strip()
+        assert api(restored_url, restored_token, "relay-enable", "agent-control", {"name":"fresh"})["active"] == "fresh"
+        if os.name == "posix":
+            assert api(restored_url, restored_token, "preferences-load", "agent-control", {"frontend":"tui"})["saved"]
+    if os.name == "posix":
+        terminal_check(controller, fleet, operator)
+    config["relay"] = dict(port=relay)
+    empty = root / "empty.json"
+    empty.write_text(json.dumps(dict(agents=[config])))
+    with process([controller, empty], env) as temporary:
+        url, token = temporary.readline().strip(), temporary.readline().strip()
+        session = api(url, token, "relay-create", "agent-control", {**new,"origin":"sdk"})
+        assert not session["persistent"] and session["providers"][0]["stored"]
+        assert api(url, token, "relay-enable", "agent-control", {"name":"fresh"})["active"] == "fresh"
+    with process([controller, empty], env) as restarted:
+        url, token = restarted.readline().strip(), restarted.readline().strip()
+        assert not api(url,token,"relay-info","agent-control")["providers"]
+    print("PASS live enrollment, unchanged fleet, vault recovery, ephemeral mode and per-interface preferences")
     print("PASS agent/console round trips, 7 provider profiles, independent tokens, encrypted vault, journal, telemetry and session copy")
 
 
