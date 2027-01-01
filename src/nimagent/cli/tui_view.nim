@@ -12,6 +12,7 @@ import "../interface/tui_port"
 type TuiOptions* = object
   theme*: VisualTheme
   port*: TuiPort
+  navigate*: proc(line: string): bool {.closure.}
   enabled*:bool
   color*:bool = true
   compact*: bool

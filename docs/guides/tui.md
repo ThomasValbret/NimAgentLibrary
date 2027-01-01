@@ -1,5 +1,7 @@
 # Interactive terminal (development main)
 
+[Compose local GUI and TUI tabs and widgets](panels.md)
+
 [Remote control and telemetry](../architecture/remote-composition.md) · [Guide en français](remote.fr.md)
 
 [Manuel en français](composition.fr.md) · [Standalone example programs](../../examples/agents/)

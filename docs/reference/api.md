@@ -1,5 +1,7 @@
 # API reference map
 
+[Compose local GUI and TUI tabs and widgets](../guides/panels.md)
+
 [Composition](../../src/nimagent/composition.nim) · [Roles](../../src/nimagent/composition/roles.nim) · [Project grants](../../src/nimagent/composition/projects.nim) · [Optional terminal](../../src/nimagent/interface/terminal.nim) · [Operator manual in French](../guides/composition.fr.md)
 
 This map links to owning source modules and contracts, not to an invented parallel API. The actual exported Nim signatures in your pinned checkout are authoritative. [Full source inventory](module-index.md) · [Profiles/platforms](platforms.md).

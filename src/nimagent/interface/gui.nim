@@ -9,6 +9,7 @@ import ./tui_port
 when not defined(nimagentNoGuiTerminal):
   import ../cli/agentcli
 import ./gui_widgets
+from ./window_port import TerminalPump, WindowPort, pumpTerminal
 import ../cli/terminal_style
 import ./gui_views
 import ../core/features
@@ -493,157 +494,54 @@ proc execute(s: Screen, action: Action): Future[void] {.async.} =
     w.set(status,"Prêt")
     s.refresh()
 
+proc connectTerminal(s: Screen, enter: EmbeddedTerminal, pump: TerminalPump,
+                     tick: proc() {.closure.}): Future[void] {.async.} =
+  let w = s.window
+  let host = WindowPort(transcript: s.terminalText, requested: s.requested, tick: tick)
+  host.read = proc(f: Field): string = w.read(f)
+  host.put = proc(f: Field, text: string) = w.set(f, text)
+  host.visible = proc(f: Field, flag: bool) = w.visible(f, flag)
+  host.enabled = proc(f: Field, flag: bool) = w.enabled(f, flag)
+  host.index = proc(f: Field): int = w.index(f)
+  host.items = proc(f: Field, values: seq[string], i: int) = w.items(f, values, i)
+  host.step = proc(): Action = w.step()
+  host.focus = proc() = w.focus()
+  host.focusPassword = proc() = w.focusPassword()
+  host.display = proc(text: string) =
+    s.terminalText = text
+    s.terminalTextView()
+  host.switchTheme = proc() = s.switchTheme()
+  host.syncTheme = proc() =
+    let current = visualTheme(s.agent.localPreference(ThemePreference))
+    if current != s.theme:
+      s.theme = current
+      w.applyTheme(current)
+  try:
+    await pump(s.agent, host, enter)
+  finally:
+    s.closing = host.closing
+    s.requested = host.requested
+    s.terminalText = host.transcript
+
 proc runTerminal(s: Screen): Future[void] {.async.} =
   ## The installed chatLoop owns command parsing, approvals, queues and lifecycle.
   ## The native widgets only supply text and drain the UI on the same thread.
   let a = s.agent
   let enter = a.embeddedTerminal()
   if enter == nil: return
-  let w = s.window
-  let draft = w.read(prompt)
   # Looking up commands or changing the theme must not replace the visible
   # conversation with the intermediate planner and tool messages in history.
   let previousSession = a.session
   let previousCount = previousSession.entries.len
   let previousLast = if previousCount > 0: previousSession.entries[^1].messageId else: ""
-  proc syncTheme() =
-    let current = visualTheme(a.localPreference(ThemePreference))
-    if current != s.theme:
-      s.theme = current
-      w.applyTheme(current)
-  w.set(prompt,"")
   s.requested = showChat
   s.navigate(showTerminal)
-  let prior = a.runCancellation
-  a.runCancellation = newRunCancellation(proc(): bool = prior.cancellationRequested())
-  proc append(text: string) =
-    s.terminalText.add(text.replace("\0","�"))
-    if s.terminalText.len > 128*1024:
-      var cut = s.terminalText.len - 96*1024
-      while (ord(s.terminalText[cut]) and 0xc0) == 0x80: inc cut
-      s.terminalText = s.terminalText[cut..^1]
-    s.terminalTextView()
-  proc consume(): string =
-    result = w.read(prompt)
-    w.set(prompt,"")
-  proc ask(label: string, secret: bool, value: var string): bool =
-    syncTheme()
-    # Secondary TUI prompts are modal. Discard partial lines before approval.
-    w.set(prompt,"")
-    w.set(password,"")
-    w.enabled(themePicker,false)
-    w.visible(password,secret)
-    w.visible(setKey,secret)
-    w.set(setKey,"Valider")
-    w.visible(prompt,not secret)
-    w.visible(send,not secret)
-    w.visible(activity,false)
-    if secret: w.focusPassword()
-    else: w.focus()
-    append("\n" & label & "\n")
-    w.set(status,if secret: "Saisie masquée · Entrée pour valider" else: "Réponse requise")
-    defer:
-      w.set(password,"")
-      w.set(prompt,"")
-      w.enabled(themePicker,true)
-      w.visible(setKey,false)
-      w.visible(password,false)
-      w.visible(prompt,true)
-      w.visible(send,true)
-      w.visible(activity,true)
-      w.focus()
-    while not s.closing:
-      let event = w.step()
-      if event == closeWindow: s.closing = true
-      if event in {showChat..showSession}: return false
-      if (secret and event == updateKey) or (not secret and event == submit):
-        value = if secret: w.read(password) else: consume()
-        return not secret or value.len > 0
-      sleep(15)
-  proc readLine(label: string, suggest: Completion): Future[TerminalLine] {.async.} =
-    syncTheme()
-    w.enabled(themePicker,true)
-    w.set(heading,a.config.model & "    ·    " & $a.session.entries.len & " messages")
-    let hint = "Terminal   ·   Compléter propose les commandes   ·   /quit retour"
-    w.set(status,hint)
-    var candidates:seq[string]
-    proc closeSuggestions() =
-      candidates.setLen(0)
-      w.visible(setting,false)
-      w.visible(apply,false)
-      w.set(status,hint)
-    defer:
-      if candidates.len > 0:
-        w.visible(setting,false)
-        w.visible(apply,false)
-    w.focus()
-    while not s.closing:
-      s.refreshPrices()
-      let event = w.step()
-      case event
-      of closeWindow: s.closing = true
-      of showChat..showSession:
-        s.requested = event
-        break
-      of selectTheme: s.switchTheme()
-      of inspect:
-        let prefix = w.read(prompt)
-        closeSuggestions()
-        candidates = suggest(if prefix.len == 0: "/" else: prefix)
-        if candidates.len == 1:
-          w.set(prompt,candidates[0])
-          w.focus()
-        elif candidates.len > 1:
-          w.items(setting,candidates,0)
-          w.set(apply,"Insérer")
-          w.visible(setting,true)
-          w.visible(apply,true)
-          w.set(status,"Choisissez une commande puis cliquez sur Insérer. Entrée valide le texte.")
-        else:
-          w.set(status,"Aucune suggestion. Tapez / pour consulter les commandes.")
-          w.focus()
-      of updateSetting:
-        let i = w.index(setting)
-        if i >= 0 and i < candidates.len:
-          w.set(prompt,candidates[i])
-        closeSuggestions()
-        w.focus()
-      of submit:
-        w.enabled(themePicker,false)
-        let line = consume()
-        append(label & line & "\n")
-        w.set(status,"Exécution   ·   /interrupt suivi de votre consigne pour intervenir")
-        return (true,line)
-      else: discard
-      await sleepAsync(20)
-    return (false,"")
-  proc pollLine(): string =
-    let event = w.step()
-    case event
-    of closeWindow:
-      s.closing = true
-      a.runCancellation.requestCancellation()
-    of submit: return consume()
-    of showChat..showSession:
-      w.set(status,"Attendez la fin du tour ou utilisez /interrupt avec une consigne.")
-    else: discard
-  let port = TuiPort(write:append,ask:ask,read:readLine,poll:pollLine,
-    clear:proc() =
-      s.terminalText = ""
-      w.set(conversation,""))
-  try:
-    await enter(a,port)
-  finally:
-    a.runCancellation = prior
-    w.set(password,"")
-    w.set(prompt,draft)
-    if not s.closing:
-      w.enabled(themePicker,true)
-      syncTheme()
-      if a.session != previousSession or a.session.entries.len != previousCount or
-          (previousCount > 0 and a.session.entries[^1].messageId != previousLast):
-        s.loadHistory()
-      s.navigate(s.requested)
+  await s.connectTerminal(enter, pumpTerminal, proc() = s.refreshPrices())
+  if not s.closing:
+    if a.session != previousSession or a.session.entries.len != previousCount or
+        (previousCount > 0 and a.session.entries[^1].messageId != previousLast):
+      s.loadHistory()
+    s.navigate(s.requested)
 
 proc runWindow(a: Agent, options: WindowOptions): Future[void] {.async.} =
   a.requireControl(cmGraphical)
@@ -678,14 +576,16 @@ proc runWindow(a: Agent, options: WindowOptions): Future[void] {.async.} =
 
 proc gui*(settings = true, level = dlSimple, fullTraces = false, skillFolders = false,
     apiKeys = false, save = true, load: ResumeWindow = nil, pricePath = defaultPricePath(),
-    terminal = not defined(nimagentNoGuiTerminal)): ControlModule =
+    terminal = not defined(nimagentNoGuiTerminal), theme = visualTheme()): ControlModule =
   ## Local GTK/Win32 window. No connections or tool grants. Reload requires
   ## a factory so the host, never the copy, selects capabilities and credentials.
   when not NimAgentWithSkills:
     if skillFolders: raise newException(ValueError, "Enable skills with -d:withSkills")
   let opts = WindowOptions(fullTraces:fullTraces, skillFolders:settings and skillFolders,
     apiKeys:settings and apiKeys, save:save, load:load, pricePath:pricePath)
-  proc open(a: Agent): Future[void] = runWindow(a,opts)
+  proc open(a: Agent): Future[void] =
+    if a.localPreference(ThemePreference).len == 0: a.setLocalPreference(ThemePreference, $theme)
+    runWindow(a,opts)
   proc attach(a: Agent) =
     var prices = bundledPrices()
     if pricePath.len > 0: discard prices.refreshPrices(pricePath)
@@ -698,3 +598,235 @@ proc gui*(settings = true, level = dlSimple, fullTraces = false, skillFolders = 
   else:
     if terminal: raise newException(ValueError, "Terminal excluded by this build")
   localWindowInterface(settings,level,open,attach,embedded)
+
+# Explicit layouts share the native shell and terminal port with gui(), but
+# dispatch only through the callbacks supplied by the selected components.
+from ./panels import nil
+export panels
+
+type PanelWindow = ref object
+  screen: Screen
+  state: panels.PanelState
+  view: panels.PanelFrame
+  menu: seq[int]
+  buttons: seq[int]
+  drafts: seq[string]
+  note: string
+
+proc editSelection(p: PanelWindow) =
+  let w = p.screen.window
+  let i = w.index(setting)
+  w.visible(choice, false)
+  w.visible(Field.value, false)
+  if i notin 0..<p.menu.len: return
+  let row = p.view.actions[p.menu[i]]
+  if row.choices.len > 0:
+    w.items(choice, row.choices, row.choices.find(row.initial))
+    w.visible(choice, true)
+  elif row.editable:
+    w.set(Field.value, row.initial)
+    w.visible(Field.value, true)
+  w.set(status, panels.panelText(row.label & "   " & row.hint))
+
+proc groupStart(p: PanelWindow): int =
+  if p.state.layout.tabs.len > 7: (p.state.index div 6) * 6 else: 0
+
+proc draw(p: PanelWindow, delta = 0) =
+  let s = p.screen
+  let a = s.agent
+  let w = s.window
+  let item = panels.current(p.state)
+  let tabs = p.state.layout.tabs
+  let start = p.groupStart()
+  let selected = p.state.index - start
+  let previous = w.index(setting)
+  for f in [activity,prompt,send,setting,choice,Field.value,apply,provider,model,change,
+      backPage,nextPage,skillFolder,saveCopy,loadCopy,setKey,password]: w.visible(f, false)
+  w.set(password, "")
+  w.set(Field.value, "")
+  w.set(namePlate, a.name)
+  w.set(heading, item.title & "    ·    " & $a.session.entries.len & " messages")
+  w.set(status, "Session " & a.session.sessionId)
+  for slot in 0..6:
+    let field = Field(ord(chatTab) + slot)
+    let more = tabs.len > 7 and slot == 6
+    let visible = more or start + slot < tabs.len
+    w.visible(field, visible)
+    if not visible: continue
+    w.enabled(field, slot != selected)
+    if more:
+      w.set(field, "Autres →")
+      w.setIcon(slot, ord(panels.iconFolder))
+    else:
+      w.set(field, tabs[start + slot].title)
+      w.setIcon(slot, ord(tabs[start + slot].icon))
+  s.tab = Action(ord(showChat) + selected)
+  w.selectPage(s.tab, Action(ord(showChat) + ord(item.icon)))
+  w.visible(activity, true)
+  w.set(activity, "Actualiser")
+  p.buttons.setLen(0)
+  p.menu.setLen(0)
+  p.view = panels.PanelFrame()
+  if item.enter != nil:
+    w.visible(prompt, true)
+    w.visible(send, true)
+    w.set(activity, "Compléter")
+    s.terminalTextView()
+    return
+  try: p.view = panels.frame(p.state, delta)
+  except CatchableError: p.view.body = "Affichage indisponible."
+  var body = p.view.body
+  if body.len == 0: body = "Aucun élément disponible."
+  if p.note.len > 0: body.add("\n\n" & panels.panelText(p.note))
+  w.sectionText(body)
+  w.visible(backPage, p.view.last > 0 and p.view.page > 0)
+  w.visible(nextPage, p.view.last > 0 and p.view.page < p.view.last)
+  var names: seq[string]
+  for i, row in p.view.actions:
+    if not row.editable and p.buttons.len < 3:
+      let field = Field(ord(skillFolder) + p.buttons.len)
+      w.set(field, panels.panelText(row.label))
+      w.visible(field, true)
+      p.buttons.add(i)
+    else:
+      names.add(panels.panelText(row.label))
+      p.menu.add(i)
+  if names.len > 0:
+    w.items(setting, names, clamp(previous, 0, names.high))
+    w.visible(setting, true)
+    w.visible(apply, true)
+    w.set(apply, "Appliquer")
+    p.editSelection()
+  if item.sendMessage != nil and a.provider != nil:
+    w.visible(prompt, true)
+    w.visible(send, true)
+    w.focus()
+  else: w.scrollStart()
+
+proc switchPanel(p: PanelWindow, event: Action) =
+  let slot = ord(event) - ord(showChat)
+  let tabs = p.state.layout.tabs
+  var next = p.groupStart() + slot
+  if tabs.len > 7 and slot == 6 and next >= tabs.len: next = 0
+  if next notin 0..<tabs.len: return
+  let w = p.screen.window
+  p.drafts[p.state.index] = w.read(prompt)
+  p.state.index = next
+  w.set(prompt, p.drafts[next])
+  w.items(setting, @[], -1)
+  p.note = ""
+  p.draw()
+
+proc performPanel(p: PanelWindow, event: Action): Future[string] =
+  let w = p.screen.window
+  if event == submit:
+    let sendMessage = panels.current(p.state).sendMessage
+    let line = w.read(prompt).strip()
+    if sendMessage == nil or line.len == 0: raise newException(ValueError, "No message")
+    w.set(prompt, "")
+    return sendMessage(p.screen.agent, cmGraphical, line)
+  if event in {pickSkills..loadSession}:
+    let i = ord(event) - ord(pickSkills)
+    if i notin 0..<p.buttons.len: raise newException(ValueError, "No button")
+    return p.view.actions[p.buttons[i]].invoke("")
+  let i = w.index(setting)
+  if i notin 0..<p.menu.len: raise newException(ValueError, "No action")
+  let row = p.view.actions[p.menu[i]]
+  var value: string
+  if row.choices.len > 0:
+    let j = w.index(choice)
+    if j notin 0..<row.choices.len: raise newException(ValueError, "Select a value")
+    value = row.choices[j]
+  elif row.editable: value = w.read(Field.value)
+  row.invoke(value)
+
+proc executePanel(p: PanelWindow, event: Action): Future[void] {.async.} =
+  let s = p.screen
+  let w = s.window
+  let a = s.agent
+  let prior = a.runCancellation
+  a.runCancellation = newRunCancellation(proc(): bool = prior.cancellationRequested())
+  defer: a.runCancellation = prior
+  for f in [themePicker,prompt,setting,Field.value,choice,apply,activity,skillFolder,saveCopy,loadCopy]:
+    w.enabled(f, false)
+  w.visible(prompt, true)
+  w.visible(send, true)
+  w.set(send, "Arrêter")
+  w.set(status, "Exécution en cours…")
+  try:
+    let work = p.performPanel(event)
+    while not work.finished:
+      let next = w.step()
+      if next == closeWindow: s.closing = true
+      if next in {submit, closeWindow}:
+        a.runCancellation.requestCancellation()
+        w.enabled(send, false)
+        w.set(status, "Interruption demandée. Attente du résultat…")
+      await sleepAsync(15)
+    p.note = await work
+  except CatchableError:
+    p.note = "Opération interrompue. Vérifiez les droits et le journal avant de réessayer."
+  if not s.closing:
+    for f in [themePicker,prompt,send,setting,Field.value,choice,apply,activity,skillFolder,saveCopy,loadCopy]:
+      w.enabled(f, true)
+    w.set(send, "Envoyer")
+    p.draw()
+
+proc runPanels(a: Agent, layout: panels.PanelLayout): Future[void] {.async.} =
+  let state = panels.openPanels(layout, a, cmGraphical)
+  let w = openWindow("NimAgent · " & a.name, defaults = false)
+  w.set(backPage, "Précédent")
+  w.set(nextPage, "Suivant")
+  defer:
+    w.set(password, "")
+    w.dispose()
+  let opened = await a.beginSession()
+  defer:
+    if opened: discard await a.endSession()
+  let s = Screen(agent: a, window: w, theme: visualTheme(a.localPreference(ThemePreference)))
+  let p = PanelWindow(screen: s, state: state, drafts: newSeq[string](layout.tabs.len))
+  w.applyTheme(s.theme)
+  p.draw()
+  while not s.closing:
+    if panels.current(state).enter != nil:
+      let enter = a.embeddedTerminal()
+      if enter == nil: raise newException(ValueError, "Terminal disabled")
+      s.requested = idle
+      await s.connectTerminal(enter, panels.current(state).pump, proc() = panels.tick(state))
+      if s.closing: break
+      if s.requested == idle:
+        if layout.tabs.len == 1: break
+        s.requested = if state.index == 0: showStats else: showChat
+        if p.groupStart() > 0: s.requested = showTerminal
+      p.switchPanel(s.requested)
+      continue
+    let event = w.step()
+    case event
+    of idle:
+      panels.tick(state)
+      await sleepAsync(20)
+    of selectTheme: s.switchTheme()
+    of closeWindow: break
+    of showChat..showTerminal: p.switchPanel(event)
+    of selectSetting: p.editSelection()
+    of submit,updateSetting,pickSkills..loadSession: await p.executePanel(event)
+    of inspect,goNext,goBack:
+      p.note = ""
+      p.draw(if event == goNext: 1 elif event == goBack: -1 else: 0)
+    else: discard
+
+proc gui*(tabs: openArray[panels.UiTab], theme = visualTheme(), settings = true,
+          level = dlSimple): ControlModule =
+  ## Link only the requested panel implementations. No implicit terminal.
+  let layout = panels.panelLayout(tabs, theme)
+  var embedded: EmbeddedTerminal
+  for item in layout.tabs:
+    if item.enter != nil:
+      when defined(nimagentNoGuiTerminal):
+        raise newException(ValueError, "Terminal excluded by this build")
+      else:
+        let enter = item.enter
+        embedded = proc(a: Agent, port: TuiPort): Future[void] =
+          enter(a, port, nil, false, false, false)
+  localWindowInterface(settings, level, proc(a: Agent): Future[void] = runPanels(a, layout),
+    layout.attach, embedded)

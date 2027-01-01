@@ -195,7 +195,7 @@ type ControlDescriptor* = object
   id*, name*, description*, parameter*, defaultArgument*: string
   choices*, dependencies*: seq[string]
   channels*: set[ControlMode]
-  prompted*, inspection*, startupSetting*, secureInput*: bool
+  prompted*, inspection*, startupSetting*, secureInput*, publicSetting*: bool
 
 proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescriptor =
   result=ControlDescriptor(id:item.id,
@@ -207,6 +207,7 @@ proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescripto
     startupSetting:item.startupSetting,secureInput:item.secureInput)
   if agent!=nil and item.binding of CommandBinding:
     let binding=CommandBinding(item.binding)
+    result.publicSetting = binding.current != nil
     if binding.suggestions!=nil:
       result.choices=binding.suggestions(agent)
 

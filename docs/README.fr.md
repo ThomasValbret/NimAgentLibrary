@@ -7,6 +7,7 @@ NimAgent est un SDK Nim natif pour composer des agents à partir d'un runtime co
 | Besoin | Documentation |
 |---|---|
 | Mener une mission longue de code ou de documentation | [Expedition, de la fenêtre au terminal](guides/expedition.fr.md) · [English](guides/expedition.md) |
+| Composer une interface locale | [Onglets, widgets, réglages et compilation sélective](guides/panels.fr.md) · [English](guides/panels.md) |
 | Lancer un agent graphique | [Fenêtre locale, terminal intégré, contexte, traces, tarifs et sauvegardes](guides/gui.fr.md) |
 | Piloter ou observer une flotte | [Console, contrôle HTTP ou TCP, télémétrie et clés](guides/remote.fr.md) · [Exemple](../examples/remote/) |
 | Utiliser un agent sans écrire de code | [Terminal, choix des modules, limites et journal](guides/composition.fr.md) · [Exemples](../examples/agents/) |

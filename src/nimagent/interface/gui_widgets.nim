@@ -6,16 +6,8 @@ import std/strutils
 
 type Highlight* = enum hlTitle, hlVoice, hlDetail, hlSuccess, hlWarning
 
-type
-  Field* = enum
-    heading, conversation, prompt, send, setting, value, choice, apply,
-    provider, model, change, activity, status,
-    chatTab, statsTab, contextTab, traceTab, commandTab, sessionTab, terminalTab,
-    backPage, nextPage, skillFolder, saveCopy, loadCopy, setKey, password, namePlate, themePicker
-  Action* = enum
-    idle, submit, updateSetting, updateModel, inspect, selectSetting, selectProvider, closeWindow,
-    showChat, showStats, showContext, showTrace, showCommands, showSession, showTerminal,
-    goBack, goNext, pickSkills, saveSession, loadSession, updateKey, selectTheme
+from ./window_port import Field, Action
+export Field, Action
 
 const labels* = ["Conversation", "Télémétrie", "Contexte", "Traces", "Commandes", "Session", "Terminal",
                  "Précédent", "Suivant", "Dossier de skills…", "Sauvegarder…", "Charger…", "Appliquer la clé"]
@@ -112,6 +104,7 @@ when NimAgentPlatformLinux:
   type Window* = ref object
     root, css, surface: pointer
     page: Action
+    symbols: array[7,int]
     theme: VisualTheme
     tags: array[Highlight, pointer]
     widgets: array[Field,pointer]
@@ -125,7 +118,7 @@ when NimAgentPlatformLinux:
     for field in Field:
       if w.widgets[field] == widget:
         w.next = case field
-          of prompt,send: submit
+          of prompt,Field.send: submit
           of password: updateKey
           of apply: updateSetting
           of change: updateModel
@@ -160,7 +153,7 @@ when NimAgentPlatformLinux:
     let color = w.theme.tone(if active: Tone.accent else: Tone.note)
     let buf = gdk_pixbuf_new(0,1,8,9,9)
     let pixels = gdk_pixbuf_get_pixels(buf)
-    for y,bits in TabSymbols[index]:
+    for y,bits in TabSymbols[w.symbols[index]]:
       for x in 0..8:
         let at = (y*9+x)*4
         for c in 0..2: pixels[at+c] = byte((color shr ((2-c)*8)) and 255)
@@ -187,14 +180,18 @@ when NimAgentPlatformLinux:
       let color = theme.tone([Tone.accent,Tone.accent2,Tone.note,Tone.good,Tone.danger][ord(key)])
       g_object_set(tag,"foreground",webColor(color).cstring,nil)
 
-  proc selectPage*(w:Window, tab:Action) =
-    if w.page == tab: return
+  proc setIcon*(w: Window, slot, symbol: range[0..6]) =
+    w.symbols[slot] = symbol
+
+  proc selectPage*(w:Window, tab:Action, styleAs = idle) =
+    if w.page == tab and styleAs == idle: return
+    let content = if styleAs == idle: tab else: styleAs
     w.page = tab
     let style = gtk_widget_get_style_context(w.surface)
-    if tab in {showTerminal,showTrace}: gtk_style_context_add_class(style,"console")
+    if content in {showTerminal,showTrace}: gtk_style_context_add_class(style,"console")
     else: gtk_style_context_remove_class(style,"console")
     for f in chatTab..terminalTab: w.icon(f)
-    let placeholder = if tab == showTerminal: "Message ou commande  ·  /  /quit" else: "Écrivez un message…"
+    let placeholder = if content == showTerminal: "Message ou commande  ·  /  /quit" else: "Écrivez un message…"
     gtk_entry_set_placeholder_text(w.widgets[prompt],placeholder.cstring)
 
   proc highlight*(w:Window,line:int,style:Highlight) =
@@ -205,9 +202,10 @@ when NimAgentPlatformLinux:
     discard gtk_text_iter_forward_to_line_end(addr last)
     gtk_text_buffer_apply_tag(buffer,w.tags[style],addr first,addr last)
 
-  proc openWindow*(title: string): Window =
+  proc openWindow*(title: string, defaults: static bool = true): Window =
     if gtk_init_check(nil,nil) == 0: raise newException(IOError, "No graphical display available")
     let w = Window(root: gtk_window_new(0))
+    for i in 0..6: w.symbols[i] = i
     gtk_window_set_default_size(w.root, 1030, 710)
     gtk_window_set_title(w.root,title.cstring)
     gtk_widget_set_name(w.root,"nimagent")
@@ -257,11 +255,13 @@ when NimAgentPlatformLinux:
         of conversation: gtk_text_view_new()
         of prompt,value,model,password: gtk_entry_new()
         of setting,choice,provider,themePicker: gtk_combo_box_text_new()
-        of send: gtk_button_new_with_label("Envoyer")
+        of Field.send: gtk_button_new_with_label("Envoyer")
         of apply: gtk_button_new_with_label("Appliquer")
         of change: gtk_button_new_with_label("Changer de modèle")
         of activity: gtk_button_new_with_label("Activité")
-        of chatTab..setKey: gtk_button_new_with_label(labels[ord(field)-ord(chatTab)].cstring)
+        of chatTab..setKey:
+          when defaults: gtk_button_new_with_label(labels[ord(field)-ord(chatTab)].cstring)
+          else: gtk_button_new_with_label("")
       w.widgets[field] = widget
       gtk_widget_set_name(widget,($field).cstring)
       if field in {heading,status,namePlate}:
@@ -294,16 +294,16 @@ when NimAgentPlatformLinux:
       elif field == heading: discard
       else:
         let row = case field
-          of prompt, send: input
+          of prompt, Field.send: input
           of setting, value, choice, apply: settings
           of provider, model, change: inference
           of chatTab..terminalTab: tabs
           of backPage..loadCopy: actions
           of password, setKey: secret
           else: main
-        gtk_box_pack_start(row,widget,cint(field notin {send,apply,change,activity,status,setKey}),1,0)
+        gtk_box_pack_start(row,widget,cint(field notin {Field.send,apply,change,activity,status,setKey}),1,0)
       let signal = case field
-        of send,apply,change,activity,chatTab..setKey: "clicked"
+        of Field.send,apply,change,activity,chatTab..setKey: "clicked"
         of setting, provider, themePicker: "changed"
         of prompt,password: "activate"
         else: ""
@@ -331,9 +331,9 @@ when NimAgentPlatformLinux:
       w.fromStart = false
       w.pendingScroll = 3
     of prompt,value,model,password: gtk_entry_set_text(handle,text.cstring)
-    of send,apply,change,activity,chatTab..setKey:
+    of Field.send,apply,change,activity,chatTab..setKey:
       gtk_button_set_label(handle,text.cstring)
-      if field == send:
+      if field == Field.send:
         let context = gtk_widget_get_style_context(handle)
         if text == "Arrêter": gtk_style_context_add_class(context,"stopping")
         else: gtk_style_context_remove_class(context,"stopping")
@@ -400,7 +400,11 @@ elif NimAgentPlatformWindows:
   proc skin(w:Window, crest,vista,glyphs:pointer) {.cdecl,importc: "nag_skin".}
   proc colors(w:Window, theme:cint, rgb:pointer) {.cdecl,importc: "nag_theme".}
   proc mono(w:Window, flag:cint) {.cdecl,importc: "nag_mono".}
-  proc selectPage*(w:Window,tab:Action) = mono(w,cint(tab in {showTerminal,showTrace}))
+  proc setSymbol(w: Window, slot, symbol: cint) {.cdecl,importc: "nag_symbol".}
+  proc setIcon*(w: Window, slot, symbol: range[0..6]) = w.setSymbol(cint(slot), cint(symbol))
+  proc selectPage*(w:Window,tab:Action, styleAs = idle) =
+    let content = if styleAs == idle: tab else: styleAs
+    mono(w,cint(content in {showTerminal,showTrace}))
   proc highlight*(w:Window,line:int,style:Highlight) =
     # Win32 EDIT has one foreground per control. Retain the plain-text headings.
     discard
@@ -424,7 +428,7 @@ elif NimAgentPlatformWindows:
   proc focus*(w: Window) {.cdecl,importc: "nag_focus".}
   proc scrollStart*(w: Window) {.cdecl,importc: "nag_scroll_start".}
   proc focusPassword*(w: Window) {.cdecl,importc: "nag_focus_password".}
-  proc openWindow*(title: string): Window =
+  proc openWindow*(title: string, defaults: static bool = true): Window =
     let ptrWin = make(newWideCString(title))
     if ptrWin == nil: raise newException(IOError,"Cannot open the local window")
     result = Window(ptrWin)
@@ -437,8 +441,9 @@ elif NimAgentPlatformWindows:
     skin(result,logo.cstring,view.cstring,addr glyphs)
     for label in ThemeLabels: add(result,cint(themePicker),newWideCString(label))
     result.applyTheme(visualTheme())
-    for field in chatTab..setKey:
-      write(result, cint(field), newWideCString(labels[ord(field)-ord(chatTab)]))
+    when defaults:
+      for field in chatTab..setKey:
+        write(result, cint(field), newWideCString(labels[ord(field)-ord(chatTab)]))
   proc set*(w: Window, field: Field, text: string) =
     write(w,cint(field),newWideCString(text.replace("\n","\r\n")))
   proc read*(w: Window, field: Field): string =

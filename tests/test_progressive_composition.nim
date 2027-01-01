@@ -498,3 +498,109 @@ suite "local window and price receipts":
     check "same-session" in captured
     for ev in a.journal.events:
       check "secret-canary" notin $eventToJson(ev)
+
+suite "declarative local panels":
+  test "validate structure before the first window or terminal read":
+    expect ValueError: discard tui(tabs = [])
+    expect ValueError: discard tab(" ", [text("a")])
+    expect ValueError: discard tab("A", [])
+    expect ValueError: discard tab("A", [Widget()])
+    expect ValueError: discard tui(tabs = [context("A"), traces(title = "a")])
+    expect ValueError: discard tui(tabs = [terminal("A"), terminal("B")])
+    expect ValueError: discard tui(tabs = [telemetry("A"), telemetry("B")])
+    expect ValueError: discard terminal().withWidgets([text("unsafe input owner")])
+    expect ValueError: discard meter("Invalid", proc(a: Agent): int = 0, 0)
+    expect ValueError: discard tab("A\nB", [text("a")])
+
+  test "shared layout, separate sessions, filtered controls and stale action refusal":
+    let secret = operatorModule(proc(): ModuleInstance =
+      result.commands = @[declareSecureControl("secret", "Secret", @["demo"],
+        proc(a: Agent, name, value: string): bool = true)])
+    let custom = tab("Mission", [
+      widget("Summary", [text("safe\e[2J"), widget("Name", proc(a: Agent): string = a.name)]),
+      meter("Steps", proc(a: Agent): int = a.config.maxSteps, 10),
+      button("Expert", "level", "expert"),
+      button("Recent", "recent", "2"),
+      button("Secret", "secret"), button("Missing", "missing"),
+      settingEditor("steps")])
+    let ui = panelLayout([custom, settings(), context(), traces(full = true)], indigo)
+    let modules = [memory(5), lifecycle(7), tui(tabs = ui.tabs), secret]
+    let a = newAgent(name = "First", modules = modules, offline = true)
+    let b = newAgent(name = "Second", modules = modules, offline = true)
+    let view = ui.openPanels(a, cmInteractive)
+    let other = ui.openPanels(b, cmInteractive)
+    let before = a.journal.events.len
+    let simple = view.frame()
+    check "Summary" in simple.body and "First" in simple.body and "7 / 10" in simple.body and "\e" notin simple.body
+    check "Second" in other.frame().body
+    check a.journal.events.len == before
+    check simple.actions.len == 2 and simple.actions[0].label == "Expert"
+    check a.localPreference("appearance.theme") == "indigo"
+    discard waitFor simple.actions[0].invoke("")
+    check a.detailLevel == dlExpert and b.detailLevel == dlSimple
+    let expert = view.frame()
+    check expert.actions.len == 3 and expert.actions[1].label == "Recent"
+    discard waitFor expert.actions[2].invoke("3")
+    check a.config.maxSteps == 3 and b.config.maxSteps == 7
+    check "3 / 10" in view.frame().body
+    expect ValueError: discard waitFor expert.actions[2].invoke("8")
+    a.change("level", "simple")
+    expect ValueError: discard waitFor expert.actions[1].invoke("")
+    check a.config.contextBudget.preferredRecentTurns == 5
+    check a.journal.events.len > before
+    expect ValueError: discard ui.openPanels(a, cmGraphical)
+    expect ValueError: discard ui.openPanels(a, cmRemote)
+    a.setLocalPreference("operator.recording", "anonymous")
+    view.index = 3
+    check "Mode anonyme" in view.frame().body
+    let fixed = newAgent(modules = [tui(tabs = ui.tabs, settings = false)], offline = true)
+    check ui.openPanels(fixed, cmInteractive).frame().actions.len == 0
+
+  test "TUI switches pages without sending navigation to the model, including from terminal":
+    let model = newScriptedProvider([assistantMsg("panel-answer"), assistantMsg("terminal-answer")])
+    let layout = [conversation(), terminal(stream = false), telemetry(pricePath = ""),
+      context(), traces(), providers(), settings()]
+    var lines = @["/unknown", "hello", "/next", "hello again", "/tab 3", "/next", "/tab 7",
+                  "/do 1", "/theme papier", "/tab Conversation", "/quit"]
+    var captured = ""
+    let port = TuiPort()
+    port.write = proc(body: string) = captured.add(body)
+    port.clear = proc() = discard
+    port.poll = proc(): string = ""
+    port.ask = proc(prompt: string, secret: bool, value: var string): bool =
+      check not secret
+      value = "expert"
+      true
+    port.read = proc(label: string, suggestions: Completion): Future[TerminalLine] {.async.} =
+      if lines.len == 0: return (false, "")
+      let line = lines[0]
+      lines.delete(0)
+      return (true, line)
+    proc run(a: Agent): Future[void] {.async.} = await a.embeddedTerminal()(a, port)
+    let a = newAgent(model = model, modules = [
+      localWindowInterface(true, dlSimple, run), tui(tabs = layout, theme = dune)])
+    check a.priceSnapshot != nil
+    check a.start() == 0
+    check lines.len == 0 and model.calls == 2 and a.session.entries.len == 4
+    check a.detailLevel == dlExpert and a.localPreference("appearance.theme") == "papier"
+    check "JETONS" in captured and "Entrée estimée" in captured
+    check "panel-answer" in captured and "terminal-answer" in captured and "\e" notin captured
+    check "priceStatus" in $a.journal.events.mapIt(it.attributes)
+    for ev in a.journal.events: check "/tab 3" notin $eventToJson(ev)
+
+  when NimAgentWithOllama:
+    test "provider panel respects locking and records the model change":
+      let source = ollama("alpha")
+      source.lockProvider = true
+      let ui = panelLayout([providers()], dune)
+      let a = newAgent(model = source, modules = [tui(tabs = ui.tabs)])
+      let view = ui.openPanels(a, cmInteractive)
+      let edit = view.frame().actions[0]
+      discard waitFor edit.invoke("beta")
+      check a.provider.resolvedModel() == "beta"
+      check "beta" in view.frame().body
+      check a.journal.events.anyIt(it.kind == jekConfigUpdated and it.attributes{"fromModel"}.getStr == "alpha")
+      a.provider.lockModel = true
+      check view.frame().actions.len == 0
+      expect ValueError: discard waitFor edit.invoke("gamma")
+      check a.provider.resolvedModel() == "beta"

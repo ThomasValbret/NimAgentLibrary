@@ -151,6 +151,10 @@ def commands(paths):
         for target in ("linux", "windows"):
             yield ["nim", "check", "--path:src", "--os:" + target, "--cpu:amd64",
                    "-d:nimagentProfile=offline", "-d:withSkills", "examples/agents/window.nim"]
+    if any(p.name in {"panels.nim", "window_port.nim", "panel_isolation.py"} for p in paths):
+        yield ["nim", "check", "--path:src", "--os:windows", "--cpu:amd64",
+               "-d:nimagentProfile=offline", "examples/agents/panels.nim"]
+        yield ["python3", "tests/panel_isolation.py"]
     if "composition" in domains or any(
             p.name in {"sdk_composition_acceptance.py", "test_progressive_composition.nim",
                        "agentcli.nim", "tui_view.nim", "terminal.nim"} for p in paths):

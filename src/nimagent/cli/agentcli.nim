@@ -406,16 +406,17 @@ proc terminalCommand(agent:Agent,id,value:string,ch:ControlMode, autoRun = false
     if item.id == id: return await agent.invokeDefaultControl(item,value,ch)
   raise newException(ValueError, "Control unavailable: " & id)
 
-proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool, port: TuiPort = nil): Future[RunResult] {.async.} =
+proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool, port: TuiPort = nil,
+            panel = false): Future[RunResult] {.async.} =
   guardTerminalInterrupt(agent, autoRun, port == nil)
   let verbose = agent.localPreference("terminal-verbose") == "on"
   let folded = agent.runtimeMode == rtInteractive or stdin.isatty()
   showCommandProgress(agent, verbose or not folded,port)
   let subscription = agent.observeTerminal(reportTools = true, port=port)
   defer: subscription.close()
-  # A GUI tab without progressive output uses the ordinary configured run.
-  # Explicit streaming and standalone TTY behavior keep their existing contract.
-  if port != nil and not stream and agent.executionMode == emReAct:
+  # Both renderers must honour a buffered terminal panel. Preserve the
+  # ordinary CLI's explicit --auto and --stream behaviour.
+  if (port != nil or panel) and not stream and agent.executionMode == emReAct:
     return await agent.runResult(prompt)
   var chunks: StreamCallback
   var received = false
@@ -752,6 +753,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       if not readInput("... ",continuation): return
       input = input[0..<input.high] & "\n" & continuation
     let line = input.strip()
+    if not queued and not inbox.hasIntervention() and tui.navigate != nil and tui.navigate(line): break
     if line.toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
       sayLine "Disconnected."
       break
@@ -920,7 +922,8 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       sayLine "[operator intervention held; ordinary inference refused until reconciliation]"
       continue
     try:
-      let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic,port),
+      let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(
+        input, stream, automatic, port, panel = tui.navigate != nil and not autoRun),
         allowIntervention=tui.enabled and canInterrupt())
       if tui.compact:
         view.tuiLine("◆", agent.name)

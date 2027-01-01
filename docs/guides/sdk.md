@@ -1,5 +1,7 @@
 # NimAgent SDK user manual
 
+[Compose local GUI and TUI tabs and widgets](panels.md)
+
 [Local window, terminal, usage and prices (FR)](gui.fr.md)
 
 [Remote control and telemetry](../architecture/remote-composition.md) · [Guide en français](remote.fr.md)

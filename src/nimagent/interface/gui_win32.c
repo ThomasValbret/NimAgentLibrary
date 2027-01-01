@@ -18,7 +18,7 @@ typedef struct {
   HWND root, field[FIELD_COUNT];
   HFONT font, title, caption, mono;
   BOOL isMono;
-  int theme, glyphs[7][9];
+  int theme, glyphs[7][9], symbols[7];
   COLORREF rgb[TONE_COUNT];
   HBRUSH brush[TONE_COUNT];
   unsigned char crest[80*26], vista[468*36];
@@ -40,13 +40,14 @@ static void layout(Panel *p) {
   place(p, THEME_PICKER, r.right-art-116, 40, 100, 160);
   place(p, ACTIVITY, width-66, 120, 82, 36);
   place(p, STATUS, 16, y, width, 28);
-  int n = p->shown[TERMINAL_TAB] ? 7 : 6;
+  int n = 0;
+  while (n < 7 && p->shown[CHAT_TAB+n]) ++n;
   /* Give long names more space, even with Terminal installed. */
   const int weights[] = {144,126,108,90,137,100,110};
   int sum = 0, at = 16;
-  for (int i=0; i<n; ++i) sum += weights[i];
+  for (int i=0; i<n; ++i) sum += weights[p->symbols[i]];
   for (int i=0; i<n; ++i) {
-    int w = (width-86)*weights[i]/sum;
+    int w = (width-86)*weights[p->symbols[i]]/sum;
     place(p, CHAT_TAB+i, at, 120, w-3, 36);
     at += w;
   }
@@ -86,10 +87,16 @@ static void layout(Panel *p) {
   place(p, CHAT, 16, 168, width, y-182);
   InvalidateRect(p->root,NULL,TRUE);
 }
+void nag_symbol(Panel *p, int slot, int symbol) {
+  p->symbols[slot] = symbol;
+  layout(p);
+  InvalidateRect(p->field[CHAT_TAB + slot], NULL, TRUE);
+}
 void nag_skin(Panel *p, const void *crest, const void *vista, const void *glyphs) {
   memcpy(p->crest,crest,sizeof(p->crest));
   memcpy(p->vista,vista,sizeof(p->vista));
   memcpy(p->glyphs,glyphs,sizeof(p->glyphs));
+  for (int i=0;i<7;++i) p->symbols[i]=i;
 }
 void nag_mono(Panel *p, int value) {
   p->isMono = value;
@@ -166,7 +173,7 @@ static void drawButton(Panel *p, DRAWITEMSTRUCT *item) {
     GetTextExtentPoint32W(dc,label,lstrlenW(label),&size);
     int left = max(4,(r.right-size.cx-24)/2);
     for (int y=0;y<9;++y) for (int x=0;x<9;++x) {
-      if (!(p->glyphs[id-CHAT_TAB][y] & (1<<x))) continue;
+      if (!(p->glyphs[p->symbols[id-CHAT_TAB]][y] & (1<<x))) continue;
       int xx=left+x*2, yy=(r.bottom-18)/2+y*2;
       RECT pixel = {xx,yy,xx+2,yy+2};
       FillRect(dc,&pixel,p->brush[selected ? ACCENT : NOTE]);

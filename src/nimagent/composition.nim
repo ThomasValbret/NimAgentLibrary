@@ -35,7 +35,7 @@ type
     embedded: EmbeddedTerminal
     arguments: LocalArguments
     window: LocalWindow
-    attachWindow: proc(a: Agent) {.closure.}
+    attachInterface: proc(a: Agent) {.closure.}
   Assembly = object
     options: AgentOptions
     policy: ControlPolicy
@@ -51,7 +51,7 @@ type
 
 method install(binding: LocalInterface, a: Agent): seq[ControlDeclaration] =
   a.requireControl(binding.channel)
-  if binding.attachWindow != nil: binding.attachWindow(a)
+  if binding.attachInterface != nil: binding.attachInterface(a)
   @[]
 
 method install(binding: Part, a: Agent): seq[ControlDeclaration] =
@@ -59,19 +59,19 @@ method install(binding: Part, a: Agent): seq[ControlDeclaration] =
 
 proc localInterface*(settings: bool, level: DetailLevel,
     terminal: LocalTerminal = nil, arguments: LocalArguments = nil,
-    embedded: EmbeddedTerminal = nil): ControlModule =
+    embedded: EmbeddedTerminal = nil, attach: proc(a: Agent) {.closure.} = nil): ControlModule =
   ## Entry point for trusted terminal adapters. Registration never reads argv or stdin.
   if (terminal == nil) == (arguments == nil):
     raise newException(ValueError, "Choose one local interface")
   let channel = if terminal == nil: cmArguments else: cmInteractive
   ControlModule(binding: LocalInterface(channel: channel, terminal: terminal, embedded: embedded,
-    arguments: arguments, settings: settings, level: level))
+    arguments: arguments, settings: settings, level: level, attachInterface: attach))
 
 proc localWindowInterface*(settings: bool, level: DetailLevel, window: LocalWindow,
     attach: proc(a: Agent) {.closure.} = nil, embedded: EmbeddedTerminal = nil): ControlModule =
   ## The optional native adapter owns its toolkit. Construction opens no window.
   if window == nil: raise newException(ValueError, "Missing local window")
-  ControlModule(binding: LocalInterface(channel: cmGraphical, window: window, attachWindow: attach, embedded: embedded,
+  ControlModule(binding: LocalInterface(channel: cmGraphical, window: window, attachInterface: attach, embedded: embedded,
     settings: settings, level: level))
 
 proc embeddedTerminal*(a: Agent): EmbeddedTerminal =

@@ -1,5 +1,7 @@
 # Manuel d’utilisation du SDK NimAgent
 
+[Composer les onglets et widgets du GUI et du TUI](panels.fr.md)
+
 [Ouvrir l’agent dans sa propre fenêtre avec son terminal](gui.fr.md)
 
 [Piloter ou observer une flotte par HTTP et TCP](remote.fr.md)

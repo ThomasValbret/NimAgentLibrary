@@ -5,6 +5,7 @@
 | Section | Purpose |
 |---|---|
 | [Expedition](guides/expedition.md) · [Français](guides/expedition.fr.md) | Run one desktop and terminal agent with plans, persistent goals, two reviewers, project edits and documentary evidence |
+| [Compose tabs and widgets](guides/panels.md) · [Français](guides/panels.fr.md) | Share a layout between the GUI and TUI and verify which components link |
 | [Local GUI and embedded terminal](guides/gui.fr.md) | Open an agent, inspect its actual context, follow token use and estimate text costs |
 | [Remote operators and telemetry](architecture/remote-composition.md) · [Français](guides/remote.fr.md) | Build one fleet console or separate HTTP and TCP clients, configure keys and choose an agent |
 | [Compose a terminal agent](guides/tui.md) · [Français](guides/composition.fr.md) | Choose modules, change settings between turns, inspect receipts and replay traces |

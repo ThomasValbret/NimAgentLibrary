@@ -1,5 +1,7 @@
 # Utiliser un agent dans sa propre fenêtre
 
+[Composer les onglets et widgets du GUI et du TUI](panels.fr.md)
+
 Lancez l’exécutable de votre agent. Il ouvre un panneau local. **Conversation** et **Terminal** utilisent le même agent, la même session, les mêmes budgets et les mêmes droits. Aucun fichier de flotte, port de contrôle ou serveur de télémétrie n’est requis. Pour piloter d’autres machines, utilisez la [console distante](remote.fr.md).
 
 ## Essayer sans clé ni réseau
