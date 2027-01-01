@@ -141,6 +141,11 @@ def commands(paths):
         for target in ("linux", "windows"):
             yield ["nim", "check", "--path:src", "--os:" + target, "--cpu:amd64",
                    "packages/desktop/src/nimagent_desktop.nim"]
+    if any(p.name in {"expedition.nim", "expedition_acceptance.py"} for p in paths):
+        source = "examples/agents/expedition.nim"
+        yield ["nim", "check", "--path:src", "--os:windows", "--cpu:amd64", source]
+        yield nim(source, "expedition", ["-d:release", "--opt:size", "--parallelBuild:2"], run=False)
+        yield ["python3", "tests/expedition_acceptance.py", "build/push/expedition"]
     if "interface" in domains or "diagnostics" in domains or any(
             p.name in {"window.nim", "update_model_prices.py"} for p in paths):
         for target in ("linux", "windows"):

@@ -287,7 +287,7 @@ task examples, "Compile all example binaries":
     if i mod shard.count == shard.index:
       qaExec "nim c -d:release --path:src -o:build/examples/" & example & " examples/start/" & example & ".nim"
 
-  for i, program in ["documents", "code_review", "deep", "workbench"]:
+  for i, program in ["documents", "code_review", "deep", "workbench", "expedition"]:
     if i mod shard.count == shard.index:
       qaExec "nim c -d:release -d:ssl -d:withCli --path:src -o:build/examples/agent_" & program & " examples/agents/" & program & ".nim"
 
