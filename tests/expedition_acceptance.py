@@ -170,6 +170,23 @@ def exercise(binary):
         assert protected.read_bytes() == before and code.read_bytes() == before.replace(b"3", b"4")
         assert "other.nim" in str(calls[2]) and "Outside the grant" in out, out
         print("PASS tracked file outside the edit list preserved")
+        # Exercise most of the per-run step budget. Each search supplies the
+        # exact revision for the next read, including the last one in the run.
+        long_run = ["Check all the dated records, then report back."]
+        for i in range(18):
+            (docs / f"note{i:02}.txt").write_text(
+                f"Section topic{i:02} validation. Reference TICKET-{100+i} signed on {i+1} April.\n")
+            long_run.extend([("searchDocuments", {"query": f"topic{i:02}"}), read_hit])
+        long_run.append("End of record inspection.")
+        flags = ["--session", "long"]
+        out, calls = session(["/mission Inspect each section of the 18 dated records.",
+                              "/advance", "/activity"], long_run, flags)
+        assert "RunCompleted" in out and "CheckpointSaved" in out, out
+        for i in range(18):
+            assert f"TICKET-{100+i}" in observed(calls[3 + i * 2])
+        out, _ = session(["/progress", "/advance"], flags=flags)
+        assert "completed_unverified" in out and "End of record inspection." in out, out
+        print("PASS 18 distinct documents, 38 inference requests, restart without another request")
         server.shutdown()
 
 
