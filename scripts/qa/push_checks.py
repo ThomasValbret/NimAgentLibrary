@@ -134,6 +134,12 @@ def commands(paths):
             p.name in {"relay_acceptance.py", "remote_acceptance.py", "build_agent.py", "secure_terminal.nim"}
             or p.as_posix().startswith("examples/remote/") for p in paths):
         yield ["python3", "tests/relay_acceptance.py"]
+    if "remote" in domains or any(
+            p.as_posix().startswith("packages/desktop/") or p.name == "build_agent.py"
+            for p in paths):
+        for target in ("linux", "windows"):
+            yield ["nim", "check", "--path:src", "--os:" + target, "--cpu:amd64",
+                   "packages/desktop/src/nimagent_desktop.nim"]
     if "composition" in domains or any(
             p.name in {"sdk_composition_acceptance.py", "test_progressive_composition.nim",
                        "agentcli.nim", "tui_view.nim", "terminal.nim"} for p in paths):

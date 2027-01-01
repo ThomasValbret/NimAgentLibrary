@@ -7,6 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER = ROOT / "src/nimagent/remote/controller.nim"
+DESKTOP = ROOT / "packages/desktop/src/nimagent_desktop.nim"
 KINDS = ("control", "telemetry")
 
 
@@ -20,11 +21,15 @@ def main():
     parser.add_argument("--direction", choices=["agent", "controller", "both"], default="both",
                         help="Connection initiator allowed in both binaries (both defaults to agent)")
     parser.add_argument("--relay", action="store_true", help="Include the opt-in inference relay in the control companion")
-    parser.add_argument("--gui-only", action="store_true", help="Omit the native remote terminal from the companion")
+    ui = parser.add_mutually_exclusive_group()
+    ui.add_argument("--desktop", action="store_true", help="Build a native desktop companion for the declared services")
+    ui.add_argument("--gui-only", action="store_true", help="Omit the native remote terminal from the companion")
     parser.add_argument("--setup", action="store_true", help="Ask for connection settings before serving")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--define", action="append", default=[], help="Nim define for the agent")
     args = parser.parse_args()
+    if args.desktop and args.agent_only:
+        parser.error("--desktop requires a companion")
     if args.source.suffix != ".nim" or not args.source.is_file():
         parser.error("Expected an existing .nim program")
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -72,7 +77,9 @@ def main():
             options.append("-d:nimagentGuiOnly")
         if providers and profile != "telemetry":
             options.extend(["-d:nimagentRelay", "-d:ssl", "-d:nimagentRelayProviders=" + ",".join(providers)])
-        build(CONTROLLER, name + "." + label, options)
+        if args.desktop:
+            options.append("-d:nimagentBundle")
+        build(DESKTOP if args.desktop else CONTROLLER, name + "." + label, options)
 
 
 if __name__ == "__main__":

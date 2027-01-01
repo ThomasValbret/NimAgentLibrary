@@ -1,0 +1,58 @@
+NimAgent Desktop 0.1.0
+Console graphique de contrôle et de télémétrie
+
+1. Lancez l’application.
+
+Sous Windows 10 ou 11 x64, extrayez le ZIP entier, conservez les DLL et
+cacert.pem auprès de NimAgent.exe puis ouvrez NimAgent.exe. Il faut le
+runtime Microsoft Edge WebView2 Evergreen. Si nécessaire, installez-le
+depuis https://developer.microsoft.com/microsoft-edge/webview2/
+Cette version de développement et son exécutable ne sont pas signés.
+
+Sous Debian ou Ubuntu x64, installez le paquet .deb et cherchez
+« NimAgent Desktop » dans le menu des applications. L’archive Linux
+portable requiert GTK 3, WebKitGTK 4.1 (2.40+), les certificats racine,
+glibc 2.34+ et OpenSSL 3. Décompressez l’archive puis ouvrez NimAgent.
+
+2. Choisissez un fichier de flotte de confiance.
+
+L’application pilote vos agents déjà configurés. Elle ne contient pas
+d’agent et ne lance pas de modèle à l’ouverture. Fermez la console Web
+ou le terminal autonome qui utiliserait déjà les mêmes ports.
+
+Les fichiers du dossier exemples correspondent à l’agent d’atelier du
+dépôt. Avec le paquet Debian, ils se trouvent dans
+/usr/share/doc/nimagent-desktop/exemples/.
+
+• fleet.json prévoit le contrôle HTTP et les mesures par socket.
+• fleet-relay.json ajoute le canal d’inférence pour un agent qui délègue.
+
+3. Entrez les jetons de liaison demandés.
+
+Chaque jeton doit correspondre à celui configuré sur l’agent. Les jetons
+du contrôle, de la télémétrie et du relais doivent être différents.
+Les variables d’environnement déjà configurées sont lues en priorité.
+Les champs sont masqués. Une clé de fournisseur ne remplace aucun de
+ces jetons. Hors de la machine locale, configurez le chiffrement des deux
+sens et indiquez le chemin de libsodium dans NIMAGENT_SODIUM.
+
+4. Ouvrez l’agent dans Flotte.
+
+• Run permet de converser. Tests exécute une série de calibration.
+• Mes réglages de console enregistre l’affichage et les valeurs numériques
+  de calibration de la fenêtre. Les réglages du navigateur Web et du
+  terminal sont indépendants. Restaurer ne lance aucune action sur l’agent.
+• Fiche → Relais d’inférence → Ajouter un profil permet de choisir
+  un fournisseur et un modèle puis de saisir une clé sous un nom.
+  L’activation est séparée dans Run ou Tests. Les inférences peuvent
+  être facturées. Les outils restent sur l’agent.
+• Sans coffre, les profils ajoutés disparaissent en fermant l’application.
+  Avec un coffre, les clés sont chiffrées et le relais reste désactivé
+  jusqu’à votre prochaine confirmation. N’écrivez jamais de clé dans un
+  message, un nom de profil, un plan, une URL ou un fichier de flotte.
+
+Pour changer de flotte, terminez les opérations et fermez la fenêtre.
+Le programme accepte aussi le chemin du fichier JSON en argument.
+
+Manuel du SDK et de la flotte
+https://github.com/ThomasValbret/NimAgentLibrary/blob/feat/sdk-api-parcours/docs/guides/remote.fr.md

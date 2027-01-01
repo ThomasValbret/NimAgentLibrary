@@ -399,7 +399,9 @@ function makePanel(host, agent, tab) {
   // Persist only explicit, bounded preferences. A restore never starts a test.
   async function preferences(save) {
     if (locked()) return;
-    const payload = {frontend:"gui"}, endpoint = routes.control || routes.trace;
+    const desktop = document.documentElement.dataset.desktop === "true";
+    const frontend = desktop ? "desktop" : "gui", label = desktop ? "du bureau" : "Web";
+    const payload = {frontend}, endpoint = routes.control || routes.trace;
     const numbers = [...$("sampling").querySelectorAll('input[type="number"]')];
     if (save) {
       payload.values = {view:$("view").value};
@@ -414,14 +416,14 @@ function makePanel(host, agent, tab) {
     }
     try {
       if (save && !sampling && routes.control?.info?.calibration) {
-        const previous = await api("preferences-load",endpoint.id,{frontend:"gui"});
+        const previous = await api("preferences-load",endpoint.id,{frontend});
         if (closed || locked()) return;
         payload.values = {...previous.values,...payload.values};
       }
       const result = await api(save ? "preferences-save" : "preferences-load",endpoint.id,payload);
       if (closed) return;
-      if (save) { text("preferenceStatus","Réglages Web enregistrés."); return; }
-      if (!result.saved) { text("preferenceStatus","Aucun réglage Web enregistré pour cet agent."); return; }
+      if (save) { text("preferenceStatus","Réglages " + label + " enregistrés."); return; }
+      if (!result.saved) { text("preferenceStatus","Aucun réglage " + label + " enregistré pour cet agent."); return; }
       const v = result.values;
       if (v.view) { $("view").value = v.view; $("view").onchange(); }
       if (v.sampling && !sampling) {text("preferenceStatus","Affichage restauré. Ouvrez Tests puis restaurez les paramètres.");return;}
@@ -435,7 +437,7 @@ function makePanel(host, agent, tab) {
         $("onMismatch").value = v.onMismatch ?? "continue";
         $("repeat").oninput();
       }
-      text("preferenceStatus","Réglages Web restaurés.");
+      text("preferenceStatus","Réglages " + label + " restaurés.");
     } catch {text("preferenceStatus","Préférences indisponibles. Vérifiez les valeurs et le dossier de configuration.");}
   }
   $("savePreferences").onclick = () => preferences(true);

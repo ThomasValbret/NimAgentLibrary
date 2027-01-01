@@ -26,6 +26,18 @@ agent_pid=$!
 
 L’atelier utilise le contrôle HTTP et la télémétrie TCP sur la boucle locale. Pour utiliser un vrai modèle Ollama installé, compilez avec `nimble agent examples/remote/workshop.nim --define=liveModel`. Un tour peut alors consommer des ressources du fournisseur.
 
+## Ouvrir la console graphique sous Linux ou Windows
+
+**NimAgent Desktop** est une application séparée de la bibliothèque. Elle contient la console de flotte. Le module `tui()` de l’agent et les autres programmes de contrôle restent indépendants. Pour compiler l’application, consultez le [paquet Nimble](../../packages/desktop/README.md).
+
+1. Sous **Windows x64**, extrayez le ZIP complet dans un dossier de confiance. Conservez les DLL et `cacert.pem` à côté de `NimAgent.exe`. Vérifiez la présence de [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) puis ouvrez `NimAgent.exe`.
+2. Sous **Linux x64**, installez le paquet Debian puis ouvrez **NimAgent Desktop** dans le menu des applications. Avec l’archive portable, décompressez-la et ouvrez `NimAgent`. Il faut GTK 3, WebKitGTK 4.1 version 2.40 ou ultérieure, OpenSSL 3 et les certificats racine.
+3. Fermez toute autre console qui écoute déjà sur les mêmes ports. Sélectionnez votre fichier de flotte de confiance. Les fichiers d’exemple sont dans `exemples/` dans les archives et dans `/usr/share/doc/nimagent-desktop/exemples/` pour le paquet Debian. Ils décrivent les canaux de l’atelier. L’agent doit être lancé séparément.
+4. Si les variables de liaison manquent, saisissez dans chaque boîte de dialogue le jeton correspondant sur l’agent. Chaque jeton est différent. Le jeton de la console locale est fourni automatiquement à la fenêtre. Une clé de fournisseur se saisit dans **Relais d’inférence**, une fois la flotte ouverte.
+5. Ouvrez la fiche de l’agent et utilisez **Run**, **Tests** ou **Télémétrie** selon ses droits. Pour changer de flotte, terminez les opérations et fermez la fenêtre. Fermer l’application arrête aussi son relais et ses services de contrôle et de collecte.
+
+Pour tester avec les réponses simulées de l’atelier, reprenez le premier exemple avec `nimble agent examples/remote/workshop.nim --desktop`. Lancez `./build/workshop.console examples/remote/fleet.json` depuis le même environnement. L’application ouvre sa fenêtre. Cette variante ne requiert ni fournisseur ni clé d’API.
+
 ## Piloter la flotte depuis un terminal
 
 Choisissez une seule des deux commandes ci-dessous sur le poste opérateur. Les deux utilisent le même programme que le navigateur. Le module `tui()` embarqué dans un agent reste indépendant.
@@ -61,9 +73,9 @@ Le terminal suit un agent à la fois. Revenez à **F** pour passer au suivant. U
 
 ## Sauvegarder les réglages de chaque interface
 
-- **Web** — Ouvrez **Tests** pour régler les valeurs numériques, les répétitions et le comportement en cas d’écart. Choisissez aussi la vue de télémétrie souhaitée. Dans **Mes réglages de console**, cliquez sur **Enregistrer**. Lors de la prochaine connexion, ouvrez **Tests** puis **Restaurer**. Pour une console de collecte seule, vous pouvez enregistrer et restaurer la vue directement.
+- **Bureau ou Web** — Ouvrez **Tests** pour régler les valeurs numériques, les répétitions et le comportement en cas d’écart. Choisissez aussi la vue de télémétrie souhaitée. Dans **Mes réglages de console**, cliquez sur **Enregistrer**. Lors de la prochaine connexion, ouvrez **Tests** puis **Restaurer**. Pour une console de collecte seule, vous pouvez enregistrer et restaurer la vue directement.
 - **Terminal** — Utilisez **P** puis **M** pour choisir la vue, le nombre d’événements et les paramètres de test disponibles. **P** puis **S** les enregistre. **P** puis **R** les restaure. Un champ numérique de calibration laissé vide reprend le défaut du modèle.
-- **Portée** — Chaque interface a son propre fichier par agent et par chemin de flotte sur le poste opérateur. Sous Linux, les fichiers `gui-….json` et `tui-….json` se trouvent dans `$XDG_CONFIG_HOME/nimagent/console/` ou, par défaut, `~/.config/nimagent/console/`. Déplacer la flotte donne un nouveau jeu de préférences.
+- **Portée** — Chaque interface a son propre fichier par agent et par chemin de flotte sur le poste opérateur. Sous Linux, les fichiers `desktop-….json`, `gui-….json` et `tui-….json` se trouvent dans `$XDG_CONFIG_HOME/nimagent/console/` ou, par défaut, `~/.config/nimagent/console/`. Déplacer la flotte donne un nouveau jeu de préférences.
 
 Les champs numériques de calibration sont la température, le top P, les jetons de sortie, le délai et les réessais. Le modèle garde ses limites. Ces fichiers excluent les consignes, les résultats, les clés, les jetons, les adresses, le profil actif et les réglages de l’agent. Une restauration n’envoie rien au fournisseur. Pour conserver une session de l’agent, utilisez **Sauvegarder maintenant** dans sa fiche.
 
@@ -167,6 +179,7 @@ La commande de construction du SDK s’utilise à la racine du dépôt. Remplace
 |---|---|
 | `nimble agent examples/remote/workshop.nim` | `build/workshop` et `build/workshop.console` |
 | `nimble agent examples/remote/workshop.nim --separate` | `build/workshop`, `build/workshop.control` et `build/workshop.telemetry` |
+| `nimble agent examples/remote/workshop.nim --desktop` | Agent et compagnon graphique natif, avec les modules déclarés |
 | `nimble agent examples/remote/workshop.nim --gui-only` | Agent et compagnon Web sans le terminal distant |
 | `nimble agent examples/remote/workshop.nim --agent-only` | `build/workshop` seul, avec ses modules internes |
 | `nimble agent examples/remote/workshop.nim --setup` | Menu de connexion au démarrage de l’agent |
@@ -265,7 +278,7 @@ agent.serveRemote()
 4. Attendez la confirmation sous **Inférence active**. Vous pouvez ensuite poser une autre question, choisir un autre profil ou passer à **Tests**. Une série en cours garde ses paramètres jusqu’à son arrêt.
 5. Pour reprendre en local, choisissez **Agent**. L’interface présélectionne le dernier modèle local. Validez avec **Appliquer**. Le retour depuis un profil dynamique désactive le relais de cet agent. La session, les outils, les résultats précédents et les plafonds de requêtes sont conservés.
 
-Le choix sur **Agent** reprend le modèle déclaré avec `model` ou les paires autorisées par `providers`. L’atelier propose `rapide` et `analyse`. Définissez `NIMAGENT_FAST_MODEL` et `NIMAGENT_DEEP_MODEL` avant son lancement pour adapter leurs identifiants. Le choix sur **Console** réunit les profils du fichier de flotte et ceux ajoutés en direct. Les deux interfaces d’une même console partagent cette liste. Utilisez **Actualiser les profils** dans la fiche Web pour retrouver un profil ajouté depuis le terminal.
+Le choix sur **Agent** reprend le modèle déclaré avec `model` ou les paires autorisées par `providers`. L’atelier propose `rapide` et `analyse`. Définissez `NIMAGENT_FAST_MODEL` et `NIMAGENT_DEEP_MODEL` avant son lancement pour adapter leurs identifiants. Le choix sur **Console** réunit les profils du fichier de flotte et ceux ajoutés en direct. Le navigateur et le terminal attaché à la même console partagent cette liste. La fenêtre de bureau utilise sa propre instance de console. Utilisez **Actualiser les profils** dans la fiche Web pour retrouver un profil ajouté depuis le terminal.
 
 Pour réduire le compagnon et la liste autorisée par l’agent, utilisez par exemple `fullConsole({cpOllama}, inference = consoleInference(profiles = @["local"]))`. Pour TCP, choisissez `consoleInference(transport = viaSocket)` et `"transport": "socket"` dans le bloc `relay`. Un autre identifiant d’agent doit être identique dans `httpControl(id = ...)` ou `socketControl(id = ...)`, `consoleInference(id = ...)` et la flotte.
 

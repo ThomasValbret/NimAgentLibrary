@@ -17,7 +17,7 @@ proc check(value: JsonNode, frontend: string) =
     of "repeat":
       if value.consoleInteger(k) notin 1..10: refuse()
     of "onMismatch":
-      if frontend != "gui" or v.getStr notin ["stop", "continue"]: refuse()
+      if frontend notin ["gui", "desktop"] or v.getStr notin ["stop", "continue"]: refuse()
     of "sampling":
       if v.kind != JObject: refuse()
       for field, number in v:
@@ -44,7 +44,7 @@ proc withPreferences*(endpoint: ConsoleEndpoint, fleetPath: string): ConsoleEndp
     if action notin ["preferences-load", "preferences-save"]:
       return await endpoint.invokeAsync(action, payload)
     let frontend = payload{"frontend"}.getStr
-    if frontend notin ["gui", "tui"] or symlinkExists(root): refuse()
+    if frontend notin ["gui", "desktop", "tui"] or symlinkExists(root): refuse()
     let path = root / (frontend & "-" & key & ".json")
     if symlinkExists(path): refuse()
     if action == "preferences-load":

@@ -324,6 +324,11 @@ def exercise(root, agent, controller):
             assert not list(vault.glob("*.json"))
             refused("preferences-save", dict(frontend="gui", values=dict(secret=secret)))
             refused("preferences-save", dict(frontend="gui", values=dict(sampling=dict(temperature=15))))
+            assert not call("preferences-load", {"frontend":"desktop"})["saved"]
+            options = {"view":"json", "repeat":2, "onMismatch":"stop"}
+            call("preferences-save", {"frontend":"desktop", "values":options})
+            assert not call("preferences-load", {"frontend":"gui"})["saved"]
+            assert not call("preferences-load", {"frontend":"tui"})["saved"]
             before = len(sent)
             created = call("relay-create", new)
             assert not created["active"] and created["providers"][-1]["stored"]
@@ -423,6 +428,7 @@ def exercise(root, agent, controller):
                 assert saved == dict(view="timeline", rows=5, repeat=1, sampling={"temperature": 0.3})
                 if chromium:
                     assert call("preferences-load",dict(frontend="gui"))["values"]["view"] == "summary"
+            assert call("preferences-load", {"frontend":"desktop"})["values"] == options
             assert fleet.read_bytes() == initial_fleet
             events = api(url, token, "read", "agent-trace", {"after": 0})
             assert secret not in json.dumps(events)

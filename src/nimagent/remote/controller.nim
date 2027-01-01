@@ -109,8 +109,15 @@ proc bridge(spec: JsonNode, id, label, location, profile: string, kind: RemoteKi
         result["outgoing"] = %(crypto.outgoing != nil)
         result["network"] = network())
 
-proc fleetEndpoints*(config: JsonNode, sodium: AsymmetricTransfer = nil): seq[ConsoleEndpoint] =
+type MissingTokenReader* = proc(agent, channel, variable: string): string {.closure.}
+
+proc fleetEndpoints*(config: JsonNode, sodium: AsymmetricTransfer = nil,
+    missingToken: MissingTokenReader = nil): seq[ConsoleEndpoint] =
   ## Read only secrets belonging to the selected build profile.
+  proc credential(id, channel, variable: string): string =
+    result = getEnv(variable)
+    if result.len == 0 and missingToken != nil:
+      result = missingToken(id, channel, variable)
   config.fields(["agents"])
   let agents = config{"agents"}
   if agents == nil or agents.kind != JArray or agents.len notin 1..32: invalid()
@@ -139,7 +146,7 @@ proc fleetEndpoints*(config: JsonNode, sodium: AsymmetricTransfer = nil): seq[Co
         let host = spec.stringField("host", "127.0.0.1")
         let port = if spec.hasKey("port"): spec.consoleInteger("port") else: defaultPort(kind, protocol).int64
         if port notin 1..65535: invalid()
-        let token = getEnv(spec.envName("tokenEnv", "NIMAGENT_" & ($kind).toUpperAscii() & "_TOKEN"))
+        let token = credential(id, $kind, spec.envName("tokenEnv", "NIMAGENT_" & ($kind).toUpperAscii() & "_TOKEN"))
         for previous in tokens:
           if tokenEquals(previous, token): invalid()
         tokens.add(token)
@@ -161,7 +168,7 @@ proc fleetEndpoints*(config: JsonNode, sodium: AsymmetricTransfer = nil): seq[Co
             of "http": viaHttp
             of "socket": viaSocket
             else: invalid()
-          let token = getEnv(spec.envName("tokenEnv", "NIMAGENT_RELAY_TOKEN"))
+          let token = credential(id, "relay", spec.envName("tokenEnv", "NIMAGENT_RELAY_TOKEN"))
           for previous in tokens:
             if tokenEquals(previous, token): invalid()
           tokens.add(token)
@@ -177,19 +184,18 @@ proc fleetEndpoints*(config: JsonNode, sodium: AsymmetricTransfer = nil): seq[Co
           raise newException(ValueError, "Build the companion with --relay or omit relay configuration")
   if result.len notin 1..32: invalid()
 
-const
-  Ui = currentSourcePath().parentDir / "console"
-  FleetAssets = ConsoleAssets(
-    html: staticRead(Ui / "index.html"),
-    css: staticRead(Ui / "style.css"),
-    js: staticRead(Ui / "app.js") & "\n" & staticRead(Ui / "fleet.js") & "\n" &
-      staticRead(Ui / "telemetry.js") & "\n" & staticRead(Ui / "tests.js") & "\n" & staticRead(Ui / "connections.js"))
+const FleetAssets = ConsoleAssets(
+    html: staticRead("console/index.html"),
+    css: staticRead("console/style.css"),
+    js: staticRead("console/app.js") & "\n" & staticRead("console/fleet.js") & "\n" &
+      staticRead("console/telemetry.js") & "\n" & staticRead("console/tests.js") & "\n" & staticRead("console/connections.js"))
 
-proc startFleet*(path: string, port = Port(0), sodium: AsymmetricTransfer = nil): BrowserConsole =
+proc startFleet*(path: string, port = Port(0), sodium: AsymmetricTransfer = nil,
+    missingToken: MissingTokenReader = nil): BrowserConsole =
   if getFileSize(path) notin 1..131_072: invalid()
   let raw = readFile(path)
   if not shallowJson(raw): invalid()
-  var endpoints = fleetEndpoints(parseJson(raw), sodium)
+  var endpoints = fleetEndpoints(parseJson(raw), sodium, missingToken)
   for ep in endpoints.mitems: ep = ep.withPreferences(path)
   startBrowserConsole(endpoints, port, FleetAssets)
 

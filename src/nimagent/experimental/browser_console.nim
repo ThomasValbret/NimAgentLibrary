@@ -3,16 +3,16 @@
 import ../core/features
 when NimAgentNoNetwork:
   {.error: "Browser console is unavailable under the no-network profile".}
-import std/[asyncdispatch, asynchttpserver, httpcore, net, json, strutils, sysrand, os]
+import std/[asyncdispatch, asynchttpserver, httpcore, net, json, strutils, sysrand]
 import ./console_contract
 export console_contract
 
 const
   MaxConsoleRequestBytes* = 32768
   MaxConsoleResponseBytes = 2_097_152
-  Html = staticRead(currentSourcePath().parentDir / "console/index.html")
-  Css = staticRead(currentSourcePath().parentDir / "console/style.css")
-  Js = staticRead(currentSourcePath().parentDir / "console/app.js")
+  Html = staticRead("console/index.html")
+  Css = staticRead("console/style.css")
+  Js = staticRead("console/app.js")
 
 type ConsoleAssets* = object
   html*, css*, js*: string
