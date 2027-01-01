@@ -88,6 +88,22 @@ Un modèle explicite, un catalogue `providers` ou `offline = true` est requis po
 | `tui(), cli()` | Ouvre le terminal sans argument ou avec `--interactive`. Une commande ou `--prompt` utilise la CLI |
 | Aucune | L’application appelle `agent.runSync(question)` ou `await agent.runResult(question)`. `start()` refuse de démarrer une interface absente |
 
+### Choisir le fournisseur et le modèle sur l’agent
+
+Aucun accès à une console distante n’est nécessaire. Dans le terminal, attendez la fin du tour, tapez `/menu` et choisissez **Fournisseur et modèle**. Choisissez une paire dans la liste de l’hôte ou un fournisseur compilé, puis saisissez l’identifiant exact du modèle si le terminal le demande. Une ligne vide annule le choix. Le changement seul ne déclenche aucune génération.
+
+| Intention | TUI | CLI pour le prochain lancement |
+|---|---|---|
+| Voir les choix autorisés | `/models` | `--help` |
+| Garder le fournisseur actuel | `/model llama3.2` | `--model=llama3.2 --prompt="Bonjour"` |
+| Choisir les deux | `/provider ollama qwen3:8b` | `--provider=ollama --model=qwen3:8b --prompt="Bonjour"` |
+
+`/model ollama:qwen3:8b` est un raccourci. Avec `model = ollama()`, les choix locaux suivent les adaptateurs inclus dans le binaire. Avec `providers = [...]`, le choix reste limité aux paires déclarées, même si d’autres adaptateurs existent. Une liste d’un seul élément fixe le choix local. La présence d’un adaptateur ne garantit pas que son serveur ou le modèle soit disponible.
+
+`lockProvider = true` garde le fournisseur. Le modèle peut encore changer si la politique le permet. `lockModel = true` fixe aussi l’identité du modèle. `tui(settings = false)` et `cli(settings = false)` ferment les réglages sur le canal concerné. Le mode hors ligne reste hors ligne.
+
+Pour déléguer une génération depuis la console, consultez [le parcours aller-retour](remote.fr.md#changer-de-fournisseur-entre-deux-tours).
+
 L’import explicite `import "nimagent/interface/terminal"` remplace le drapeau `-d:withCli`. Pour un programme embarqué, omettez les deux interfaces et ce drapeau. Pour ne compiler que l’adaptateur Ollama tout en conservant les briques évoluées, ajoutez `-d:nimagentProfile=ollama -d:withComposition` à la commande de compilation. `tui(compact = false)` retrouve la présentation classique. `tui(settings = false)` retire le menu et les réglages de composition sur cette interface. Les commandes que d’autres modules déclarent explicitement conservent leurs propres règles.
 
 ## 3. Affiner sans réécrire l’agent

@@ -180,8 +180,15 @@ the active provider. No discovery or validation inference is sent. Capacity chec
 use local adapter estimates, not a remotely verified catalog. LM Studio/llama.cpp
 need a server-confirmed `config.maxContextTokens` to switch with retained history.
 
-Use `-d:nimagentProfile=cli` for `/model provider:model` and the six-adapter CLI;
-`/model MODEL_ID` changes only the active model/connection. A tagged Ollama id can
+With `newAgent(model = ..., modules = [tui(), cli()])`, each local interface
+with settings enabled can select compiled adapters. `providers = [...]`
+restricts selection to named pairs. The TUI menu and CLI flags use the same
+host policy. Remote selection requires explicit host entries. An optional
+[console resolver](guides/remote.fr.md#changer-de-fournisseur-entre-deux-tours)
+can return to the original agent adapter after a delegated turn.
+
+Use `-d:nimagentProfile=cli` for `/model provider:model` and the multi-adapter CLI.
+`/model MODEL_ID` changes the model on the current connection. A tagged Ollama id can
 be written `/model ollama:llama3.2:latest`. Selective applications use one adapter
 profile; see [compiled agents](compiled_agents.md).
 

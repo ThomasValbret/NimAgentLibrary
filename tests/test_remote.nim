@@ -3,7 +3,7 @@ import nimagent
 import nimagent/remote
 import "nimagent/interface/terminal"
 import nimagent/controls/declarations
-import nimagent/remote/[controller, locations]
+import nimagent/remote/[controller, locations, relay]
 
 const
   tokenA = repeat("a", 48)
@@ -161,6 +161,95 @@ suite "Governed agent transports":
     check (waitFor ctl.call("submit", controlFrame(hello, "steps", "3")))["kind"].getStr == "reject"
 
   when NimAgentWithOllama:
+    test "console switching uses explicit authority and preserves local configuration and locks":
+      setTokens()
+      var calls = 0
+      let resolve = proc(profile: string): Future[LLMProvider] {.async.} =
+        inc calls
+        if profile != "work": raise newException(ValueError, "Unknown profile")
+        return relayModel("beta", tokenEnv = varB)
+      let remote = httpControl(port = 0, tokenEnv = varA, grant = interactiveGrant())
+      let companion = fullConsole(inference = InferenceResolver(resolve: resolve))
+      let direct = ollama("alpha")
+      let a = newAgent(model = direct, modules = [tui(), remote, companion])
+      expect ValueError: a.applyRuntimeConfig(%*{"model": "outside"}, cmRemote)
+      expect ValueError: discard waitFor a.invokeControl("inference", "console/http://elsewhere", cmRemote)
+      check a.session.tryAcquireSessionRun("running")
+      expect ValueError: discard waitFor a.invokeControl("inference", "console/work", cmRemote)
+      a.session.releaseSessionRun("running")
+      check calls == 0
+      discard waitFor a.invokeControl("inference", "console/work", cmRemote)
+      check a.provider.providerKind() == "ConsoleRelay" and a.activeInference == "work"
+      check a.journal.events[^1].attributes{"toProfile"}.getStr == "work"
+      expect ValueError: discard waitFor a.invokeControl("inference", "console/unknown", cmRemote)
+      check a.activeInference == "work" and a.localInference == direct
+      discard waitFor a.invokeControl("inference", "agent", cmRemote)
+      check a.provider == direct and a.activeInference == "" and calls == 2
+      check a.journal.events[^1].attributes{"fromProfile"}.getStr == "work"
+      let fixed = newAgent(model = direct, modules = [remote, fullConsole()])
+      check not fixed.canSwitchInference()
+      let disabled = newAgent(model = direct, modules = [httpControl(settings = false), companion, tui()])
+      check not disabled.canSwitchInference()
+      let offline = newAgent(offline = true, modules = [remote, companion])
+      check not offline.canSwitchInference()
+      direct.lockProvider = true
+      expect ValueError: discard waitFor a.invokeControl("inference", "console/work", cmRemote)
+      check not a.canSwitchInference() and calls == 2 and a.provider == direct
+
+    test "socket inference fetches only approved metadata and holds the session guard":
+      setTokens()
+      var metadata = 0
+      let gate = newFuture[void]("metadata")
+      let listener = listenForInference(remotePeer("agent", rkInference, viaSocket, tokenB, port = 0),
+        proc(action: string, payload: JsonNode): Future[JsonNode] {.async.} =
+          check action == "profile" and payload == %*{"name": "local"}
+          inc metadata
+          await gate
+          return %*{"name": "local", "model": "beta", "family": "ollama",
+            "contextTokens": 8192, "maxTokens": 512})
+      defer:
+        listener.close()
+        waitFor listener.waitClosed()
+      let resolver = consoleInference(transport = viaSocket, port = listener.port.int,
+        tokenEnv = varB, profiles = @["local"])
+      let direct = ollama("alpha")
+      let a = newAgent(model = direct, modules = [socketControl(port = 0, tokenEnv = varA),
+        fullConsole({cpOllama}, inference = resolver)])
+      expect ValueError: waitFor a.switchInference("unknown")
+      check metadata == 0
+      let pending = a.switchInference("local")
+      check a.session.isSessionRunBusy and a.provider == direct
+      expect ValueError: waitFor a.switchInference("")
+      gate.complete()
+      waitFor pending
+      check metadata == 1 and a.provider.resolvedModel() == "beta"
+      check a.provider.options.maxTokens == some(512)
+      waitFor a.switchInference("")
+      check a.provider == direct and not a.session.isSessionRunBusy
+
+    test "provider lock keeps allowed same-endpoint model selection":
+      let first = ollama("alpha")
+      first.lockProvider = true
+      let a = newAgent(modules = [httpControl(port = 0, tokenEnv = varA)],
+        providers = [(name: "small", provider: first), (name: "large", provider: ollama("beta"))],
+        providerName = "small")
+      discard waitFor a.invokeControl("model-choice", "large", cmRemote)
+      check a.provider.resolvedModel() == "beta" and not a.canConfigure(cfgProvider)
+      a.provider.lockModel = true
+      expect ValueError: discard waitFor a.invokeControl("model-choice", "small", cmRemote)
+      check a.provider.resolvedModel() == "beta"
+
+    test "named relay round trip does not set permanent locks":
+      setTokens()
+      let local = ollama("alpha")
+      let remote: LLMProvider = relayModel("beta", tokenEnv = varB)
+      let a = newAgent(modules = [httpControl(port = 0, tokenEnv = varA)],
+        providers = [(name: "local", provider: local), (name: "remote", provider: remote)], providerName = "local")
+      discard waitFor a.invokeControl("model-choice", "remote", cmRemote)
+      check a.provider == remote
+      discard waitFor a.invokeControl("model-choice", "local", cmRemote)
+      check a.provider == local
+
     test "only configured provider aliases can be selected":
       setTokens()
       let a = newAgent(modules = [httpControl(port = 0, tokenEnv = varA)],

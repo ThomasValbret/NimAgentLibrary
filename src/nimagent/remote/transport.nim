@@ -94,7 +94,9 @@ proc checkAction(p: RemotePeer, action: string, payload: JsonNode) =
   of rkControl:
     if action notin ["connect", "submit", "poll", "disconnect"]: refused()
   of rkInference:
-    if action != "generate": refused()
+    if action == "profile":
+      if payload.len != 1 or not payload.hasKey("name") or payload["name"].kind != JString: refused()
+    elif action != "generate": refused()
   of rkTelemetry:
     if action != "read" or payload.len != 1 or not payload.hasKey("after"): refused()
 

@@ -1,6 +1,7 @@
 ## Optional generation adapter. No upstream API key, vault or HTTP provider on the agent.
-import std/[asyncdispatch, json, os, options]
+import std/[asyncdispatch, json, os, options, strutils]
 import ../providers/base
+import ../core/config
 import ../runtime/errors
 import ../utils/digest
 import ../messages
@@ -9,13 +10,12 @@ import ./transport
 
 type RelayModel* = ref object of LLMProvider
   peer: RemotePeer
-  model, identity: string
+  model, identity, profile, family: string
   capacity: int
 
-proc relayModel*(model: string, id = "agent", host = "127.0.0.1", port = -1,
-    tokenEnv = "NIMAGENT_RELAY_TOKEN", transport = viaHttp, crypto = RemoteCrypto(),
-    contextTokens = 8192, maxTokens = 2048): RelayModel =
-  ## The console independently pins the model, credential, destination and cap.
+proc adapter(model, id, host: string, port: int, tokenEnv: string, transport: Transport,
+    crypto: RemoteCrypto, contextTokens, maxTokens: int, profile = "", family = "",
+    lockProvider = false, lockModel = false): RelayModel =
   validateModelId(model)
   if contextTokens <= 0 or maxTokens notin 1..contextTokens:
     raise newException(ValueError, "Check relay token limits")
@@ -25,9 +25,38 @@ proc relayModel*(model: string, id = "agent", host = "127.0.0.1", port = -1,
   opts.maxRetries = 0
   opts.maxTokens = some(maxTokens)
   noteProviderInstantiated()
-  let identity = sha256Hex($(%*["ConsoleRelay", id, target.host, target.port, $transport, model]))
-  RelayModel(peer: peer, model: model, identity: identity, capacity: contextTokens, options: opts,
-    lockModel: true, lockProvider: true)
+  let key = %*["ConsoleRelay", id, target.host, target.port, $transport, model]
+  if profile.len > 0:
+    key.add(%profile)
+    key.add(%family)
+  RelayModel(peer: peer, model: model, identity: sha256Hex($key), capacity: contextTokens,
+    profile: profile, family: family, options: opts, lockModel: lockModel, lockProvider: lockProvider)
+
+proc relayModel*(model: string, id = "agent", host = "127.0.0.1", port = -1,
+    tokenEnv = "NIMAGENT_RELAY_TOKEN", transport = viaHttp, crypto = RemoteCrypto(),
+    contextTokens = 8192, maxTokens = 2048, lockProvider = false, lockModel = false): RelayModel =
+  ## Fixed model. The host can allow a return to another named adapter.
+  adapter(model, id, host, port, tokenEnv, transport, crypto, contextTokens, maxTokens,
+    lockProvider = lockProvider, lockModel = lockModel)
+
+proc consoleInference*(id = "agent", host = "127.0.0.1", port = -1,
+    tokenEnv = "NIMAGENT_RELAY_TOKEN", transport = viaHttp, crypto = RemoteCrypto(),
+    profiles: seq[string] = @[]): InferenceResolver =
+  ## No connection or token required until the operator explicitly delegates.
+  ## Resolve public metadata over the pinned inference channel, never via control.
+  let target = parseAddress(host, transport, port)
+  for name in profiles:
+    if name.len notin 1..48 or not name.allCharsInSet(IdentChars + {'-'}) or name in result.profiles:
+      raise newException(ValueError, "Invalid or duplicate inference profile")
+    result.profiles.add(name)
+  result.resolve = proc(profile: string): Future[LLMProvider] {.async.} =
+    let peer = remotePeer(id, rkInference, transport, getEnv(tokenEnv), target.host, target.port, crypto)
+    let data = await peer.call("profile", %*{"name": profile})
+    let family = data{"family"}.getStr
+    if data{"name"}.getStr != profile or family.len notin 1..48 or not family.allCharsInSet(IdentChars):
+      raise newException(ValueError, "Unexpected inference profile")
+    return adapter(data{"model"}.getStr, id, host, port, tokenEnv, transport, crypto,
+      data{"contextTokens"}.getInt, data{"maxTokens"}.getInt, profile, family)
 
 method providerKind*(p: RelayModel): string = "ConsoleRelay"
 method resolvedModel*(p: RelayModel): string = p.model
@@ -49,6 +78,9 @@ method generate*(p: RelayModel, messages: seq[Message], toolsSchema: JsonNode,
     "forceJson": forceJson, "schema": (if opts.responseSchema == nil: newJNull() else: opts.responseSchema), "schemaName": opts.schemaName,
     "maxTokens": opts.maxTokens.get, "timeoutMs": opts.timeoutMs, "stop": opts.stop,
     "temperature": opts.temperature, "topP": opts.topP, "completionLimit": opts.useMaxCompletionTokens}
+  if p.profile.len > 0:
+    payload["profile"] = %p.profile
+    payload["family"] = %p.family
   for msg in messages: payload["messages"].add(messageToJson(msg))
   # A single upstream POST can follow. Reserve first, including across restart.
   let registry = if opts.sendRegistry != nil: opts.sendRegistry else: p.sendRegistry

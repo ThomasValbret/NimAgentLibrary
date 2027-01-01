@@ -199,7 +199,41 @@ Dans **Fiche → Liaisons**, choisissez une autre route joignable de la même in
 
 Par défaut, **l’agent appelle son fournisseur**. Pour inclure les adaptateurs du relais dans le compagnon, ajoutez une seule ligne `fullConsole(),` à la liste des modules à côté de `httpControl()` ou `socketControl()`. Cela ne change ni le modèle actif ni ses droits. Pour un compagnon réduit, utilisez par exemple `fullConsole({cpOpenAI, cpOllama})`. Sans modification du fichier, `--relay` inclut les adaptateurs sur le poste de contrôle. Avec `--separate`, le collecteur reste indépendant.
 
-Pour déléguer les générations, sélectionnez explicitement un modèle de relais. Le harnais reste sur l’agent. Il compose le contexte et les schémas d’outils, contrôle le budget, vérifie les autorisations et exécute les outils. Le **processus de la console distante** appelle le fournisseur configuré et renvoie le message, les demandes d’outils et les compteurs disponibles. La page Web permet de gérer ce relais.
+Le harnais reste sur l’agent. Il compose le contexte et les schémas d’outils, contrôle le budget, vérifie les autorisations et exécute les outils. Le **processus de la console distante** appelle le fournisseur configuré et renvoie le message, les demandes d’outils et les compteurs disponibles. La page Web permet de gérer ce relais.
+
+### Changer de fournisseur entre deux tours
+
+Dans l’agent, ajoutez `import nimagent/remote/relay` et choisissez `fullConsole(inference = consoleInference())`. Ce module autorise le passage au relais. Au démarrage, l’agent utilise encore son modèle local. Le premier tour sur l’agent fonctionne même si le relais est arrêté.
+
+```nim
+import nimagent
+import nimagent/remote
+import nimagent/remote/relay
+
+let agent = newAgent(model = ollama(), modules = [
+  memory(), lifecycle(), httpControl(grant = interactiveGrant()),
+  fullConsole(inference = consoleInference())
+])
+agent.serveRemote()
+```
+
+1. Pour essayer les deux sens, compilez l’[atelier](../../examples/remote/workshop.nim) avec `nimble agent examples/remote/workshop.nim --define=switchable`. Préparez les jetons de contrôle, de télémétrie et de relais décrits ci-dessous. Lancez `./build/workshop` et `./build/workshop.console examples/remote/fleet-relay.json` dans les environnements correspondants.
+2. Ouvrez la fiche de l’agent. Pour un fournisseur à clé, enregistrez-la dans **Relais d’inférence**. Cliquez sur **Prendre le contrôle** ou entrez dans **Run**. Envoyez une question au modèle de l’agent.
+3. Quand la réponse est terminée, choisissez **Exécuter sur → Console**, puis le **Fournisseur** et le **Modèle**. Cliquez sur **Appliquer** et vérifiez la destination proposée. Le prochain appel transmettra le contexte utile au fournisseur de la console, y compris les échanges antérieurs retenus et les schémas des outils.
+4. Attendez la confirmation sous **Inférence active**. Vous pouvez ensuite poser une autre question, choisir un autre profil ou passer à **Tests**. Une série en cours garde ses paramètres jusqu’à son arrêt.
+5. Pour reprendre en local, choisissez **Agent**. L’interface présélectionne le dernier modèle local. Validez avec **Appliquer**. Le retour depuis un profil dynamique désactive le relais de cet agent. La session, les outils, les résultats précédents et les plafonds de requêtes sont conservés.
+
+Le choix sur **Agent** reprend le modèle déclaré avec `model` ou les paires autorisées par `providers`. L’atelier propose `rapide` et `analyse`. Définissez `NIMAGENT_FAST_MODEL` et `NIMAGENT_DEEP_MODEL` avant son lancement pour adapter leurs identifiants. Le choix sur **Console** reprend les profils `relay.providers` du fichier de flotte. Chaque profil fixe un nom, une famille, un modèle, une destination et ses limites. Pour ajouter un modèle sur la console, ajoutez un profil puis relancez la console. L’agent déjà équipé n’a pas à être recompilé.
+
+Pour réduire le compagnon et la liste autorisée par l’agent, utilisez par exemple `fullConsole({cpOllama}, inference = consoleInference(profiles = @["local"]))`. Pour TCP, choisissez `consoleInference(transport = viaSocket)` et `"transport": "socket"` dans le bloc `relay`. Un autre identifiant d’agent doit être identique dans `httpControl(id = ...)` ou `socketControl(id = ...)`, `consoleInference(id = ...)` et la flotte.
+
+Un verrou du fournisseur ou du modèle interdit le passage au relais. Un tour actif, une action à réconcilier, une capacité de contexte inconnue ou insuffisante et un historique incompatible peuvent aussi empêcher la transition. En cas de refus, le choix précédent reste en place. Si la connexion se coupe entre le changement sur l’agent et l’activation du relais, vérifiez les deux états dans la fiche et réappliquez le profil avant de poursuivre. Aucun envoi automatique de secours ne part vers un autre fournisseur.
+
+Les commandes [locales du TUI et de la CLI](composition.fr.md#choisir-le-fournisseur-et-le-modèle-sur-lagent) fonctionnent indépendamment du contrôle distant.
+
+### Utiliser un modèle fixe sur la console
+
+Pour un agent qui délègue dès le premier tour, utilisez `relayModel`. Si le relais appartient à un catalogue de fournisseurs nommés, on peut revenir à un autre fournisseur déclaré. L’hôte peut imposer `lockProvider = true` ou `lockModel = true`.
 
 ```nim
 import nimagent

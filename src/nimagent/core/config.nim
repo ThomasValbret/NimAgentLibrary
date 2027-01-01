@@ -5,6 +5,7 @@
 ## `RuntimeConfig`, environment helpers, and API key / local host resolution.
 
 import ../providers/base
+import ../utils/async_compat
 import ./features
 export features
 import std/[os, strutils, json, options]
@@ -77,6 +78,11 @@ type
   NamedProvider* = tuple[name: string, provider: LLMProvider]
     ## A name for an existing configured adapter, not another provider constructor.
 
+  InferenceResolver* = object
+    ## Empty profiles admit the console's configured catalogue. Only aliases are public.
+    profiles*: seq[string]
+    resolve*: proc(profile: string): Future[LLMProvider] {.closure.}
+
   ControlPolicy* = object
     modules*: seq[ControlModule]
     commands*: seq[ControlDeclaration]
@@ -88,6 +94,8 @@ type
     selections*: seq[LLMProvider]
     selectionNames*: seq[string] ## Optional parallel aliases for host selections.
     allowCompiledProviderSelection*: bool ## Local ordinary profile only; never overrides an explicit selection list.
+    fixedSelectionModes*: set[ControlMode] ## Interfaces explicitly built without settings.
+    inference*: InferenceResolver
     localConfirmation*: bool ## Permit the explicitly invoked local terminal to supply its approval callback.
     terminalInterrupt*: bool ## Opt in to cooperative foreground SIGINT handling.
     allowGoals*: bool

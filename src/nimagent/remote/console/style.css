@@ -159,3 +159,10 @@ meter {width:100%}
 #networkRows section {padding:.8rem 0;border-bottom:1px solid var(--edge)}
 #networkRows button,#relayBox .actions {margin-top:.75rem}
 #networkStatus,#relayStatus {color:var(--warn)}
+
+#inferenceBox {display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;margin-bottom:1rem;padding:1rem 1.25rem}
+#inferenceBox>div {flex:1 1 13rem;align-self:center;overflow-wrap:anywhere}
+#inferenceBox strong {display:block}
+#inferenceBox label {flex:1 1 10rem;min-width:0}
+#inferenceBox select {width:100%;text-overflow:ellipsis}
+#inferenceHint:not(:empty) {flex-basis:100%;font-size:.92rem;color:var(--sub)}

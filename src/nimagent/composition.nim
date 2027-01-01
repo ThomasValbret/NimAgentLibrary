@@ -16,6 +16,8 @@ type
     ## Explicit, trusted remote commands supplied by the host.
     label*: string
     workspacePaths*: seq[string]
+    inference*: InferenceResolver
+    inferenceControl*: ControlDeclaration
   RemoteInterface* = ref object of ControlBinding
     ## Transport-independent declaration. Only a controller enables cmRemote.
     remoteControl*, remoteSettings*: bool
@@ -311,6 +313,7 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
         plan.policy.terminalInterrupt = true
         plan.labels.add "TUI"
       else: plan.labels.add "CLI"
+      if not entry.settings: plan.policy.fixedSelectionModes.incl entry.channel
       if entry.settings:
         plan.adjustable.incl entry.channel
         if entry.channel == cmInteractive or cmInteractive notin plan.adjustable:
@@ -322,6 +325,7 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       keys.add(key)
       if entry.remoteControl:
         plan.policy.modes.incl cmRemote
+        if not entry.remoteSettings: plan.policy.fixedSelectionModes.incl cmRemote
         if entry.remoteSettings:
           plan.adjustable.incl cmRemote
           if providers.len > 1 and entry.remoteCatalogue != nil:
@@ -331,13 +335,26 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       let key = Part(m.binding).key
       if key in keys: raise newException(ValueError, "Duplicate module " & key)
       keys.add(key)
+  if not offline and model != nil and providers.len == 0 and availableProviders().len > 0 and
+      plan.adjustable * {cmInteractive, cmArguments} != {}:
+    plan.policy.allowCompiledProviderSelection = true
+    plan.policy.features.incl cfgProvider
+    plan.policy.features.incl cfgModel
   for m in modules:
     if m.binding of RemoteInterface and cmInteractive in plan.adjustable:
       plan.policy.commands.add(RemoteInterface(m.binding).terminalSettings)
     if m.binding of RemoteExtension:
       if "remote-control" notin keys:
         raise newException(ValueError, "Remote extension needs a control interface")
-      let allowed = RemoteExtension(m.binding).workspacePaths
+      let extension = RemoteExtension(m.binding)
+      if extension.inference.resolve != nil and cmRemote in plan.adjustable and not offline:
+        if plan.policy.inference.resolve != nil:
+          raise newException(ValueError, "Duplicate inference resolver")
+        plan.policy.inference = extension.inference
+        plan.policy.commands.add(extension.inferenceControl)
+        plan.policy.features.incl cfgProvider
+        plan.policy.features.incl cfgModel
+      let allowed = extension.workspacePaths
       if allowed.len > 0:
         if cfgWorkspace in plan.policy.features:
           raise newException(ValueError, "Conflicting workspace policies")

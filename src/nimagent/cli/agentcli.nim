@@ -190,9 +190,9 @@ proc cliHelpText*(agentName: string = "NimAgent"): string =
   ## Without an agent instance, only present the common entry point.
   agentName & " - Compiled NimAgent CLI\n  --help   Show controls available for this agent"
 
-proc hasConfigFields(agent: Agent): bool =
+proc hasConfigFields(agent: Agent, channel: ControlMode): bool =
   for feature in ConfigFeature:
-    if agent.canConfigure(feature): return true
+    if agent.canConfigure(feature, channel): return true
   agent.canConfigureEndpoint()
 
 proc terminalSurface(agent: Agent, channel: ControlMode): seq[ControlDeclaration] =
@@ -225,18 +225,18 @@ proc cliHelpText*(agent: Agent): string =
   if agent.allowsGoalControl():
     result.add("\n      --goal                start | show | list | advance | cancel | inform ID TEXT")
   if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
-  if agent.canConfigure(cfgProvider):
+  if agent.canConfigure(cfgProvider, cmArguments):
     result.add("\n      --provider=<kind>     Select an authorized adapter")
     let kinds = agent.controlProviderKinds()
     if kinds.len > 0: result.add("\n  Adapter choices: " & kinds.join(", "))
   result.add(agent.roleSelectionHelp())
-  if agent.canConfigure(cfgModel): result.add("\n  -m, --model=<name>        Select an authorized model")
+  if agent.canConfigure(cfgModel, cmArguments): result.add("\n  -m, --model=<name>        Select an authorized model")
   if agent.canConfigureEndpoint(): result.add("\n      --base-url=<url>      Set an authorized provider endpoint")
   if agent.canConfigure(cfgSecurity): result.add("\n  -s, --security=<on|off|LEVEL>   Set tool security within host policy")
   if agent.canConfigure(cfgExecution): result.add("\n      --mode=<mode>         Select an authorized execution mode")
-  if agent.hasConfigFields(): result.add("\n  -c, --config=<file.json>  Apply permitted settings from a file")
+  if agent.hasConfigFields(cmArguments): result.add("\n  -c, --config=<file.json>  Apply permitted settings from a file")
   let models = agent.controlModels()
-  if models.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
+  if models.len > 0 and (agent.canConfigure(cfgModel, cmArguments) or agent.canConfigure(cfgProvider, cmArguments)):
     result.add("\n  Model choices: " & models.join(", "))
 
 proc defaultCliConfirmation*(
@@ -265,7 +265,7 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
   ## The historical parameter is retained for source compatibility. Host policy always applies.
   discard respectLocks
   agent.requireControl(cmArguments)
-  if opts.configPath.len > 0 and not agent.hasConfigFields():
+  if opts.configPath.len > 0 and not agent.hasConfigFields(cmArguments):
     raise newException(ValueError, "File configuration is disabled by the host")
   let cfg = if opts.configPath.len > 0: loadRuntimeConfig(opts.configPath, useEnv = false) else: newJObject()
   if opts.workspace.len > 0: cfg.setCliField("workspace", %opts.workspace)
@@ -280,7 +280,7 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
     if cfg["provider"].kind != JObject:
       raise newException(ValueError, "configuration.provider expects an object")
     if opts.provider.len > 0:
-      if not agent.canConfigure(cfgProvider): raise newException(ValueError, "Provider selection is fixed by the host")
+      if not agent.canConfigure(cfgProvider, cmArguments): raise newException(ValueError, "Provider selection is fixed by the host")
       cfg["provider"].setCliField("kind", %opts.provider)
       if opts.model.len > 0: cfg["provider"].setCliField("model", %opts.model)
     if opts.baseUrl.len > 0: cfg["provider"].setCliField("baseUrl", %opts.baseUrl)
@@ -317,30 +317,30 @@ proc interactiveHelp(agent: Agent, canResume = false): string =
     ":" & agent.config.model & "\n/help, /quit"
   when NimAgentPlatformPosix: result.add("\n/queue  Lines entered during a run start new turns in FIFO order")
   if canResume: result.add("\n/load ID, /resume ID  Open another saved project session")
-  if agent.canConfigure(cfgModel):
+  if agent.canConfigure(cfgModel, cmInteractive):
     result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
-  if agent.canConfigure(cfgProvider):
+  if agent.canConfigure(cfgProvider, cmInteractive):
     result.add("\n/provider KIND [MODEL]")
     let kinds = agent.controlProviderKinds()
     if kinds.len > 0: result.add("\nAdapter choices: " & kinds.join(", "))
   if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | LEVEL | TOOL LEVEL]  Inspect or change security")
   if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID | inform ID TEXT]")
   if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
-  if agent.hasConfigFields(): result.add("\n/config JSON")
+  if agent.hasConfigFields(cmInteractive): result.add("\n/config JSON")
   result.add(agent.commandsHelp(cmInteractive, "/"))
   let choices = agent.controlModels()
-  if choices.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
+  if choices.len > 0 and (agent.canConfigure(cfgModel, cmInteractive) or agent.canConfigure(cfgProvider, cmInteractive)):
     result.add("\nModel choices: " & choices.join(", "))
 
 proc configureInteractive(agent: Agent, command, argument: string) =
   var cfg = newJObject()
   case command
   of "/config":
-    if not agent.hasConfigFields(): raise newException(ValueError, "Configuration is fixed by the host")
+    if not agent.hasConfigFields(cmInteractive): raise newException(ValueError, "Configuration is fixed by the host")
     try: cfg = parseJson(argument)
     except CatchableError: raise newException(ValueError, "/config expects a JSON object")
   of "/provider":
-    if not agent.canConfigure(cfgProvider): raise newException(ValueError, "Provider selection is fixed by the host")
+    if not agent.canConfigure(cfgProvider, cmInteractive): raise newException(ValueError, "Provider selection is fixed by the host")
     let parts = argument.splitWhitespace(maxsplit = 1)
     if parts.len == 0: raise newException(ValueError, "/provider requires an adapter")
     cfg["provider"] = %*{"kind": parts[0]}
@@ -463,8 +463,37 @@ proc terminalGoal(agent:Agent,args:seq[string],automatic,pause:bool):Future[Json
 
 type SessionSelector = proc(id: string) {.closure.}
 
+type MenuReader = proc(prompt: string, value: var string): bool {.closure.}
+
+proc chooseModel(a: Agent, readInput: MenuReader) =
+  ## A named selection is a complete pair. Never combine unrelated host entries.
+  let models = a.controlModels()
+  let providers = a.controlProviderKinds()
+  let choices = if models.len > 0: models else: providers
+  var input, kind, model: string
+  if choices.len > 0:
+    var page = if models.len > 0: "Modèles autorisés" else: "Fournisseurs disponibles"
+    for i, choice in choices: page.add("\n  " & $(i+1) & "  " & choice)
+    writeCommandOutput(stdout, page & "\n")
+    if not readInput("Numéro (Entrée pour annuler) > ", input) or input.strip.len == 0: return
+    let index = parseInt(input.strip)
+    if index notin 1..choices.len: raise newException(ValueError, "Choix indisponible")
+    if models.len > 0:
+      let pair = models[index-1].split(':', maxsplit = 1)
+      if a.canConfigure(cfgProvider, cmInteractive): kind = pair[0]
+      model = pair[1]
+    else: kind = providers[index-1]
+  if model.len == 0:
+    if not readInput("Identifiant du modèle (Entrée pour annuler) > ", input): return
+    model = input.strip()
+    if model.len == 0: return
+  let cfg = if kind.len > 0: %*{"provider": {"kind": kind, "model": model}}
+            else: %*{"model": model}
+  a.applyRuntimeConfig(cfg, cmInteractive)
+  writeCommandOutput(stdout, "Modèle actif · " & a.provider.providerKind() & " · " & a.provider.resolvedModel() & "\n")
+
 proc editSettings(a: Agent,
-    readInput: proc(prompt: string, value: var string): bool {.closure.}) {.async.} =
+    readInput: MenuReader) {.async.} =
   ## Own stdin only at an idle TUI prompt, never during a run or an approval.
   ## The numbered menu dispatches the same typed declaration as a direct command.
   while true:
@@ -473,6 +502,10 @@ proc editSettings(a: Agent,
     var page = "\nRéglages · " & $a.detailLevel
     for i, item in items:
       page.add("\n  " & $(i+1) & "  " & item.label & "  [" & item.value & "]")
+    let selectModel = a.provider != nil and (a.canConfigure(cfgModel, cmInteractive) or a.canConfigure(cfgProvider, cmInteractive))
+    if selectModel:
+      page.add("\n  " & $(items.len+1) & "  Fournisseur et modèle  [" &
+        a.provider.providerKind() & " · " & a.provider.resolvedModel() & "]")
     writeCommandOutput(stdout, page & "\n  0  Retour\n")
     var input = ""
     if not readInput("Choix > ", input): return
@@ -481,6 +514,11 @@ proc editSettings(a: Agent,
     var index: int
     try: index = parseInt(input)
     except ValueError: index = 0
+    if selectModel and index == items.len+1:
+      try: a.chooseModel(readInput)
+      except ValueError, RequestOptionsUnsupportedError:
+        writeCommandOutput(stdout, "Réglage refusé · " & getCurrentExceptionMsg().splitLines()[0] & "\n")
+      continue
     if index < 1 or index > items.len:
       echo "Choisissez un numéro de la liste."
       continue
@@ -667,7 +705,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       echo "No active interruptible run."
       continue
     if line in ["/help", "/model", "/models"]:
-      if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
+      if line != "/help" and not agent.canConfigure(cfgModel, cmInteractive) and not agent.canConfigure(cfgProvider, cmInteractive):
         echo "Configuration refused: model selection is fixed"
       else: echo agent.interactiveHelp(selectSession != nil)
       continue

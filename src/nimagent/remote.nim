@@ -43,10 +43,27 @@ method install(binding: Companion, a: Agent): seq[ControlDeclaration] =
   a.requireControl(cmRemote)
   @[]
 
-proc fullConsole*(providers: static[set[ConsoleProvider]] = {low(ConsoleProvider)..high(ConsoleProvider)}): ControlModule =
-  ## Build companion adapters only. The agent's provider and permissions are unchanged.
+proc inferenceSelector(): ControlDeclaration =
+  proc current(a: Agent): string =
+    if a.activeInference.len > 0: "console/" & a.activeInference else: "agent"
+  declareControl[string]("inference", "Lieu d’inférence", {cmRemote},
+    proc(a: Agent, value: string, channel: ControlMode): Future[string] {.async.} =
+      await a.switchInference(if value == "agent": "" else: value[8..^1])
+      return "Inférence · " & current(a) & " · " & a.provider.resolvedModel(),
+    accepts = proc(value: string): bool =
+      value == "agent" or (value.startsWith("console/") and value.len in 9..56 and
+        value[8..^1].allCharsInSet(IdentChars + {'-'})),
+    permitted = proc(a: Agent): bool = a.canSwitchInference()
+  ).asSetting(dlSimple, current, handlerRecordsReceipt = true, liveRemote = true)
+
+proc fullConsole*(providers: static[set[ConsoleProvider]] = {low(ConsoleProvider)..high(ConsoleProvider)},
+    inference = InferenceResolver()): ControlModule =
+  ## Build companion adapters. Delegation needs a separate, explicit host attachment.
   static: doAssert providers != {}, "Select at least one console provider"
   let spec = Companion(label: "Console complète")
+  if inference.resolve != nil:
+    spec.inference = inference
+    spec.inferenceControl = inferenceSelector()
   when defined(nimagentBundle):
     const markers = block:
       var output = ""
@@ -124,7 +141,19 @@ proc inventory(a: Agent): JsonNode =
     "model": (if a.provider == nil: "" else: a.provider.resolvedModel()),
     "provider": (if a.provider == nil: "" else: a.provider.providerKind())}
   when NimAgentWithRag: result["vector"] = %(a.vectorMemory != nil)
-  for alias in a.config.control.get.selectionNames: result["models"].add(%alias)
+  let policy = a.config.control.get
+  result["choices"] = newJArray()
+  for i, alias in policy.selectionNames:
+    let p = policy.selections[i]
+    result["models"].add(%alias)
+    if a.canConfigure(cfgProvider, cmRemote) or (a.canConfigure(cfgModel, cmRemote) and
+        p.providerKind() == a.provider.providerKind()):
+      result["choices"].add(%*{"name": alias, "provider": p.providerKind(), "model": p.resolvedModel()})
+  if a.canSwitchInference():
+    let direct = a.localInference()
+    result["direct"] = %*{"provider": direct.providerKind(), "model": direct.resolvedModel()}
+    result["profile"] = %a.activeInference()
+    result["profiles"] = %policy.inference.profiles
 
 proc interactiveGrant*(calibration = false): OperatorGrant =
   ## Explicit opt-in to model calls, projected output and cooperative interruption.
@@ -138,16 +167,21 @@ proc modelSelector(providers: seq[NamedProvider]): ControlDeclaration =
   for entry in providers: names.add(entry.name)
   proc current(a: Agent): string =
     for entry in providers:
-      if entry.provider == a.provider: return entry.name
+      if entry.provider == a.provider or entry.provider.sameModelSelection(a.provider): return entry.name
   var item = declareControl[string]("model-choice", "Modèle autorisé", {cmRemote},
     proc(a: Agent, name: string, channel: ControlMode): Future[string] {.async.} =
       let selected = providers[names.find(name)].provider
       a.prepareSetting(channel, "model-choice", current(a), name)
-      a.applyRuntimeConfig(%*{"provider": {"kind": selected.providerKind(),
-        "model": selected.resolvedModel()}}, channel)
+      if a.canConfigure(cfgProvider, channel):
+        a.applyRuntimeConfig(%*{"provider": {"kind": selected.providerKind(),
+          "model": selected.resolvedModel()}}, channel)
+      elif selected.providerKind() == a.provider.providerKind():
+        a.applyRuntimeConfig(%*{"model": selected.resolvedModel()}, channel)
+      else:
+        raise newException(ValueError, "Provider is locked")
       return "Modèle actif = " & current(a),
     accepts = proc(name: string): bool = name in names,
-    permitted = proc(a: Agent): bool = a.canConfigure(cfgProvider))
+    permitted = proc(a: Agent): bool = a.canConfigure(cfgProvider, cmRemote) or a.canConfigure(cfgModel, cmRemote))
   item.choices = names
   item.asSetting(dlDetailed, current, handlerRecordsReceipt = true, liveRemote = true)
 

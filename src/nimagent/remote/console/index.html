@@ -50,6 +50,14 @@
     </div>
     <div id="agentState" class="actions"><span id="runState"></span><code id="session"></code><button id="release" hidden>Libérer le contrôle</button></div>
   </div>
+  <section class="panel" id="inferenceBox" hidden aria-label="Inférence">
+    <div><small>INFÉRENCE ACTIVE</small><strong id="activeInference"></strong></div>
+    <label>Exécuter sur<select id="inferenceSource"></select></label>
+    <label>Fournisseur<select id="inferenceProvider"></select></label>
+    <label>Modèle<select id="inferenceModel"></select></label>
+    <button class="primary" id="applyInference">Appliquer</button>
+    <span id="inferenceHint" role="status"></span>
+  </section>
   <section id="agent" hidden>
     <div class="columns">
       <div>

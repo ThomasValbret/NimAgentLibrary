@@ -10,6 +10,7 @@ function makePanel(host, agent, tab) {
   let hello = null, after = 0, nextRequest = 0, active = 0, pending = false, approval = null;
   let working = false, timer, heartbeat, closed = false, signature = "", latest = null;
   let lastReceipt = 0, mode = "agent", previousMode = "agent", traceStart = 0;
+  let switching = null;
   let sampling = null, inventory = routes.control?.info?.inventory;
   const privacyNames = {anonymous:"Anonyme",summary:"Résumé",actions:"Actions",detailed:"Détaillé"};
   const monitor = makeMonitor($, () => routes.trace, instance, primary.session);
@@ -43,7 +44,7 @@ function makePanel(host, agent, tab) {
       } else field.textContent = value;
       $("inventory").append(element("dt",label),field);
     }
-    text("runModel",inventory?.model || "Session");
+    text("runModel",[inventory?.profile,inventory?.model].filter(Boolean).join(" · ") || "Session");
     text("privacyInfo","Niveau actuel · " + (privacyNames[inventory?.recording] || "Défini par l’hôte"));
   }
 
@@ -125,6 +126,7 @@ function makePanel(host, agent, tab) {
     show("noActions",hello && !c.turn && !c.controls.length);
     text("runState",active ? "Demande " + active + " en cours" : pending ? "Intervention en attente" :
       connected ? "Contrôle actif" : "Consultation");
+    inference(hello && latest,readonly,mode !== "telemetry");
     tester.sync(readonly || !canTest || !connected,inventory?.recording === "anonymous");
     updateNav();
   }
@@ -168,7 +170,7 @@ function makePanel(host, agent, tab) {
   async function release() {
     clearTimeout(timer);
     const connection = hello?.connection;
-    hello = latest = approval = null;
+    switching = hello = latest = approval = null;
     active = 0;
     pending = false;
     signature = "";
@@ -194,7 +196,7 @@ function makePanel(host, agent, tab) {
     try { await fn(); }
     catch {
       tester.end("Connexion interrompue. Vérifiez le dernier reçu.");
-      hello = approval = latest = null;
+      switching = hello = approval = latest = null;
       active = 0;
       pending = false;
       notice("Contrôle indisponible. Aucune commande renvoyée. Vérifiez le dernier reçu et la liaison.");
@@ -232,6 +234,14 @@ function makePanel(host, agent, tab) {
         renderSettings(data);
       }
       displayReceipt(data.lastReceipt);
+      if (switching && !active && data.lastReceipt?.request === switching.request) {
+        const {target} = switching;
+        switching = null;
+        if (data.lastReceipt.status === "returned" && data.inventory && (data.inventory.profile || "") === target) {
+          if (!await relay.commit(target))
+            notice("Modèle changé sur l’agent. Vérifiez le relais dans la fiche avant le prochain tour.");
+        } else notice("Changement refusé. Vérifiez le modèle actif et les contraintes de contexte.");
+      }
       if (data.gap) notice("Événements de contrôle manquants. Vérifiez le dernier reçu.");
     },true).finally(() => { heartbeat = null; });
   }
@@ -334,7 +344,7 @@ function makePanel(host, agent, tab) {
     const options = [];
     for (const row of rows) {
       const entry = controls.find(e => e.id === row.id);
-      if (!entry) continue;
+      if (!entry || ["inference","model-choice"].includes(row.id)) continue;
       if (row.id === "recording" || row.id.endsWith("-folder")) {
         options.push({...entry,value:row.value});
         continue;
@@ -364,7 +374,7 @@ function makePanel(host, agent, tab) {
     $("command").replaceChildren();
     $("shortcuts").replaceChildren();
     for (const entry of controls) {
-      if (rows.some(row => row.id === entry.id) || entry.id === "backup-now") continue;
+      if (rows.some(row => row.id === entry.id) || ["backup-now","inference","model-choice"].includes(entry.id)) continue;
       option($("command"),entry.id,entry.description);
       if (["settings","activity"].includes(entry.id)) $("shortcuts").append(
         button(entry.id === "settings" ? "État de l’agent" : "Activité récente",() => command("control",{control:entry.id,text:""})));
@@ -382,7 +392,19 @@ function makePanel(host, agent, tab) {
   }
 
   $("editNetwork").onclick = () => editNetwork(agent);
-  const relay = makeRelay($,agent,() => locked());
+  const relay = makeRelay($,agent,() => locked(),sync);
+  const inference = makeInference($,relay,item => exclusive(async () => {
+    if (!hello || active || pending || tester.running) return;
+    const target = item.source === "console" ? item.name : "";
+    if (target && !await relay.prepare(target)) {
+      notice("Profil indisponible. Vérifiez la clé dans la fiche.");
+      return;
+    }
+    const text = item.control === "model-choice" ? item.name : target ? "console/" + target : "agent";
+    const request = nextRequest;
+    await submit("control",{control:item.control,text});
+    if (active === request && item.source !== "fixed" && (target || inventory?.profile)) switching = {request,target};
+  }));
   $("acquire").onclick = () => exclusive(connect);
   $("release").onclick = () => exclusive(async () => {await release(); display("agent"); renderInventory();});
   $("overviewBtn").onclick = () => open("agent");

@@ -29,6 +29,40 @@ proc sum(a: Agent): ToolDispatchResult =
   waitFor a.dispatchToolCall(call, "Sum", a.journal.newRunId())
 
 suite "progressive composition":
+  when NimAgentWithOllama:
+    test "local model changes require only an adjustable terminal, without remote access":
+      let a = newAgent(model = ollama("alpha"), modules = [tui(), cli()])
+      check not a.allowsControl(cmRemote)
+      check "--provider" in a.cliHelpText()
+      discard a.configureFromCli(@["--provider=ollama", "--model=beta", "--prompt=unused"])
+      check a.provider.resolvedModel() == "beta"
+      a.applyRuntimeConfig(%*{"model": "gamma"}, cmInteractive)
+      check a.provider.resolvedModel() == "gamma"
+      when NimAgentWithLMStudio:
+        discard a.configureFromCli(@["--provider=lmstudio", "--model=delta", "--prompt=unused"])
+        check a.provider.providerKind() == "lmstudio" and a.provider.resolvedModel() == "delta"
+        a.applyRuntimeConfig(%*{"provider": {"kind": "ollama", "model": "alpha"}}, cmInteractive)
+        check a.provider.providerKind() == "Ollama" and a.provider.resolvedModel() == "alpha"
+      let local = newAgent(model = ollama("alpha"), modules = [cli(settings = false), tui()])
+      check "--provider" notin local.cliHelpText()
+      expect ValueError: discard local.configureFromCli(@["--model=beta", "--prompt=unused"])
+      local.applyRuntimeConfig(%*{"model": "accepted"}, cmInteractive)
+      check local.provider.resolvedModel() == "accepted"
+      let fixed = newAgent(model = ollama("alpha"), modules = [cli(), tui(settings = false)])
+      expect ValueError: fixed.applyRuntimeConfig(%*{"model": "beta"}, cmInteractive)
+      check not fixed.canConfigure(cfgModel, cmInteractive)
+      let locked = ollama("alpha")
+      locked.lockProvider = true
+      let restricted = newAgent(model = locked, modules = [cli(), tui()])
+      check not restricted.canConfigure(cfgProvider)
+      restricted.applyRuntimeConfig(%*{"model": "beta"}, cmInteractive)
+      check restricted.provider.resolvedModel() == "beta"
+      restricted.provider.lockModel = true
+      expect ValueError: restricted.applyRuntimeConfig(%*{"model": "gamma"}, cmInteractive)
+      let single = newAgent(providers = [(name: "only", provider: ollama("alpha"))], modules = [cli()])
+      expect ValueError: discard single.configureFromCli(@["--model=beta", "--prompt=unused"])
+
+
   test "channel, depth and live host constraints are independent":
     let modules = [memory(7), lifecycle(5, repeatedReads = 4), tui(), cli(),
       planning(allowed = {answerOnly, planFirst})]

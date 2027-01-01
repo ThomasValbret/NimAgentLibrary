@@ -34,7 +34,7 @@ let agent = newAgent(model = ollama(), modules = [
 quit(agent.start())
 ```
 
-Run `./agent --settings` to inspect it without sending a prompt. Omit `cli()` for an interactive-only program, or omit both adapters and use `runSync` in your application. This overload requires an explicit model, named providers or offline mode. It starts with no automatic project grants. [Manuel du terminal et des réglages](docs/guides/composition.fr.md) · [Interface contract](docs/guides/tui.md).
+Run `./agent --settings` to inspect it without sending a prompt. Use `/menu` → **Fournisseur et modèle** between turns, or start a CLI request with `--provider=ollama --model=llama3.2 --prompt="Hello"`. Local choices use installed adapters or the host’s named list, subject to locks. Omit `cli()` for an interactive-only program, or omit both adapters and use `runSync` in your application. This overload requires an explicit model, named providers or offline mode. It starts with no automatic project grants. [Manuel du terminal et des réglages](docs/guides/composition.fr.md) · [Interface contract](docs/guides/tui.md).
 
 ### Control or observe an agent over HTTP or TCP
 
@@ -46,7 +46,7 @@ The fleet opens one tab per agent. Run and calibration use the full width when t
 
 By default the agent opens connections to the control console and telemetry collector independently. Give each route a separate token. `--direction=controller` keeps the controller-initiated layout of earlier builds. `--setup` offers terminal connection settings.
 
-Add `fullConsole()` to the agent’s modules alongside control to build all inference adapters in the companion, or use `fullConsole({cpOpenAI, cpOllama})` for a subset. Inference stays with the agent by default. Only an explicit `relayModel(...)` from `nimagent/remote/relay` delegates requests to a separately authorized and activated GUI relay. The provider key stays in the console’s encrypted vault.
+Add `fullConsole()` to the agent’s modules alongside control to build all inference adapters in the companion, or use `fullConsole({cpOpenAI, cpOllama})` for a subset. Inference starts on the agent. To let the operator [switch between agent and console](docs/guides/remote.fr.md#changer-de-fournisseur-entre-deux-tours), import `nimagent/remote/relay` and use `fullConsole(inference = consoleInference())`. In Run or Tests, choose **Agent** or **Console**, a provider and a model. The same session continues after validation. The console uses named fleet profiles and keeps its provider keys in its encrypted vault. For a fixed relay model use `relayModel(...)`.
 
 [Guide de la flotte et de la télémétrie](docs/guides/remote.fr.md) · [Fleet file](examples/remote/fleet.json) · [Wire contract](docs/architecture/remote-composition.md)
 

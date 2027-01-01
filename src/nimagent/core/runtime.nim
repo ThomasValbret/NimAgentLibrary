@@ -217,6 +217,8 @@ type
     budgetHistoryUnknown: bool
     selectionRestored: bool
     providerLocked: bool
+    directProvider: LLMProvider # Original configured adapter while inference is delegated.
+    inferenceProfile: string
     modelLocked: bool
     forceJson*: bool
     totalUsage*: TokenUsage
@@ -878,6 +880,12 @@ proc canConfigure*(agent: Agent, feature: ConfigFeature): bool =
     return false
   true
 
+proc canConfigure*(agent: Agent, feature: ConfigFeature, channel: ControlMode): bool =
+  if feature in {cfgModel, cfgProvider} and agent.hasControlPolicy and
+      (channel in agent.control.get.fixedSelectionModes or
+       (channel == cmRemote and agent.usesCompiledProviderSelection())): return false
+  agent.allowsControl(channel) and agent.canConfigure(feature)
+
 proc canConfigureEndpoint*(agent: Agent): bool =
   not agent.hasControlPolicy and agent.provider != nil and cfgProvider in agent.allowedRuntimeConfigs and
     not agent.modelLocked and (agent.provider == nil or not agent.provider.lockModel)
@@ -967,7 +975,8 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
     if required > computeUsableInputBudget(candidate, limit, agent.config.contextBudget):
       raise newException(ValueError, "provider context capacity cannot hold indispensable history/tools; choose a larger context window. History was preserved.")
 
-proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = false) =
+proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = false,
+    profile = "") =
   ## Atomic at an idle session boundary. Does not probe the network or replay tools.
   checkProviderChange(agent, candidate)
   let previous = agent.provider
@@ -988,17 +997,54 @@ proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = fals
   let modelLocked = agent.modelLocked or candidate.lockModel or
     (previous != nil and previous.lockModel)
   if agent.journal != nil:
+    let attrs = %*{"fromProvider": (if previous == nil: "offline" else: previous.providerKind()),
+      "toProvider": candidate.providerKind(), "model": candidate.resolvedModel(), "phase": "prepared"}
+    if agent.inferenceProfile.len > 0: attrs["fromProfile"] = %agent.inferenceProfile
+    if profile.len > 0: attrs["toProfile"] = %profile
     discard agent.journal.emitEvent(kind = jekConfigUpdated,
-      message = "Provider/model transition prepared",
-      attributes = %*{"fromProvider": (if previous == nil: "offline" else: previous.providerKind()),
-        "toProvider": candidate.providerKind(), "model": candidate.resolvedModel(), "phase": "prepared"})
+      message = "Provider/model transition prepared", attributes = attrs)
   agent.persistSelection(candidate, providerLocked, modelLocked)
   agent.providerLocked = providerLocked
   agent.modelLocked = modelLocked
+  if profile.len == 0: agent.directProvider = nil
+  elif agent.directProvider == nil: agent.directProvider = previous
+  agent.inferenceProfile = profile
   agent.provider = candidate
   agent.offline = false
   agent.config.model = candidate.resolvedModel()
   agent.session.providerPosts.parent = (if candidate.sendRegistry == agent.session.providerPosts: nil else: candidate.sendRegistry)
+
+proc canSwitchInference*(agent: Agent): bool =
+  if not agent.allowsControl(cmRemote) or agent.offline or agent.provider == nil: return false
+  let policy = agent.control.get
+  policy.inference.resolve != nil and cmRemote notin policy.fixedSelectionModes and
+    {cfgProvider, cfgModel} <= (agent.allowedRuntimeConfigs * policy.features) and
+    not (agent.modelLocked or agent.providerLocked or agent.provider.lockModel or agent.provider.lockProvider)
+
+proc activeInference*(agent: Agent): string = agent.inferenceProfile
+
+proc localInference*(agent: Agent): LLMProvider =
+  if agent.directProvider != nil: agent.directProvider else: agent.provider
+
+proc switchInference*(agent: Agent, profile: string): Future[void] {.async.} =
+  ## Resolve an approved alias at an idle boundary. Never ship a local credential
+  ## or replace the active adapter before validation, journal and storage succeed.
+  agent.requireControl(cmRemote)
+  agent.requireModuleIdle()
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  if not agent.canSwitchInference():
+    raise newException(ValueError, "Inference selection is locked")
+  if profile.len == 0:
+    if agent.directProvider != nil: agent.updateProvider(agent.directProvider)
+    return
+  let source = agent.control.get.inference
+  if profile.len > 48 or not profile.allCharsInSet(IdentChars + {'-'}) or
+      (source.profiles.len > 0 and profile notin source.profiles):
+    raise newException(ValueError, "Profile not permitted")
+  let candidate = await source.resolve(profile)
+  if not agent.canSwitchInference(): raise newException(ValueError, "Inference selection is locked")
+  agent.updateProvider(candidate, profile = profile)
 
 type ProviderSelection = tuple[provider: LLMProvider, modelOnly: bool]
 
@@ -1024,6 +1070,9 @@ proc providerChoice(agent: Agent, providerId, model, baseUrl, apiKey: string): P
     if not agent.canConfigure(cfgProvider): raise newException(ValueError, "provider choice is locked")
     if not agent.usesCompiledProviderSelection():
       return (agent.admittedSelection(providerId, model), false)
+  if agent.directProvider != nil and selectionKind(agent.directProvider.providerKind()) == selectionKind(providerId):
+    if model == agent.directProvider.resolvedModel(): return (agent.directProvider, false)
+    return (agent.directProvider.copyWithModel(model), false)
   if providerId.toLowerAscii() notin availableProviders():
     raise newException(ValueError, "provider '" & providerId & "' is unknown or its adapter is absent in this compilation; available: " & availableProviders().join(", "))
   var candidate: LLMProvider
@@ -1167,9 +1216,11 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded) =
   if config == nil or config.kind != JObject:
     raise newException(ValueError, "runtime configuration expects a JSON object.")
 
-  if channel == cmRemote and agent.usesCompiledProviderSelection() and
-      (config.hasKey("model") or config.hasKey("provider")):
-    raise newException(ValueError, "Remote provider/model choice requires an explicit host selection list")
+  if agent.hasControlPolicy and (config.hasKey("model") or config.hasKey("provider")):
+    if channel in agent.control.get.fixedSelectionModes:
+      raise newException(ValueError, "Provider/model selection is disabled for this interface")
+    if channel == cmRemote and agent.usesCompiledProviderSelection():
+      raise newException(ValueError, "Remote provider/model choice requires an explicit host selection list")
 
   if config.hasKey("securityLevel"):
     raise newException(ValueError, "configuration.securityLevel is not a global Agent setting; use toolSecurity with explicit per-tool levels and cfgSecurity.")

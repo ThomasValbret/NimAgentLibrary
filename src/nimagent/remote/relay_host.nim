@@ -1,5 +1,5 @@
 ## Compiled only into a controller built with --relay.
-import std/[asyncdispatch, json, os, strutils, options]
+import std/[asyncdispatch, json, os, strutils, options, monotimes, times]
 import ../providers/base
 import ../utils/http_compat
 const
@@ -26,7 +26,8 @@ type
     cap, context: int
   Relay = ref object
     profiles: seq[Profile]
-    active: string
+    active, proposed: string
+    deadline: MonoTime
     cipher: SecretCipher
     busy: bool
     listener: Listener
@@ -71,14 +72,21 @@ proc manage(r: Relay, action: string, data: JsonNode): JsonNode =
   if r.busy: refuse()
   if action == "relay-stop" and data.len == 0:
     r.active = ""
+    r.proposed = ""
   else:
     let p = r.profile(data{"name"}.getStr)
-    if action == "relay-enable" and data.len == 1:
+    if action in ["relay-prepare", "relay-enable"] and data.len == 1:
       # Verify the envelope and binding before accepting any agent request.
       if p.keyName.len > 0:
         var value = r.source(p)()
         for i in 0..<value.len: value[i] = '\0'
-      r.active = p.name
+      if action == "relay-prepare":
+        # Permit a metadata check only. Keep the current generation route on rejection.
+        r.proposed = p.name
+        r.deadline = getMonoTime() + initDuration(seconds = 30)
+      else:
+        r.active = p.name
+        r.proposed = ""
     elif action == "relay-store" and data.len == 2 and r.active.len == 0 and p.keyName.len > 0:
       var secret = data{"secret"}.getStr()
       data["secret"] = newJNull()
@@ -94,11 +102,19 @@ proc manage(r: Relay, action: string, data: JsonNode): JsonNode =
     else: refuse()
   r.describe()
 
-proc generate(r: Relay, payload: JsonNode): Future[JsonNode] {.async.} =
-  if r.busy or r.active.len == 0: refuse()
+proc inference(r: Relay, action: string, payload: JsonNode): Future[JsonNode] {.async.} =
+  if r.busy: refuse()
+  if action == "profile":
+    let p = r.profile(payload{"name"}.getStr)
+    if p.name != r.active and (p.name != r.proposed or getMonoTime() > r.deadline): refuse()
+    return %*{"name": p.name, "family": p.family, "model": p.model,
+      "maxTokens": p.cap, "contextTokens": p.context}
+  if action != "generate" or r.active.len == 0: refuse()
   let p = r.profile(r.active)
+  if payload.hasKey("profile") or payload.hasKey("family"):
+    if payload{"profile"}.getStr != p.name or payload{"family"}.getStr != p.family: refuse()
   for key in payload.keys:
-    if key notin ["model", "messages", "tools", "schema", "schemaName", "forceJson", "maxTokens",
+    if key notin ["profile", "family", "model", "messages", "tools", "schema", "schemaName", "forceJson", "maxTokens",
         "timeoutMs", "temperature", "topP", "stop", "completionLimit"]: refuse()
   if payload{"model"}.getStr != p.model or payload{"messages"} == nil or
       payload["messages"].kind != JArray or payload["messages"].len notin 1..1024: refuse()
@@ -221,9 +237,10 @@ proc withRelay*(endpoint: ConsoleEndpoint, spec: JsonNode, peer: RemotePeer): Co
   result.start = proc() =
     endpoint.start()
     r.listener = listenForInference(peer,
-      proc(action: string, payload: JsonNode): Future[JsonNode] = r.generate(payload))
+      proc(action: string, payload: JsonNode): Future[JsonNode] = r.inference(action, payload))
   result.detach = proc() =
     r.active = ""
+    r.proposed = ""
     if r.listener != nil: r.listener.close()
     endpoint.detach()
   result.invokeAsync = proc(action: string, payload: JsonNode): Future[JsonNode] {.async.} =

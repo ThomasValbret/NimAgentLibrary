@@ -99,7 +99,23 @@ of that feed. Neither can replace durable state or replay an operation.
 
 A third, independent, agent-initiated `inference` route is available only
 when explicitly compiled and configured. It uses the two-exchange protocol
-above, accepts only `generate` and never exposes control or telemetry.
+above, accepts `profile` and `generate`, and never exposes control or telemetry.
+The optional `consoleInference()` resolver attaches to the host policy. The
+`inference` control accepts `agent` or `console/<alias>`. The console checks
+the credential envelope and permits a metadata lookup for 30 seconds with
+`relay-prepare`. That lookup returns only the profile name, family, model,
+context size and output cap over the authenticated inference route.
+The current generation profile remains active during validation.
+
+The agent acquires the session guard, checks locks, capabilities and history
+and uses the standard journal and selection ledger. Only after a matching
+successful receipt does the browser enable the new relay profile or stop
+the previous one on return. A disconnect can leave the two sides out of
+sync. Delegated generation checks the selected alias, family and model
+against the enabled profile and fails closed on mismatch. The operator
+can reapply the selection. No automatic retry or fallback is performed.
+The fixed `relayModel` path retains its original model-only wire format.
+
 The agent reserves the send before delegating, never retries the call
 and keeps tool execution, journal and effect decisions. The trusted local
 console receives model inputs, selects an enabled host profile, uses a
