@@ -41,7 +41,7 @@ proc main() =
     quit("Usage: operator_integration tui|cli|trace|control|both [CLI flags]")
   let remote=mode in ["control","both"]
   let channels=if remote: {cmRemote} else: operatorChannels
-  var cfg=defaultConfig()
+  var cfg=baseConfig()
   cfg.enableTracing=false
   if mode!="trace":
     cfg.control=some(ControlPolicy(modes:channels,terminalInterrupt:not remote,

@@ -34,7 +34,8 @@ proc append(f:TraceFeed,ev:JournalEvent,mode:DiagnosticExportMode) =
 
 proc newTraceFeed*(journal:ExecutionJournal,sessionId:string,
     kinds:set[JournalEventKind]={},fullKinds:set[JournalEventKind]={},
-    capacity=128,maxRecordBytes=65536,maxRetainedBytes=1_048_576):TraceFeed =
+    capacity=128,maxRecordBytes=65536,maxRetainedBytes=1_048_576,
+    accept: proc(kind: JournalEventKind): bool {.closure.} = nil):TraceFeed =
   ## Empty kinds selects all event kinds. Empty fullKinds exports metadata only.
   ## Nonempty fullKinds opts in to full journal payload for those exact kinds.
   ## This is a future-event feed; historical replay remains host-owned.
@@ -46,9 +47,12 @@ proc newTraceFeed*(journal:ExecutionJournal,sessionId:string,
     maxRecordBytes:maxRecordBytes,maxRetainedBytes:maxRetainedBytes)
   f.subscription=journal.subscribeListener(proc(ev:JournalEvent) =
     if f.closed or ev.sessionId!=sessionId or (kinds != {} and ev.kind notin kinds): return
+    if accept != nil and not accept(ev.kind): return
     f.append(ev,if ev.kind in fullKinds:demFull else:demMetadata),
     if fullKinds == {}:opPresentation else:opFull)
   f
+
+proc latestSequence*(f:TraceFeed):int64 = f.sequence
 
 proc readTrace*(f:TraceFeed,after:int64,limit=32,maxBatchBytes=262144):JsonNode =
   ## Non-destructive read; the host decides where the returned copy goes.

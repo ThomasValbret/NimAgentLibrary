@@ -8,7 +8,7 @@ import nimagent/utils/async_compat
 
 let mode=if paramCount()==0: "both" else: paramStr(1)
 if mode notin ["trace","control","both"]: quit("Use trace, control or both.")
-var cfg=defaultConfig()
+var cfg=baseConfig()
 if mode!="trace":
   cfg.control=some(ControlPolicy(modes:{cmRemote},commands: @[
     declareQuery("status","Example status",{cmRemote},proc(a:Agent):string="Local example; no model configured")]))
@@ -22,6 +22,9 @@ if mode!="control":
 if mode!="trace":
   l=newOperatorLink(a,OperatorGrant(controls: @["status"],allowText:true))
   endpoints.add(controlConsoleEndpoint("control","Example controller",l))
+for endpoint in endpoints.mitems:
+  endpoint.agentId = "example"
+  endpoint.label = "Exemple local"
 let c=startBrowserConsole(endpoints)
 stderr.writeLine("Local URL: " & c.consoleUrl())
 stderr.writeLine("Temporary access token (enter into the page; do not share): " & c.accessToken())

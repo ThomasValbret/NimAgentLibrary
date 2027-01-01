@@ -1,0 +1,68 @@
+/* Scoped to the local panel, including when a host embeds other GTK windows. */
+#nimagent {
+  background: @bg@;
+  color: @fg@;
+  font: 11pt "Cantarell", "Segoe UI", sans-serif;
+}
+#nimagent #summit { background: #151d2b; }
+#nimagent #name { color: #fff1d9; font-size: 19pt; font-weight: 700; }
+#nimagent #wordmark { color: #edc47e; font-size: 8.5pt; letter-spacing: 2px; font-weight: bold; }
+#nimagent #heading { color: #c3ccde; font-size: 10pt; }
+#nimagent #status { color: @note@; font-size: 10pt; padding: 2px 3px 1px; }
+#nimagent button, #nimagent entry {
+  background: @control@;
+  border: 1px solid @edge@;
+  border-radius: 7px;
+  box-shadow: none;
+  padding: 6px 13px;
+  min-height: 23px;
+  color: @fg@;
+  text-shadow: none;
+  caret-color: @accent@;
+}
+#nimagent button { font-weight: 600; }
+#nimagent button:hover { background: @active@; border-color: @accent2@; }
+#nimagent button:active { background: @tint@; }
+#nimagent button:disabled, #nimagent entry:disabled { color: @muted@; }
+#nimagent button:focus, #nimagent entry:focus {
+  outline: none; border-color: @accent2@; box-shadow: inset 0 0 0 1px @accent2@;
+}
+#nimagent #nav { padding: 0 0 2px; }
+#nimagent #nav button { background: none; color: @note@; padding: 6px 6px; font-size: 10pt; border-color: transparent; }
+#nimagent #nav button:hover { color: @fg@; background: @active@; }
+#nimagent #nav button:disabled {
+  color: @fg@; background: @active@; border-color: @accent2@;
+  box-shadow: inset 0 -2px @accent@; opacity: 1;
+}
+#nimagent #nav #activity { background: @control@; color: @accent@; border-color: @edge@; }
+#nimagent #nav #activity:hover { background: @active@; }
+#nimagent combobox button { font-weight: normal; }
+#nimagent combobox arrow { color: @accent2@; }
+#nimagent entry { background: @well@; }
+#nimagent entry placeholder { color: @muted@; }
+#nimagent entry selection, #nimagent text selection { background: #535e98; color: white; }
+#nimagent #prompt { font-size: 11.5pt; padding: 10px 15px; }
+#nimagent #send, #nimagent #key { background: @accent@; border-color: @accent@; color: @onAccent@; font-weight: bold; padding: 6px 22px; }
+#nimagent #send:hover, #nimagent #key:hover { background: shade(@accent@,1.08); }
+#nimagent #send.stopping { color: @onAccent@; background: @danger@; border-color: @danger@; }
+#nimagent #send:focus, #nimagent #key:focus { box-shadow: inset 0 0 0 2px #2c3457; }
+#nimagent #send:disabled, #nimagent #key:disabled { background: #524d46; color: #e7dac6; border-color: #75654e; }
+#nimagent #apply, #nimagent #change { background: @tint@; color: @fg@; border-color: @accent2@; }
+#nimagent #apply:hover, #nimagent #change:hover { background: @tint@; }
+#nimagent #surface { border: 1px solid @edge@; border-radius: 10px; padding: 5px; background: @panel@; }
+#nimagent #surface textview, #nimagent #surface text { color: @fg@; background: @panel@; font-size: 11.5pt; }
+#nimagent #surface.console, #nimagent #surface.console textview, #nimagent #surface.console text {
+  background: @well@; color: @fg@; font: 10.5pt "Cascadia Mono", "DejaVu Sans Mono", monospace;
+}
+#nimagent #surface scrollbar { background: transparent; }
+#nimagent #surface scrollbar slider { background: #586986; border-radius: 4px; min-width: 6px; }
+
+#nimagent #nav button image { margin-right: 3px; }
+#nimagent #nav button:focus { border-color: @accent2@; }
+#nimagent #summit button { background: #232c41; border-color: #46516a; color: #ece5da; }
+#nimagent #summit button:hover { background: #34425e; }
+#nimagent #summit arrow { color: #edc47e; }
+#nimagent.indigo button, #nimagent.indigo entry, #nimagent.indigo #surface { border-radius: 3px; }
+#nimagent.papier button, #nimagent.papier entry { border-radius: 12px; }
+#nimagent.papier #surface { border-radius: 14px; }
+#nimagent #surface text selection { background: #535e98; color: white; }

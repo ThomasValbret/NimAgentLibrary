@@ -1,7 +1,7 @@
 ## Dedicated synchronous local terminal input. Never uses linenoise, stdin
 ## stdio buffering, ordinary command dispatch, history or the active-run inbox.
 import ../utils/platform
-import ../controls/declarations
+import ../controls/secure_input
 
 when NimAgentPlatformPosix or NimAgentPlatformWindows:
   {.emit:"""

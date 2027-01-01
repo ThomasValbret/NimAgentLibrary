@@ -18,7 +18,7 @@ proc writeToolPreview*(output: File, name, reply: string) =
     output.writeLine(escape(line, "", ""))
   if preview.len > 4096: output.writeLine("[terminal preview truncated]")
 
-proc writeCommandOutput*(output: File, chunk: string) =
+proc printableOutput*(chunk: string): string =
   ## Keep printable UTF-8 intact. Escape terminal controls and malformed bytes,
   ## including incomplete characters at a pipe read boundary.
   var visible = newStringOfCap(chunk.len)
@@ -40,5 +40,8 @@ proc writeCommandOutput*(output: File, chunk: string) =
             continue
       visible.add("\\x" & toHex(ord(c), 2))
       inc i
-  output.write(visible)
+  result = visible
+
+proc writeCommandOutput*(output: File, chunk: string) =
+  output.write(printableOutput(chunk))
   output.flushFile()

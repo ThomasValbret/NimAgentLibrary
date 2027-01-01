@@ -5,6 +5,7 @@
 ## `RuntimeConfig`, environment helpers, and API key / local host resolution.
 
 import ../providers/base
+import ../utils/async_compat
 import ./features
 export features
 import std/[os, strutils, json, options]
@@ -41,7 +42,7 @@ type
     cfgExecution  ## Allows updating execution mode at runtime
 
   ControlMode* = enum
-    cmEmbedded, cmArguments, cmInteractive, cmRemote ## Explicit experimental host-granted channel
+    cmEmbedded, cmArguments, cmInteractive, cmRemote, cmGraphical ## Explicit local GUI is separate from the terminal.
 
   ControlBinding* = ref object of RootObj
     ## The implementation remains in the optional module that supplies the control.
@@ -77,6 +78,11 @@ type
   NamedProvider* = tuple[name: string, provider: LLMProvider]
     ## A name for an existing configured adapter, not another provider constructor.
 
+  InferenceResolver* = object
+    ## Empty profiles admit the console's configured catalogue. Only aliases are public.
+    profiles*: seq[string]
+    resolve*: proc(profile: string): Future[LLMProvider] {.closure.}
+
   ControlPolicy* = object
     modules*: seq[ControlModule]
     commands*: seq[ControlDeclaration]
@@ -88,6 +94,8 @@ type
     selections*: seq[LLMProvider]
     selectionNames*: seq[string] ## Optional parallel aliases for host selections.
     allowCompiledProviderSelection*: bool ## Local ordinary profile only; never overrides an explicit selection list.
+    fixedSelectionModes*: set[ControlMode] ## Interfaces explicitly built without settings.
+    inference*: InferenceResolver
     localConfirmation*: bool ## Permit the explicitly invoked local terminal to supply its approval callback.
     terminalInterrupt*: bool ## Opt in to cooperative foreground SIGINT handling.
     allowGoals*: bool
@@ -173,7 +181,8 @@ proc effectiveEffortComponents*(config: AgentConfig): set[EffortComponent] =
   if config.budgetAwareEffort: {low(EffortComponent)..high(EffortComponent)}
   else: config.effortComponents
 
-proc defaultConfig*(): AgentConfig =
+proc baseConfig*(): AgentConfig =
+  ## Start with tracing enabled, no automatic workspace tools or control policy.
   AgentConfig(
     normalize: true,
     normalizationLevel: nlEnvelope,
@@ -199,15 +208,18 @@ proc defaultConfig*(): AgentConfig =
 
 const GeneralistAgentPrompt* = "You are a general-purpose assistant and coding agent. Use only declared tools and authorized workspace paths. Inspect before changing files, preserve existing work, verify results against the user's request, and distinguish completed execution from independently verified success. Report missing capabilities and uncertainty; do not invent evidence."
 
-proc buildConfig*(interfaceEnabled = true, interactive = false,
-    workspaceTools = true, modules: openArray[ControlModule] = [],
+const ApplicationWorkspaceTools = NimAgentWithWorkspace and NimAgentWithBuiltinTools
+
+proc applicationConfig*(interfaceEnabled = true, interactive = false,
+    workspaceTools = ApplicationWorkspaceTools,
+    modules: openArray[ControlModule] = [],
     providers: openArray[NamedProvider] = [], providerName = "",
     argumentsEnabled = true, allowProviderChange = true, allowModelChange = true,
     normalize = true, normalizationLevel = nlEnvelope,
     structuredResponseRetries = 0, truncatedResponseRetries = 0): AgentConfig =
   ## Ordinary application profile. A profile is configuration, never a new Agent type.
   ## Interface authority is fixed at assembly; this does not launch a UI.
-  result = defaultConfig()
+  result = baseConfig()
   result.normalize = normalize
   result.normalizationLevel = normalizationLevel
   result.structuredResponseRetries = structuredResponseRetries
@@ -231,6 +243,22 @@ proc buildConfig*(interfaceEnabled = true, interactive = false,
     policy.localConfirmation = true
     policy.terminalInterrupt = interactive
   result.control = some(policy)
+
+proc defaultConfig*(): AgentConfig =
+  ## Compatibility spelling of baseConfig.
+  baseConfig()
+
+proc buildConfig*(interfaceEnabled = true, interactive = false,
+    workspaceTools = ApplicationWorkspaceTools,
+    modules: openArray[ControlModule] = [],
+    providers: openArray[NamedProvider] = [], providerName = "",
+    argumentsEnabled = true, allowProviderChange = true, allowModelChange = true,
+    normalize = true, normalizationLevel = nlEnvelope,
+    structuredResponseRetries = 0, truncatedResponseRetries = 0): AgentConfig =
+  ## Compatibility spelling of applicationConfig, including profile defaults.
+  applicationConfig(interfaceEnabled, interactive, workspaceTools, modules, providers,
+    providerName, argumentsEnabled, allowProviderChange, allowModelChange, normalize,
+    normalizationLevel, structuredResponseRetries, truncatedResponseRetries)
 
 proc validateProviderNames*(cfg: AgentConfig) =
   ## Aliases refer to the existing host selection list. No global registry.

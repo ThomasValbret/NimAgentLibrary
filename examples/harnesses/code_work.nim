@@ -7,10 +7,10 @@ proc codeWorkModules*(root: string, modifiableFiles: seq[string],
     commands: seq[ApprovedCommandSpec] = @[],
     ranking = CatalogueRanking(mode: crmProgressive),
     strategy = esExact, catalogueEditAnchors = false): seq[ControlModule] =
-  @[workspaceModule(root, catalogueRanking = ranking, catalogueEditAnchors = catalogueEditAnchors),
-    workModule(root, modifiableFiles, strategy = strategy, commands = commands)]
+  @[projectSearchModule(root, catalogueRanking = ranking, catalogueEditAnchors = catalogueEditAnchors),
+    projectEditModule(root, modifiableFiles, strategy = strategy, commands = commands)]
 
 when isMainModule:
-  let agent = newAgent(config = buildConfig(interactive = true, workspaceTools = false,
+  let agent = newAgent(config = applicationConfig(interactive = true, workspaceTools = false,
     modules = codeWorkModules("./workspace", @["src/main.py"], catalogueEditAnchors = true)))
   quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))

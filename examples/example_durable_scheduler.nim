@@ -21,7 +21,7 @@ proc onceProcedure(root: string): Procedure =
     else: failCheckOutcome("incomplete"))
 
 proc makeAgent(root: string, storage: StorageBackend): Agent =
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.enableTracing = false
   cfg.workspaceRoot = root
   let tool = Tool(

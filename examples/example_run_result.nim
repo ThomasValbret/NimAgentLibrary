@@ -19,7 +19,7 @@ method generate*(
   )
 
 proc main() =
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.enableTracing = false
   let agent = newAgent("Retention", OfflineProvider(options: defaultGenerationOptions()), config = cfg)
   let reply = agent.runSync("Vérifie la durée de rétention indiquée.")

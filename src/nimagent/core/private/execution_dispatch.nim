@@ -98,6 +98,9 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
 
+  if agent.toolPaused(tc.name):
+    return denyTool("Tool paused by the operator", ekSecurity,
+      diagnosticCode = "tool_forbidden", denialStage = "operator_pause")
   if agent.presentation != nil and path.fromModel:
     let owner = agent.presentationOwner(tc.name)
     if not agent.presentation.allows(owner,tc.name):
@@ -879,17 +882,20 @@ proc prepareBudgetedInferenceContext(
         runId = runId,
         usage = compOutcome.usage,
         message = "Summary v" & $s.version & " covering " & $s.coveredMessageIds.len & " messages",
-        attributes = %*{
+        attributes = agent.withPriceIdentity(agent.provider, Message(usage: compOutcome.usage,
+            servedProvider: compOutcome.servedProvider), %*{
           "summaryId": s.summaryId,
           "version": s.version,
           "coveredTurnIds": s.coveredTurnIds
-        }
+        })
       )
     elif compOutcome.fallbackUsed:
       discard agent.journal.emitEvent(
         kind = jekCompactionFallback, actionId = compId,
         runId = runId,
         usage = compOutcome.usage,
+        attributes = agent.withPriceIdentity(agent.provider, Message(usage: compOutcome.usage,
+            servedProvider: compOutcome.servedProvider), nil),
         message = "Compaction fallback used: " & compOutcome.error
       )
 
@@ -1003,6 +1009,9 @@ proc makeAgentRequestOptions*(
     result = agent.sessionRequestOptions()
     let effort = agent.localPreference("reasoning-effort")
     if effort in agent.provider.reasoningEfforts(): result.reasoningEffort = effort
+    if agent.turnSampling != nil:
+      agent.turnSampling(result)
+      result = agent.sessionRequestOptions(result)
   if clearSchema:
     result.responseSchema = nil
   elif responseSchema != nil:

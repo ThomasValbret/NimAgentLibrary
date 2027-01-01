@@ -1,0 +1,197 @@
+/* Theme colors come from the same compiled palette as GTK and Win32. */
+:root {
+  color-scheme:dark; --radius:10px; --positive:#1c3e3a; --caution:#482e32;
+}
+:root[data-theme=indigo] {--radius:4px; --positive:#1b3d46; --caution:#46323b}
+:root[data-theme=papier] {color-scheme:light; --radius:15px; --positive:#dcf4ea; --caution:#fae3d3}
+:root,:host {
+  --paper:var(--panel); --ink:var(--fg); --sub:var(--note); --soft:var(--active);
+  --mint:var(--good); --warn:var(--danger);
+  color:var(--ink);font:15px/1.5 system-ui,sans-serif;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg)}
+:host {display:block}
+header {background:#151d2b;color:#fff1d9}
+.bar,main {width:min(92%,1400px);margin:auto}
+.bar,nav,.brand,.heading,.actions,.identity,.tabGroup,#agentTabs,.folder,.route {display:flex;align-items:center;gap:.8rem}
+.bar {min-height:108px;gap:1.05rem}
+.brand {font-size:1.45rem;font-weight:700;letter-spacing:-.025em;line-height:1.35;flex-shrink:0}
+.brand svg {width:72px;height:72px}
+.brand small {display:block;color:#edc47e;letter-spacing:.15em;font:700 .77rem/2 system-ui,sans-serif}
+.vista {align-self:end;width:min(34%,468px);flex-shrink:0}
+.vista svg {display:block;width:100%}
+.symbol {width:18px;height:18px;margin-right:.32rem;vertical-align:-.22em;shape-rendering:crispEdges}
+#theme {width:auto;min-width:6.4rem;background:#232c41;color:#f1e7d6;border-color:#516079;color-scheme:dark}
+#theme:hover {background:#323e58}
+@media (max-width:1070px) {.vista {display:none}}
+#status {margin-left:auto;color:#b9e8dc;font-size:.95rem}
+#status::before,.ok::before {content:"";display:inline-block;width:.47rem;height:.47rem;border-radius:100%;background:#21bf93;margin-right:.55rem}
+#disconnectBtn {color:#ebecfa;background:transparent;border-color:#485374}
+main {padding-bottom:3rem}
+nav {border-bottom:1px solid var(--edge);gap:1.1rem;margin-bottom:1.9rem;min-height:66px;flex-wrap:wrap}
+nav button {background:none;border:0;border-bottom:3px solid transparent;padding:1.3rem .1rem;border-radius:0;color:var(--sub)}
+nav button[aria-current=page] {color:var(--accent);border-color:var(--accent)}
+nav button:hover:enabled {background:none;color:var(--accent)}
+nav select {width:auto;max-width:22rem;margin-left:auto}
+#agentTabs {gap:1.2rem;flex-wrap:wrap}
+.tabGroup {gap:.22rem}
+.close {font-size:1.2rem;padding:.1rem .3rem}
+.heading,.folder {justify-content:space-between;flex-wrap:wrap}
+.heading {margin-bottom:1.15rem}
+h1,h2,h3,p,dl,ol,dd {margin:0}
+h1,h2,h3 {letter-spacing:-.035em;line-height:1.25}
+h1 {font-size:clamp(1.7rem,3vw,2.2rem);margin-top:.2rem}
+h2 {font-size:1.18rem}
+h3 {font-size:1.03rem;margin:.9rem 0}
+p,dt,.identity span,.sub {color:var(--sub);font-size:.92rem}
+p {margin:.75rem 0}
+small,code,time,pre,#controlEvents {font: .85rem/1.5 ui-monospace,monospace}
+small {font-size:.76rem;letter-spacing:.045em;font-weight:620;color:var(--sub)}
+section,div,aside,form,details {min-width:0}
+h1,h2,p,dd,code,small,pre,span,strong,label {overflow-wrap:anywhere}
+button,select,textarea,input {border:1px solid var(--edge);background:var(--control);padding:.63rem .82rem;border-radius:var(--radius);color:var(--ink);font:inherit;font-size:.92rem;max-width:100%}
+input,textarea,select {width:100%;min-width:0}
+textarea {resize:vertical;display:block}
+label {display:block;margin:.75rem 0 .4rem;font-weight:540;font-size:.9rem}
+label input,label select {display:block;margin-top:.4rem;font-weight:400}
+button {cursor:pointer;font-weight:600;transition:background .12s}
+button:hover:enabled {background:var(--soft);border-color:var(--accent);color:var(--accent)}
+button:disabled,select:disabled,input:disabled,textarea:disabled {opacity:.55;cursor:default}
+.primary {background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.primary:hover:enabled {background:var(--accent2);color:var(--onAccent)}
+:focus-visible {outline:3px solid var(--accent2);outline-offset:2px}
+.panel,dialog,.metrics>div {background:var(--paper);border:1px solid var(--edge);border-radius:var(--radius);padding:1.35rem;box-shadow:0 2px 3px #16204704}
+.panel + .panel,#acquire,#filesBox,#backup,#commands,#settingsBox,#shortcuts,#results,#startTests,#receipt,#controlEvents,#loginBtn {margin-top:1rem}
+#login {margin:13vh auto;max-width:445px;padding:2rem}
+#loginBtn,#acquire {width:100%}
+#error,#notice,#panelNotice,#traceNotice,#planError {color:var(--warn);font-weight:540}
+#panelNotice:not(:empty),#traceNotice:not(:empty),.warn {background:var(--caution);border:1px solid var(--warn);padding:.75rem 1rem;border-radius:10px}
+#search {width:min(100%,300px)}
+.metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.9rem;margin:1.25rem 0 2rem}
+.metrics strong {display:block;font-size:1.65rem;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin-top:.25rem}
+#cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:1.2rem}
+#cards article {margin:0;display:grid;grid-template-columns:1fr auto;align-content:start;align-items:center;gap:.8rem}
+#cards dl,#cards .route,#cards .actions {grid-column:1/-1}
+.avatar {background:var(--soft);color:var(--accent);display:grid;place-items:center;min-width:44px;height:44px;border-radius:var(--radius);font-size:1.28rem}
+.badge,#agentBadge,#runState,#traceState,#testCount {border-radius:30px;font-size:.82rem;font-weight:600;padding:.33rem .75rem;display:inline-block}
+.ok,#traceState {color:var(--good);background:var(--positive)}
+.warning {color:var(--warn);background:var(--caution)}
+.muted {color:var(--sub);background:var(--control)}
+.green {color:var(--mint)}
+#agentBadge,#runState,#testCount,.chip {background:var(--soft);color:var(--accent)}
+.route {padding:.72rem 0 .1rem;border-top:1px solid var(--edge);font-size:.9rem;flex-wrap:wrap}
+.route code {margin-left:auto;background:var(--well);border-radius:5px;padding:.15rem .4rem}
+#fleetHint {margin-top:1.15rem}
+dl {display:grid;grid-template-columns:minmax(5rem,28%) minmax(0,1fr);gap:.9rem;align-items:baseline}
+#cards dl {gap:.4rem;margin:.55rem 0}
+.chip {font-size:.88rem;display:inline-block;border-radius:6px;padding:.25rem .55rem;margin:.12rem .25rem .12rem 0}
+#agentState {margin:-.2rem 0 1.25rem;color:var(--sub)}
+#release {padding:.35rem .65rem}
+.columns,#desk.split {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(360px,1fr);gap:1.2rem;align-items:start}
+.folder {border-top:1px solid var(--edge);padding:.75rem 0}
+.actions {flex-wrap:wrap;gap:.55rem}
+.actions input {flex:1 1 11rem}
+.actions select {width:auto}
+#privacy {flex:1}
+dialog {width:min(92vw,460px)}
+dialog::backdrop {background:#151c3277}
+#folders button {display:block;text-align:left;width:100%;margin-bottom:.65rem}
+.terminal {background:var(--well);color:var(--fg);padding:1.4rem;border-radius:var(--radius)}
+.terminal small,#runModel {color:var(--note)}
+#runModel {font:.85rem ui-monospace,monospace}
+.terminal textarea {background:var(--control);border:1px solid var(--edge);color:var(--fg);font:1rem/1.55 ui-monospace,monospace;margin:.8rem 0}
+.terminal textarea::placeholder {color:var(--note)}
+.terminal strong {color:var(--good)}
+.terminal .actions small {margin-left:auto}
+pre {white-space:pre-wrap;max-height:24rem;overflow:auto}
+ol {list-style:none;padding:0;overflow:auto;max-height:60vh}
+#conversation li {border-top:1px solid var(--edge);padding-top:.85rem}
+#conversation pre,#response {font-size:.95rem}
+#conversation:empty::after {content:"La session est prête pour votre première instruction.";display:block;color:var(--note);padding:1rem 0 2rem}
+#settings>div {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem}
+#settings label {grid-column:1/-1}
+#settings button {color:var(--accent)}
+#commands input,#commands select {margin:.6rem 0}
+summary {cursor:pointer;font-weight:620}
+#controlEvents {max-height:12rem}
+#runSettings + details + details {margin-top:1rem}
+#measurements {grid-template-columns:repeat(6,minmax(0,1fr));margin:0 0 1rem;gap:.55rem}
+#measurements>div {padding:.9rem}
+#measurements strong {font-size:1.26rem}
+.split #measurements {grid-template-columns:repeat(3,minmax(0,1fr))}
+.split #telemetry {position:sticky;top:.75rem}
+.split #eventList {max-height:42vh}
+#eventList {margin-top:1rem}
+#eventList li {border-top:1px solid var(--edge);padding:.75rem 0;display:grid;align-items:center;gap:.5rem;grid-template-columns:auto minmax(0,1.2fr) minmax(0,2fr) auto}
+.split #eventList li {grid-template-columns:auto minmax(0,1fr)}
+#eventList li strong {font-size:.88rem;color:var(--accent)}
+#eventList time,#eventList code,#eventList span {font-size:.81rem;color:var(--sub)}
+#eventList pre {grid-column:1/-1;background:var(--bg);padding:.75rem;margin:.1rem 0}
+meter {width:100%}
+#telemetry p {font-size:.85rem}
+.fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.1rem .85rem}
+.step {padding:.8rem 1rem 1rem;background:var(--well);border:1px solid var(--edge);border-radius:10px;margin-bottom:.75rem}
+.step label {margin:0 0 .6rem;display:inline-block}
+.step button {float:right;background:none;font-size:.82rem;padding:.1rem .4rem;border:none;color:var(--sub)}
+.step input {margin-top:.55rem}
+#planForm .heading {margin:.6rem 0}
+#testSettings .panel {box-shadow:none;padding:.9rem;margin-bottom:1rem}
+.result {padding:.8rem 0;border-top:1px solid var(--edge)}
+#approval {margin-bottom:1rem}
+#stopTests {color:var(--warn)}
+#startTests {margin:0}
+[hidden],:host([hidden]),p:empty,pre:empty,#agentTabs:empty {display:none!important}
+@media (max-width:1000px) {
+  .columns,#desk.split {grid-template-columns:minmax(0,1fr)}
+  .split #telemetry {position:static}
+  #measurements {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:680px) {
+  .metrics,#measurements,.split #measurements {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .panel,.metrics>div,.terminal {padding:1rem}
+  .bar,nav {flex-wrap:wrap;gap:.5rem}
+  .brand {font-size:1rem;gap:.45rem}
+  .brand svg {width:40px;height:40px}
+  .bar {padding:.8rem 0}
+  #status {order:3;width:100%}
+  header button {margin-left:auto}
+  nav {padding:.4rem 0 .75rem;margin-bottom:1.2rem}
+  nav button {padding:.65rem .1rem}
+  nav select {max-width:100%;width:100%}
+  #agentTabs {gap:.65rem}
+  #cards article {display:flex;align-items:stretch;flex-direction:column}
+  .badge {align-self:flex-start}
+  #eventList li {grid-template-columns:auto minmax(0,1fr)}
+  .fields {grid-template-columns:1fr}
+  .actions input {flex-basis:100%}
+  .actions select {width:100%}
+  .terminal .actions small {display:none}
+  #settings>div {grid-template-columns:minmax(0,1fr) auto}
+}
+
+#networkDialog {width:min(94vw,42rem)}
+#networkRows section {padding:.8rem 0;border-bottom:1px solid var(--edge)}
+#networkRows button,#relayBox .actions {margin-top:.75rem}
+#networkStatus,#relayStatus {color:var(--warn)}
+
+#inferenceBox {display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;margin-bottom:1rem;padding:1rem 1.25rem}
+#inferenceBox>div {flex:1 1 13rem;align-self:center;overflow-wrap:anywhere}
+#inferenceBox strong {display:block}
+#inferenceBox label {flex:1 1 10rem;min-width:0}
+#inferenceBox select {width:100%;text-overflow:ellipsis}
+#inferenceHint:not(:empty) {flex-basis:100%;font-size:.92rem;color:var(--sub)}
+
+#profileForm {margin:.8rem 0;padding:1rem;background:var(--bg);border-radius:10px}
+#profileForm .actions,#profileForm details {margin-top:1rem}
+#profileUrl {font: .84rem ui-monospace,monospace}
+#profileLifetime,#preferences p {color:var(--sub)}
+#preferences {padding:.8rem 1.2rem;margin-bottom:1rem}
+#preferenceStatus {font-size:.9rem}
+
+dialog {color:var(--fg)}
+input,textarea {background:var(--well)}
+input::placeholder {color:var(--muted)}
+#login small,.heading small,.metrics strong {color:var(--accent)}
+#disconnectBtn:hover:enabled {color:#fff1d9;background:#34425e}
+#theme:focus-visible,#disconnectBtn:focus-visible {outline-color:#edc47e}

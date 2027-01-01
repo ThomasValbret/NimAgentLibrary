@@ -1,0 +1,19 @@
+{
+  "agents": [{
+    "id": "agent",
+    "label": "Atelier",
+    "location": "Poste local",
+    "control": {"transport": "http"},
+    "telemetry": {"transport": "socket"},
+    "relay": {
+      "transport": "http",
+      "providers": [{
+        "name": "local",
+        "family": "ollama",
+        "model": "qwen3:8b",
+        "destination": "http://127.0.0.1:11434/api/chat",
+        "allowLoopbackHttp": true
+      }]
+    }
+  }]
+}

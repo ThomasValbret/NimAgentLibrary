@@ -86,6 +86,8 @@ export mission_briefing
 
 import nimagent/agent
 export agent
+import nimagent/composition
+export composition
 
 # Generic live context selection uses the existing stores and inference boundary.
 import nimagent/context/selection
@@ -186,3 +188,7 @@ export json_compat
 when not NimAgentNoNetwork:
   import nimagent/utils/http_compat
   export http_compat
+
+when defined(withRemote):
+  import nimagent/remote
+  export remote

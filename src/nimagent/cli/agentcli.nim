@@ -9,12 +9,13 @@
 import ../utils/async_compat
 import ../utils/json_compat
 import ../utils/platform
+import "../interface/tui_port"
 import ../providers/base
 import ../messages
 when NimAgentPlatformPosix or NimAgentPlatformWindows: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ./[tool_preview, inbox, tui_view, tui_completion, secure_terminal]
+import ./[terminal_style, tui_picker, tool_preview, inbox, tui_view, tui_completion, secure_terminal]
 export TuiOptions
 import ../controls/[declarations, core_catalog]
 import ../core/config
@@ -190,9 +191,9 @@ proc cliHelpText*(agentName: string = "NimAgent"): string =
   ## Without an agent instance, only present the common entry point.
   agentName & " - Compiled NimAgent CLI\n  --help   Show controls available for this agent"
 
-proc hasConfigFields(agent: Agent): bool =
+proc hasConfigFields(agent: Agent, channel: ControlMode): bool =
   for feature in ConfigFeature:
-    if agent.canConfigure(feature): return true
+    if agent.canConfigure(feature, channel): return true
   agent.canConfigureEndpoint()
 
 proc terminalSurface(agent: Agent, channel: ControlMode): seq[ControlDeclaration] =
@@ -225,18 +226,18 @@ proc cliHelpText*(agent: Agent): string =
   if agent.allowsGoalControl():
     result.add("\n      --goal                start | show | list | advance | cancel | inform ID TEXT")
   if agent.canConfigure(cfgWorkspace): result.add("\n  -w, --workspace=<dir>     Set the agent workspace")
-  if agent.canConfigure(cfgProvider):
+  if agent.canConfigure(cfgProvider, cmArguments):
     result.add("\n      --provider=<kind>     Select an authorized adapter")
     let kinds = agent.controlProviderKinds()
     if kinds.len > 0: result.add("\n  Adapter choices: " & kinds.join(", "))
   result.add(agent.roleSelectionHelp())
-  if agent.canConfigure(cfgModel): result.add("\n  -m, --model=<name>        Select an authorized model")
+  if agent.canConfigure(cfgModel, cmArguments): result.add("\n  -m, --model=<name>        Select an authorized model")
   if agent.canConfigureEndpoint(): result.add("\n      --base-url=<url>      Set an authorized provider endpoint")
   if agent.canConfigure(cfgSecurity): result.add("\n  -s, --security=<on|off|LEVEL>   Set tool security within host policy")
   if agent.canConfigure(cfgExecution): result.add("\n      --mode=<mode>         Select an authorized execution mode")
-  if agent.hasConfigFields(): result.add("\n  -c, --config=<file.json>  Apply permitted settings from a file")
+  if agent.hasConfigFields(cmArguments): result.add("\n  -c, --config=<file.json>  Apply permitted settings from a file")
   let models = agent.controlModels()
-  if models.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
+  if models.len > 0 and (agent.canConfigure(cfgModel, cmArguments) or agent.canConfigure(cfgProvider, cmArguments)):
     result.add("\n  Model choices: " & models.join(", "))
 
 proc defaultCliConfirmation*(
@@ -265,7 +266,7 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
   ## The historical parameter is retained for source compatibility. Host policy always applies.
   discard respectLocks
   agent.requireControl(cmArguments)
-  if opts.configPath.len > 0 and not agent.hasConfigFields():
+  if opts.configPath.len > 0 and not agent.hasConfigFields(cmArguments):
     raise newException(ValueError, "File configuration is disabled by the host")
   let cfg = if opts.configPath.len > 0: loadRuntimeConfig(opts.configPath, useEnv = false) else: newJObject()
   if opts.workspace.len > 0: cfg.setCliField("workspace", %opts.workspace)
@@ -280,7 +281,7 @@ proc applyCliOptions*(agent: Agent, opts: CliOptions, respectLocks: bool = true)
     if cfg["provider"].kind != JObject:
       raise newException(ValueError, "configuration.provider expects an object")
     if opts.provider.len > 0:
-      if not agent.canConfigure(cfgProvider): raise newException(ValueError, "Provider selection is fixed by the host")
+      if not agent.canConfigure(cfgProvider, cmArguments): raise newException(ValueError, "Provider selection is fixed by the host")
       cfg["provider"].setCliField("kind", %opts.provider)
       if opts.model.len > 0: cfg["provider"].setCliField("model", %opts.model)
     if opts.baseUrl.len > 0: cfg["provider"].setCliField("baseUrl", %opts.baseUrl)
@@ -317,30 +318,30 @@ proc interactiveHelp(agent: Agent, canResume = false): string =
     ":" & agent.config.model & "\n/help, /quit"
   when NimAgentPlatformPosix: result.add("\n/queue  Lines entered during a run start new turns in FIFO order")
   if canResume: result.add("\n/load ID, /resume ID  Open another saved project session")
-  if agent.canConfigure(cfgModel):
+  if agent.canConfigure(cfgModel, cmInteractive):
     result.add("\n/model MODEL_ID  (use /model -- MODEL_ID for a literal provider prefix)")
-  if agent.canConfigure(cfgProvider):
+  if agent.canConfigure(cfgProvider, cmInteractive):
     result.add("\n/provider KIND [MODEL]")
     let kinds = agent.controlProviderKinds()
     if kinds.len > 0: result.add("\nAdapter choices: " & kinds.join(", "))
   if agent.canConfigure(cfgSecurity): result.add("\n/security [on | off | LEVEL | TOOL LEVEL]  Inspect or change security")
   if agent.allowsGoalControl(): result.add("\n/goal [list | start TEXT | show ID | advance ID | cancel ID | inform ID TEXT]")
   if agent.canConfigure(cfgExecution): result.add("\n/plan  Plan then execute subsequent requests\n/auto  Stream ReAct for subsequent requests")
-  if agent.hasConfigFields(): result.add("\n/config JSON")
+  if agent.hasConfigFields(cmInteractive): result.add("\n/config JSON")
   result.add(agent.commandsHelp(cmInteractive, "/"))
   let choices = agent.controlModels()
-  if choices.len > 0 and (agent.canConfigure(cfgModel) or agent.canConfigure(cfgProvider)):
+  if choices.len > 0 and (agent.canConfigure(cfgModel, cmInteractive) or agent.canConfigure(cfgProvider, cmInteractive)):
     result.add("\nModel choices: " & choices.join(", "))
 
 proc configureInteractive(agent: Agent, command, argument: string) =
   var cfg = newJObject()
   case command
   of "/config":
-    if not agent.hasConfigFields(): raise newException(ValueError, "Configuration is fixed by the host")
+    if not agent.hasConfigFields(cmInteractive): raise newException(ValueError, "Configuration is fixed by the host")
     try: cfg = parseJson(argument)
     except CatchableError: raise newException(ValueError, "/config expects a JSON object")
   of "/provider":
-    if not agent.canConfigure(cfgProvider): raise newException(ValueError, "Provider selection is fixed by the host")
+    if not agent.canConfigure(cfgProvider, cmInteractive): raise newException(ValueError, "Provider selection is fixed by the host")
     let parts = argument.splitWhitespace(maxsplit = 1)
     if parts.len == 0: raise newException(ValueError, "/provider requires an adapter")
     cfg["provider"] = %*{"kind": parts[0]}
@@ -359,9 +360,13 @@ proc configureInteractive(agent: Agent, command, argument: string) =
   else: raise newException(ValueError, "Unknown configuration command")
   agent.applyRuntimeConfig(cfg, channel = cmInteractive)
 
-template guardTerminalInterrupt(agent:Agent, autoRun = false) =
+proc terminalOutput(port: TuiPort, dest: File, text: string) =
+  if port == nil: writeCommandOutput(dest,text)
+  else: port.write(printableOutput(text))
+
+template guardTerminalInterrupt(agent:Agent, autoRun = false, useTty = true) =
   when NimAgentPlatformPosix or NimAgentPlatformWindows:
-    let handleInterrupt = (agent.allowsTerminalInterrupt() or autoRun) and stdin.isatty() and terminalInboxAvailable()
+    let handleInterrupt = useTty and (agent.allowsTerminalInterrupt() or autoRun) and stdin.isatty() and terminalInboxAvailable()
     let prior = agent.runCancellation
     if handleInterrupt:
       if not beginInterrupt(): raise newException(IOError,"Foreground interrupt handler unavailable")
@@ -371,50 +376,58 @@ template guardTerminalInterrupt(agent:Agent, autoRun = false) =
         agent.runCancellation = prior
         endInterrupt()
 
-template showCommandProgress(agent: Agent, live = true) =
+template showCommandProgress(agent: Agent, live = true, target: TuiPort = nil) =
   let previousObserver = agent.hooks.onCommandOutput
   if previousObserver == nil and live:
     agent.hooks.onCommandOutput = proc(stream: ProcessStream, chunk: string) =
-      writeCommandOutput(stderr, chunk)
+      terminalOutput(target, stderr, chunk)
   defer: agent.hooks.onCommandOutput = previousObserver
 
-proc observeTerminal(agent: Agent, reportTools: bool): ObservationSubscription =
+proc observeTerminal(agent: Agent, reportTools: bool, port: TuiPort = nil): ObservationSubscription =
+  proc note(text: string) =
+    if port == nil: stderr.writeLine(text)
+    else: port.write(printableOutput(text & "\n"))
   let verbose = agent.localPreference("terminal-verbose") == "on"
   agent.observe(proc(ev: JournalEvent) =
     if verbose and ev.kind in {jekInferenceStarted, jekInferenceCompleted, jekInferenceFailed}:
       let usage = if ev.usage.hasCounter(ucTotal): " tokens=" & $ev.usage.totalTokens else: ""
-      stderr.writeLine($ev.kind & " [run=" & ev.runId & " durationMs=" & $ev.durationMs & usage & "]")
+      note($ev.kind & " [run=" & ev.runId & " durationMs=" & $ev.durationMs & usage & "]")
     if (reportTools or verbose) and ev.kind == jekToolStarted:
-      stderr.writeLine("Tool " & ev.attributes{"toolName"}.getStr & " " & $ev.kind &
+      note("Tool " & ev.attributes{"toolName"}.getStr & " " & $ev.kind &
         " [run=" & ev.runId & " action=" & ev.actionId & "]")
-    stderr.flushFile())
+    if port == nil: stderr.flushFile())
 
-proc terminalCommand(agent:Agent,id,value:string,ch:ControlMode, autoRun = false):Future[string] {.async.} =
-  guardTerminalInterrupt(agent, autoRun)
-  showCommandProgress(agent)
-  let subscription = agent.observeTerminal(reportTools = false)
+proc terminalCommand(agent:Agent,id,value:string,ch:ControlMode, autoRun = false, port: TuiPort = nil):Future[string] {.async.} =
+  guardTerminalInterrupt(agent, autoRun, port == nil)
+  showCommandProgress(agent,true,port)
+  let subscription = agent.observeTerminal(reportTools = false, port=port)
   defer: subscription.close()
   for item in agent.terminalSurface(ch):
     if item.id == id: return await agent.invokeDefaultControl(item,value,ch)
   raise newException(ValueError, "Control unavailable: " & id)
 
-proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool): Future[RunResult] {.async.} =
-  guardTerminalInterrupt(agent, autoRun)
+proc cliRun(agent: Agent, prompt: string, stream, autoRun: bool, port: TuiPort = nil,
+            panel = false): Future[RunResult] {.async.} =
+  guardTerminalInterrupt(agent, autoRun, port == nil)
   let verbose = agent.localPreference("terminal-verbose") == "on"
   let folded = agent.runtimeMode == rtInteractive or stdin.isatty()
-  showCommandProgress(agent, verbose or not folded)
-  let subscription = agent.observeTerminal(reportTools = true)
+  showCommandProgress(agent, verbose or not folded,port)
+  let subscription = agent.observeTerminal(reportTools = true, port=port)
   defer: subscription.close()
+  # Both renderers must honour a buffered terminal panel. Preserve the
+  # ordinary CLI's explicit --auto and --stream behaviour.
+  if (port != nil or panel) and not stream and agent.executionMode == emReAct:
+    return await agent.runResult(prompt)
   var chunks: StreamCallback
   var received = false
   if stream or autoRun:
     chunks = proc(chunk: string): Future[void] {.async.} =
       if chunk.len > 0 and not agent.runCancellation.cancellationRequested():
-        if not received: stderr.write("[provisional] ")
+        if not received: terminalOutput(port, stderr, "[provisional] ")
         received = true
-        writeCommandOutput(stderr, chunk)
+        terminalOutput(port, stderr, chunk)
   defer:
-    if received: stderr.writeLine("")
+    if received: terminalOutput(port, stderr, "\n")
   if autoRun: return await agent.runAuto(prompt, chunks)
   return await agent.runResult(prompt, onChunk = chunks)
 
@@ -454,20 +467,161 @@ proc goalCommand*(agent: Agent, args: seq[string],
     return
   else: raise newException(ValueError, "Unknown goal command")
 
-proc terminalGoal(agent:Agent,args:seq[string],automatic,pause:bool):Future[JsonNode] {.async.} =
-  guardTerminalInterrupt(agent,automatic)
-  showCommandProgress(agent)
-  let subscription=agent.observeTerminal(reportTools=true)
+proc terminalGoal(agent:Agent,args:seq[string],automatic,pause:bool,port:TuiPort=nil):Future[JsonNode] {.async.} =
+  guardTerminalInterrupt(agent,automatic,port == nil)
+  showCommandProgress(agent,true,port)
+  let subscription=agent.observeTerminal(reportTools=true,port=port)
   defer: subscription.close()
   return await agent.goalCommand(args,GoalAdvanceOptions(pauseOnCancellation:pause),cmInteractive)
 
 type SessionSelector = proc(id: string) {.closure.}
 
+type MenuReader = proc(prompt: string, value: var string): bool {.closure.}
+
+proc chooseModel(a: Agent, readInput: MenuReader, port: TuiPort) =
+  ## A named selection is a complete pair. Never combine unrelated host entries.
+  let models = a.controlModels()
+  let providers = a.controlProviderKinds()
+  let choices = if models.len > 0: models else: providers
+  var input, kind, model: string
+  if choices.len > 0:
+    var page = if models.len > 0: "Modèles autorisés" else: "Fournisseurs disponibles"
+    for i, choice in choices: page.add("\n  " & $(i+1) & "  " & choice)
+    terminalOutput(port,stdout, page & "\n")
+    if not readInput("Numéro (Entrée pour annuler) > ", input) or input.strip.len == 0: return
+    let index = parseInt(input.strip)
+    if index notin 1..choices.len: raise newException(ValueError, "Choix indisponible")
+    if models.len > 0:
+      let pair = models[index-1].split(':', maxsplit = 1)
+      if a.canConfigure(cfgProvider, cmInteractive): kind = pair[0]
+      model = pair[1]
+    else: kind = providers[index-1]
+  if model.len == 0:
+    if not readInput("Identifiant du modèle (Entrée pour annuler) > ", input): return
+    model = input.strip()
+    if model.len == 0: return
+  let cfg = if kind.len > 0: %*{"provider": {"kind": kind, "model": model}}
+            else: %*{"model": model}
+  a.applyRuntimeConfig(cfg, cmInteractive)
+  terminalOutput(port,stdout, "Modèle actif · " & a.provider.providerKind() & " · " & a.provider.resolvedModel() & "\n")
+
+proc editSettings(a: Agent, readInput: MenuReader, tui: TuiOptions,
+    themeAvailable: bool, palette = false, initialFilter = "") {.async.} =
+  ## Own stdin only at an idle TUI prompt, never during a run or an approval.
+  ## Resolve every page from the current level and live permissions, including
+  ## after a change. Never offer a secret reader as a setting.
+  let port = tui.port
+  var filter = initialFilter
+  var view = tui
+  while true:
+    a.requireModuleIdle()
+    if a.localPreference(ThemePreference).len > 0:
+      view.theme = visualTheme(a.localPreference(ThemePreference))
+    var items = a.settingList(cmInteractive, a.detailLevel)
+    var modelIndex = -1
+    if a.provider != nil and (a.canConfigure(cfgModel, cmInteractive) or a.canConfigure(cfgProvider, cmInteractive)):
+      modelIndex = items.len
+      items.add SettingInfo(id:"model", label:"Fournisseur et modèle",
+        value:a.provider.providerKind() & " · " & a.provider.resolvedModel())
+    let themeIndex = items.len
+    if themeAvailable:
+      items.add SettingInfo(id:"theme",label:"Thème",value: $view.theme,choices: @ThemeNames)
+    var input = ""
+    var selected = if palette and view.tuiColor: liveSetting(view.theme,items,filter) else: UseMenu
+    if selected == -1: return
+    if selected == UseMenu:
+      var visible: seq[int]
+      view.tuiLine("◆", "Réglages · " & $a.detailLevel &
+        (if filter.len > 0: "   /   " & filter else: ""))
+      for i, item in items:
+        if not item.matchesSetting(filter): continue
+        visible.add(i)
+        view.tuiLine("  " & $visible.len, " " & item.label & "  [" & item.value & "]" &
+          (if palette: "   /" & item.id else: ""))
+      if visible.len == 0: view.tuiLine("!", "Aucun réglage à ce niveau.")
+      view.tuiLine("─", "Mot pour filtrer   * Tout afficher   0 Retour")
+      if not readInput("Choix > ", input): return
+      input = input.strip()
+      if input in ["", "0", "/quit"]: return
+      if not input.allCharsInSet(Digits):
+        filter = if input == "*": "" else: input
+        continue
+      var index: int
+      try: index = parseInt(input)
+      except ValueError: index = 0
+      if index notin 1..visible.len:
+        view.tuiLine("!", "Choisissez un numéro de la liste.")
+        continue
+      selected = visible[index-1]
+    if selected == modelIndex:
+      try: a.chooseModel(readInput,port)
+      except ValueError, RequestOptionsUnsupportedError:
+        view.tuiLine("!", "Réglage refusé · " & getCurrentExceptionMsg().splitLines()[0])
+      continue
+    let item = items[selected]
+    var help = item.label & "  /" & item.id & "  " & item.hint & "\n"
+    for i, choice in item.choices:
+      let meaning = case choice
+        of "direct": "Réponse sans boucle d’outils"
+        of "react": "Agir avec les outils autorisés"
+        of "plan": "Planifier puis exécuter"
+        of "simple": "Choix essentiels"
+        of "detailed": "Mémoire et outils"
+        of "expert": "Limites et session"
+        of "true": "Oui"
+        of "false": "Non"
+        of "coder": "Code"
+        of "documentalist": "Documents"
+        of "researcher": "Recherche"
+        else: ""
+      help.add("  " & $(i+1) & "  " & choice & "  " & meaning & "\n")
+    terminalOutput(port,stdout, help)
+    if not readInput("Valeur (Entrée pour annuler) > ", input): return
+    input = input.strip()
+    if input.len == 0: continue
+    if item.choices.len > 0 and input notin item.choices:
+      var choice: int
+      try: choice = parseInt(input)
+      except ValueError: choice = 0
+      if choice < 1 or choice > item.choices.len:
+        terminalOutput(port,stdout,"Choix indisponible.\n")
+        continue
+      input = item.choices[choice-1]
+    try:
+      if selected == themeIndex:
+        a.setLocalPreference(ThemePreference,input)
+        view.tuiLine("◆","Thème · " & input)
+        continue
+      let receipt = await a.invokeControl(item.id, input, cmInteractive)
+      terminalOutput(port,stdout, receipt & "\n")
+    except ValueError as err:
+      terminalOutput(port,stdout, "Réglage refusé · " & err.msg.splitLines()[0] & "\n")
+
 proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: SessionSelector = nil,
     tui=TuiOptions()) {.async.} =
   agent.requireControl(cmInteractive)
-  if not stdin.isatty():
+  if tui.port == nil and not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
+  let port = tui.port
+  var view = tui
+  var guided = false
+  var themeAvailable = tui.enabled
+  var paletteAvailable = tui.enabled
+  if tui.enabled:
+    if agent.localPreference(ThemePreference).len > 0 or existsEnv("NIMAGENT_THEME"):
+      view.theme = visualTheme(agent.localPreference(ThemePreference))
+    for item in agent.controlSurface(cmInteractive):
+      if item.isSettingsMenu: guided = true
+      if item.operatorName().split(' ')[0] == "theme": themeAvailable = false
+      if item.operatorName().split(' ')[0] == "palette": paletteAvailable = false
+    paletteAvailable = guided and paletteAvailable
+  proc sayLine(parts: varargs[string, `$`]) =
+    if port == nil: echo parts.join("")
+    else: port.write(printableOutput(parts.join("") & "\n"))
+  proc secureReader(value: var string): SecureInputStatus =
+    if port == nil: return readSecureTerminal(value)
+    if port.ask("Saisie secrète",true,value): return sisAccepted
+    sisCancelled
   let tracing = agent.config.enableTracing
   var consoleStates: seq[tuple[sink: ConsoleJournalSink, enabled: bool]]
   for sink in agent.journal.sinks:
@@ -489,44 +643,61 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if not agent.hasControlPolicy(): agent.runtimeMode = previousRuntime
   let attachConfirmation = agent.confirmationHandler == nil and
     (not agent.hasControlPolicy() or agent.allowsLocalConfirmation())
-  if attachConfirmation: agent.confirmationHandler = defaultCliConfirmation
+  if attachConfirmation:
+    if port == nil: agent.confirmationHandler = defaultCliConfirmation
+    else:
+      agent.confirmationHandler = proc(a: Agent, tool: string, args: JsonNode, reason: string): Future[bool] {.async.} =
+        var answer: string
+        if not port.ask("[Autorisation] " & reason & "\n" & tool & "  " & $args & "\nAutoriser ? [o/N]",false,answer):
+          return false
+        return answer.strip().toLowerAscii() in ["o","oui","y","yes"]
   defer:
     if attachConfirmation: agent.confirmationHandler = nil
   let openedHere = await agent.beginSession()
   defer:
     if openedHere: discard await agent.endSession()
   var automatic = autoRun or agent.executionMode in {emReAct, emStream}
-  let inbox = TerminalInbox()
+  let inbox = TerminalInbox(port:port)
   var pendingGoal=""
   var remainder = ""
   proc display(text:string) =
     const page = 4096
     let length = min(text.len,page)
-    writeCommandOutput(stdout, text[0..<length])
+    terminalOutput(tui.port,stdout, text[0..<length])
     remainder = text[length..<text.len]
-    echo ""
-    if remainder.len > 0: echo "[", remainder.len, " more bytes; /more]"
+    sayLine ""
+    if remainder.len > 0: sayLine "[", remainder.len, " more bytes; /more]"
   proc completionCatalog():seq[ControlDescriptor] =
     result=agent.controlCatalog(cmInteractive) & agent.coreControlCatalog()
+    if themeAvailable:
+      result.add ControlDescriptor(id:"theme", name:"theme", parameter:"name", choices: @ThemeNames, channels:{cmInteractive})
+    if paletteAvailable:
+      result.add ControlDescriptor(id:"palette", name:"palette", parameter:"filter", channels:{cmInteractive})
     for name in ["help","quit","clear","commands","more","queue","discard-intervention"]:
       result.add(ControlDescriptor(id:name,name:name,channels:{cmInteractive}))
     if selectSession!=nil:
       for name in ["load","resume"]:
         result.add(ControlDescriptor(id:name,name:name,parameter:"session",channels:{cmInteractive}))
   proc canInterrupt():bool =
-    terminalInboxAvailable() and (agent.allowsTerminalInterrupt() or
+    (port != nil or terminalInboxAvailable()) and (agent.allowsTerminalInterrupt() or
       (not agent.hasControlPolicy() and automatic))
   if tui.enabled:
-    tui.tuiHeader(agent)
-    echo "/  command palette | /clear  display only"
-    if supportsTuiCompletion(): echo "Tab: complete installed controls and declared choices"
-    if canInterrupt(): echo "/interrupt TEXT during a run: request stop and prioritize an operator update"
-  echo agent.interactiveHelp(selectSession != nil)
+    view.tuiHeader(agent)
+    view.tuiLine("│", "/  Commandes   /clear  Effacer" &
+      (if port == nil and supportsTuiCompletion(): "   Tab  Compléter" else: ""))
+    if paletteAvailable or themeAvailable:
+      view.tuiLine("│", (if paletteAvailable: "/palette  Rechercher un réglage   " else: "") &
+        (if themeAvailable: "/theme  Apparence" else: ""))
+    if canInterrupt(): view.tuiLine("│", "/interrupt texte  Interrompre et donner une consigne")
+  if guided:
+    view.tuiLine("│", "/menu  Réglages   /settings  État   /activity  Journal   /quit  Quitter")
+  else:
+    sayLine agent.interactiveHelp(selectSession != nil)
   proc advanceTerminalGoal(args:seq[string]):Future[void] {.async.} =
     let pause=tui.enabled and canInterrupt() and args.len==2 and args[0]=="advance"
     try:
       let receipt=await inbox.withInbox(agent,proc():Future[JsonNode] =
-        terminalGoal(agent,args,automatic,pause),allowIntervention=pause)
+        terminalGoal(agent,args,automatic,pause,port),allowIntervention=pause)
       display($receipt)
     finally:
       if pause and inbox.hasIntervention(): pendingGoal=args[1]
@@ -537,14 +708,14 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       discard agent.supplyGoalIntervention(id,inbox.pendingIntervention())
       discard inbox.takeIntervention()
       pendingGoal=""
-      echo "[starting goal intervention]"
+      sayLine "[starting goal intervention]"
       await advanceTerminalGoal(@["advance",id])
       continue
     proc readInput(prompt:string, input:var string):bool =
+      if port != nil: return port.ask(prompt,false,input)
       if tui.enabled and supportsTuiCompletion():
         # The line editor counts printable prompt bytes, so use plain prompt.
-        return readTuiLine(prompt.replace("\e[1;36m","").replace("\e[0m",""),
-          completionCatalog(),input)
+        return readTuiLine(prompt,completionCatalog(),input)
       if stdout.isatty() and getEnv("TERM") notin ["","dumb"]:
         return readLineFromStdin(prompt,input)
       stdout.write(prompt)
@@ -557,33 +728,61 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if interventionReady:
       input="Operator intervention (the previous run has returned):\n" & inbox.takeIntervention() &
         "\nAddress this update, then continue the preceding task only as consistent with it and current authority. Never replay an unconfirmed action."
-      echo "[starting operator intervention]"
+      sayLine "[starting operator intervention]"
     elif queued:
       input = inbox.takeMessage()
-      echo "[starting queued turn]"
+      sayLine "[starting queued turn]"
     else:
       if inbox.hasIntervention():
-        echo "[operator intervention held: reconcile indeterminate actions, goal state or host cancellation before continuation]"
-      if tui.enabled: tui.tuiHeader(agent)
-      if not readInput("\n" & tui.tuiPrompt(),input): break
+        sayLine "[operator intervention held: reconcile indeterminate actions, goal state or host cancellation before continuation]"
+      if tui.enabled:
+        if agent.localPreference(ThemePreference).len > 0:
+          view.theme = visualTheme(agent.localPreference(ThemePreference))
+        view.tuiStatus(agent)
+      if port != nil:
+        let answer = await port.read(tui.tuiPrompt(),proc(prefix: string): seq[string] =
+          completeOperator(completionCatalog(),prefix))
+        if not answer.ok: break
+        input = answer.value
+      else:
+        # A newline in the linenoise prompt gets drawn again on every keystroke.
+        stdout.write("\n")
+        if not readInput(tui.tuiPrompt(),input): break
     while not queued and input.endsWith("\\"):
       var continuation:string
       if not readInput("... ",continuation): return
       input = input[0..<input.high] & "\n" & continuation
     let line = input.strip()
+    if not queued and not inbox.hasIntervention() and tui.navigate != nil and tui.navigate(line): break
     if line.toLowerAscii() in ["quit", "exit", "/quit", "/exit"]:
-      echo "Disconnected."
+      sayLine "Disconnected."
       break
     if line == "/queue":
-      echo "[queued: ", (if inbox.hasMessage(): "yes" else: "0"),
+      sayLine "[queued: ", (if inbox.hasMessage(): "yes" else: "0"),
         "; intervention: ", inbox.hasIntervention(), "]"
+      continue
+    if not queued and themeAvailable and (line == "/theme" or line.startsWith("/theme ")):
+      let name = line[6..^1].strip.toLowerAscii()
+      if name in ThemeNames:
+        try:
+          agent.setLocalPreference(ThemePreference,name)
+          view.theme = visualTheme(name)
+        except ValueError:
+          view.tuiLine("!", "Thème inchangé. Vérifiez les actions en attente.")
+          continue
+      elif name.len > 0: view.tuiLine("!", "Thème inconnu")
+      view.tuiLine("◆", "Thème · " & $view.theme & "    /theme dune | indigo | papier")
       continue
     if tui.enabled and line=="/clear":
       tui.tuiClear()
       continue
     if tui.enabled and (line=="/" or line=="/commands" or line.startsWith("/commands ")):
       let prefix=if line.startsWith("/commands "): line[10..^1].strip else: ""
-      if prefix.len==0: display(agent.interactiveHelp(selectSession!=nil))
+      if prefix.len==0:
+        var help = ""
+        if themeAvailable: help.add("/theme dune | indigo | papier  ·  Apparence\n")
+        if paletteAvailable: help.add("/palette [filtre]  ·  Rechercher un réglage\n")
+        display(help & agent.interactiveHelp(selectSession!=nil))
       else:
         let matches=paletteDescriptors(completionCatalog(),prefix)
         display(if matches.len>0: matches.join("\n") else: "No installed control matches")
@@ -592,16 +791,16 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       if inbox.hasIntervention():
         discard inbox.takeIntervention()
         pendingGoal=""
-        echo "[pending operator intervention discarded; no effect reconciled]"
-      else: echo "[no pending intervention]"
+        sayLine "[pending operator intervention discarded; no effect reconciled]"
+      else: sayLine "[no pending intervention]"
       continue
     if tui.enabled and (line==InterruptCommand or line.startsWith(InterruptCommand & " ")):
-      echo "No active interruptible run."
+      sayLine "No active interruptible run."
       continue
     if line in ["/help", "/model", "/models"]:
-      if line != "/help" and not agent.canConfigure(cfgModel) and not agent.canConfigure(cfgProvider):
-        echo "Configuration refused: model selection is fixed"
-      else: echo agent.interactiveHelp(selectSession != nil)
+      if line != "/help" and not agent.canConfigure(cfgModel, cmInteractive) and not agent.canConfigure(cfgProvider, cmInteractive):
+        sayLine "Configuration refused: model selection is fixed"
+      else: sayLine agent.interactiveHelp(selectSession != nil)
       continue
     if line == "/more" and remainder.len > 0:
       display(remainder)
@@ -616,7 +815,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           selectSession(id)
           return
         display("Current session " & id)
-      except CatchableError as err: echo "Session: " & err.msg
+      except CatchableError as err: sayLine "Session: " & err.msg
       continue
     if line == "/security" or line.startsWith("/security "):
       try:
@@ -637,7 +836,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           agent.applyRuntimeConfig(%*{"toolSecurity":levels}, channel=cmInteractive)
           display(fields[1] & " " & fields[2])
         else: raise newException(ValueError, "Use /security on|off or /security TOOL LEVEL")
-      except CatchableError as err: echo "Configuration refused: " & err.msg
+      except CatchableError as err: sayLine "Configuration refused: " & err.msg
       continue
     if line == "/goal" or line.startsWith("/goal "):
       try:
@@ -655,14 +854,14 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
             raise newException(ValueError,"Resolve or discard pending intervention first")
           await advanceTerminalGoal(args)
       except StorageError: raise
-      except CatchableError as err: echo "Goal: " & err.msg
+      except CatchableError as err: sayLine "Goal: " & err.msg
       continue
     if line in ["/plan", "/auto"]:
       try:
         agent.applyRuntimeConfig(%*{"executionMode": (if line == "/plan": "plan" else: "react")}, channel=cmInteractive)
         automatic = line == "/auto"
         display(if automatic: "Streamed ReAct" else: "Plan and execute")
-      except CatchableError as err: echo "Configuration refused: " & err.msg
+      except CatchableError as err: sayLine "Configuration refused: " & err.msg
       continue
     if line.startsWith("/"):
       let parts = line.splitWhitespace(maxsplit = 1)
@@ -672,55 +871,83 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           agent.configureInteractive(parts[0], parts[1])
           if parts[0] == "/config" and parseJson(parts[1]).hasKey("executionMode"):
             automatic = agent.executionMode in {emReAct, emStream}
-          echo agent.interactiveHelp(selectSession != nil)
+          sayLine agent.interactiveHelp(selectSession != nil)
         except ValueError, RequestOptionsUnsupportedError:
-          echo "Configuration refused: " & getCurrentExceptionMsg()
+          sayLine "Configuration refused: " & getCurrentExceptionMsg()
       else:
         try:
           let input = line[1..^1]
           let controls=agent.terminalSurface(cmInteractive)
           let index=matchOperatorControl(controls,input)
+          let palette = paletteAvailable and (line == "/palette" or line.startsWith("/palette "))
+          if palette or (tui.enabled and index >= 0 and controls[index].isSettingsMenu):
+            if queued or inbox.hasIntervention() or
+                (not palette and operatorArgument(controls[index],input).len > 0):
+              raise newException(ValueError, "Ouvrez les réglages directement entre deux tours.")
+            let previous = agent.executionMode
+            await agent.editSettings(readInput,view,themeAvailable,palette,
+              if palette: line[8..^1].strip else: "")
+            if agent.executionMode != previous:
+              automatic = agent.executionMode in {emReAct, emStream}
+            continue
           if index>=0:
             let item=controls[index]
             var value=operatorArgument(item,input)
             if item.secureInput:
               if inbox.hasIntervention(): raise newException(ValueError, "Resolve pending intervention first")
-              display(agent.invokeSecureControl(item.id, value, readSecureTerminal))
+              display(agent.invokeSecureControl(item.id, value, secureReader))
               continue
             if item.promptForValue.len > 0:
               if value.len > 0: raise newException(ValueError,"Enter the value at the prompt")
-              writeCommandOutput(stdout,item.promptForValue)
-              if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
+              if port != nil:
+                if not port.ask(item.promptForValue,false,value): raise newException(ValueError,"No value supplied")
+              else:
+                writeCommandOutput(stdout,item.promptForValue)
+                if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
             let id=item.id
+            let previous = agent.executionMode
             display(await inbox.withInbox(agent, proc(): Future[string] =
-              agent.terminalCommand(id,value,cmInteractive,automatic)))
+              agent.terminalCommand(id,value,cmInteractive,automatic,port)))
+            if agent.executionMode != previous:
+              automatic = agent.executionMode in {emReAct, emStream}
           else:
             let group=paletteMatches(controls,input & " ")
             if group.len == 0: raise newException(ValueError,"Unknown command. Use /help.")
             display(group.join("\n"))
-        except SecureInputUnsafeError: raise
-        except CatchableError as err: echo "Configuration refused: " & err.msg
+        except SecureInputUnsafeError, StorageError: raise
+        except CatchableError as err: sayLine "Configuration refused: " & err.msg
       continue
     if line.len == 0: continue
     if inbox.hasIntervention():
-      echo "[operator intervention held; ordinary inference refused until reconciliation]"
+      sayLine "[operator intervention held; ordinary inference refused until reconciliation]"
       continue
     try:
-      let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic),
+      let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(
+        input, stream, automatic, port, panel = tui.navigate != nil and not autoRun),
         allowIntervention=tui.enabled and canInterrupt())
-      display("\n" & agent.name & ": " & reply.presentedText)
+      if tui.compact:
+        view.tuiLine("◆", agent.name)
+        display(reply.presentedText)
+      else:
+        display("\n" & agent.name & ": " & reply.presentedText)
       if reply.finalObjectRefused:
-        echo "Final object refused: " & reply.finalObject.code & " (raw reply above, not validated)"
+        sayLine "Final object refused: " & reply.finalObject.code & " (raw reply above, not validated)"
       elif reply.finalObject.status != fosNotRequested:
-        echo "Final object: " & $reply.finalObject.status
-      echo "Status: " & $reply.status & " " & reply.code
+        sayLine "Final object: " & $reply.finalObject.status
+      if tui.compact:
+        view.tuiLine(if reply.status == rsCompleted and not reply.finalObjectRefused: "·" else: "!",
+          $reply.status & "  " & reply.code & "  [" & reply.runId & "]")
+      else:
+        sayLine "Status: " & $reply.status & " " & reply.code
       if reply.message.len > 0 and reply.message != reply.text:
-        writeCommandOutput(stdout,reply.message)
-        echo ""
+        terminalOutput(tui.port,stdout,reply.message)
+        sayLine ""
       for action in agent.toolActions(reply):
-        echo "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
+        let receipt = action.toolName & " · " & $action.state & " [" & action.actionId & "]"
+        if tui.compact: view.tuiLine("↳", receipt)
+        else: sayLine "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
     except RunCancelledError:
-      echo "[run cancelled; cancellation request has returned]"
+      sayLine "[run cancelled; cancellation request has returned]"
 
 proc setCliConsoleTracing(agent: Agent, enabled: bool) =
   ## Only the built-in console competes with machine-readable stdout. Syncing all
@@ -730,8 +957,14 @@ proc setCliConsoleTracing(agent: Agent, enabled: bool) =
     for sink in agent.journal.sinks:
       if sink of ConsoleJournalSink: ConsoleJournalSink(sink).enabled = enabled
 
+type InteractiveEntry* = proc(a: Agent, stream, autoRun: bool): Future[void] {.closure.}
+
+proc interactiveEntryFor(tui: TuiOptions, selectSession: SessionSelector = nil): InteractiveEntry =
+  result = proc(a: Agent, stream, autoRun: bool): Future[void] =
+    a.chatLoop(stream, autoRun, selectSession, tui)
+
 proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
-                typedOutput: bool, selectSession: SessionSelector = nil,tui=TuiOptions()): Future[RunResult] {.async.} =
+                typedOutput: bool, enter: InteractiveEntry): Future[RunResult] {.async.} =
   let opts = parseCliOptions(args, declarations=agent.terminalSurface(cmArguments))
   if opts.showHelp:
     echo cliHelpText(agent)
@@ -755,6 +988,7 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
   let interactive = opts.interactive or opts.prompt.len == 0
   agent.requireControl(if interactive: cmInteractive else: cmArguments)
   if opts.hasStartupChanges(): agent.requireControl(cmArguments)
+  if interactive and enter == nil: raise newException(ValueError, "No interactive interface")
   if interactive and not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
   let tracing = agent.config.enableTracing
@@ -768,7 +1002,7 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
   if opts.autoRun and agent.hasControlPolicy and agent.executionMode.workOrganization != emReAct and not agent.canConfigure(cfgExecution):
     raise newException(ValueError, "Execution mode is fixed by the host")
   if interactive:
-    await agent.chatLoop(opts.stream, opts.autoRun, selectSession,tui)
+    await enter(agent, opts.stream, opts.autoRun)
     return completedRun("", runId = "")
 
   let attachConfirmation = agent.confirmationHandler == nil and
@@ -811,12 +1045,9 @@ proc cliExitCode*(reply: RunResult): int =
   ## 65: protocol completed, but host-declared output contract refused.
   if reply.finalObjectRefused: 65 else: cliExitCode(reply.status)
 
-proc runCliMain*(
-  agent: Agent,
-  args: seq[string] = commandLineParams(),
-  respectLocks: bool = true,
-  tui = TuiOptions()
-): Future[int] {.async.} =
+proc runCliEntry*(agent: Agent, args: seq[string], enter: InteractiveEntry,
+    respectLocks = true): Future[int] {.async.} =
+  ## The argument-only path passes nil. It never references the terminal loop.
   ## Recommended process entry: quit(waitFor agent.runCliMain()). No quit in
   ## the SDK engine. Answer/partial text on stdout; status/actions/diagnostics
   ## on stderr. Configuration errors return 64, I/O and other exceptions 1.
@@ -837,7 +1068,7 @@ proc runCliMain*(
         return 0
       finally:
         agent.setCliConsoleTracing(tracing)
-    let reply = await executeCli(agent, args, respectLocks, typedOutput = true, tui = tui)
+    let reply = await executeCli(agent, args, respectLocks, typedOutput = true, enter = enter)
     return cliExitCode(reply)
   except ValueError as error:
     stderr.writeLine("CLI configuration: " & error.msg)
@@ -849,6 +1080,10 @@ proc runCliMain*(
     stderr.writeLine("CLI failed: " & error.msg)
     return 1
 
+proc runCliMain*(agent: Agent, args: seq[string] = commandLineParams(),
+    respectLocks = true, tui = TuiOptions()): Future[int] =
+  agent.runCliEntry(args, interactiveEntryFor(tui), respectLocks)
+
 proc runCli*(
   agent: Agent,
   args: seq[string] = commandLineParams(),
@@ -856,7 +1091,7 @@ proc runCli*(
 ): Future[string] {.async.} =
   ## Compatibility text entry. It does not set the process exit status. Migrate
   ## discard waitFor agent.runCli() to quit(waitFor agent.runCliMain()).
-  let reply = await executeCli(agent, args, respectLocks, typedOutput = false)
+  let reply = await executeCli(agent, args, respectLocks, typedOutput = false, enter = interactiveEntryFor(TuiOptions()))
   return runResultToLegacyString(reply)
 
 type CliSessionHost* = object
@@ -951,7 +1186,8 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
         next.close()
         raise
     while true:
-      let reply = await executeCli(current, rest, true, typedOutput=true, selectSession=(if host.allowResumeInTerminal: selectSession else: nil),tui=tui)
+      let reply = await executeCli(current, rest, true, typedOutput=true,
+        enter = interactiveEntryFor(tui, if host.allowResumeInTerminal: selectSession else: nil))
       if selected == nil: return cliExitCode(reply)
       if current.storage == storage: initialOpen = false
       current.storage.close()

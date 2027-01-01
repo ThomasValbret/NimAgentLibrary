@@ -5,8 +5,7 @@ server, UI, authentication service or extra capabilities are installed.
 The trusted application authenticates its peer, owns the Agent exclusively
 on one async event loop, and calls this adapter. Do not expose it directly
 to an unauthenticated process, run other interfaces against the same Agent
-concurrently, or share it across threads. Transport authentication and
-browser security are a separate increment.
+concurrently, or share it across threads. See the [HTTP and TCP adapters](remote-composition.md) for transport authentication and browser isolation.
 
 ## Assembly
 
@@ -15,7 +14,7 @@ import std/options
 import nimagent
 import nimagent/experimental/operator_link
 
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.control = some(ControlPolicy(modes: {cmRemote}))
 let agent = newAgent("controlled", provider, config = cfg)
 let link = newOperatorLink(agent, OperatorGrant(
@@ -27,8 +26,10 @@ let hello = link.connect() # only AFTER authentication by the host
 
 cmRemote is disabled without an explicit ControlPolicy. A remote control
 must also declare cmRemote and appear in the host's additional controls
-allowlist. No local/embedded authority is inherited. Startup, prompted and
-secure-input controls are refused even if allowlisted. Catalogue discovery
+allowlist. No local/embedded authority is inherited. Startup-only, prompted and
+secure-input controls are refused even if allowlisted. A typed public
+setting marked for live remote use can also serve as a CLI startup
+setting. It must still be declared on cmRemote and in the operator grant. Catalogue discovery
 uses inert declarations, not handlers or dynamic suggestions. Ordinary
 runResult and invokeControl are reused; the adapter never installs shell,
 research, goal or secret modules. The host must review any custom control
@@ -48,6 +49,7 @@ the durable operational journal, not reuse of an old link.
 | kind | Additional fields | Effect |
 |---|---|---|
 | turn | text | Start the configured Agent run |
+| test | text, sampling | One consecutive calibration turn with explicit turn, text and calibration grants |
 | control | control, optional text | Invoke an explicitly granted declaration |
 | cancel | target | Request cooperative stop of exact active request |
 | intervene | target, text | Retain one update and request stop |
@@ -71,6 +73,21 @@ new work, including continuation. No automatic replay of interrupted tools,
 procedures or goals. The intervention is a new conversational turn, not an
 exact resumption of a prior program counter. The host must not replace the
 Agent's session or run a second controller while the link owns it.
+
+## Calibration
+
+Only `allowCalibration` with `allowText`, `allowTurn` and an installed model
+permits a test. The browser sequences a bounded plan, one correlated
+receipt at a time. Each frame carries one instruction and an object with
+optional `temperature` (0…2), `topP` (0 exclusive to 1 inclusive),
+`maxTokens`, `timeoutMs`, `maxRetries` and supported `effort`. The provider
+and context limits are checked before running. A provider with an unlimited
+timeout allows an explicit timeout of up to 600 000 ms. Unknown keys fail.
+Sampling applies to one run through the request snapshot, with no change to
+shared provider defaults. Receipts add requested sampling, model and elapsed
+time. These are live turns with normal budgets, effects and context. Tests
+deny requests for interactive approval before any approval callback. Other
+allowed tools can run. Test plans never grant new capabilities.
 
 ## Confidentiality and approval
 
@@ -98,6 +115,5 @@ Nim tests exercise explicit channel/grants, malformed frames, duplicate and
 stale requests, reconnect gaps, actual async cooperative interruption and
 explicit continuation, correlated approval and disconnect denial, and private
 canaries excluded from metadata. CI exercises the same tests on Linux/macOS/
-Windows. No network or Python dependency is added. Real authenticated
-loopback HTTP/browser transport, Origin/Host/CSRF checks, multi-agent registry
-and browser rendering remain next-lot work; this is not yet a remote server.
+Windows. No network or Python dependency is added. See [remote composition](remote-composition.md) for the separate
+HTTP, TCP and browser qualification.

@@ -1,12 +1,107 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NimAgent Operator Console</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header><div><h1>NimAgent <span>Operator console</span></h1><p>Experimental · Local connection</p></div><div id="status" role="status">Disconnected</div></header>
-<main><section id="login"><h2>Local access</h2><p>Enter the temporary token supplied by the host. It is not stored by this page.</p><label for="token">Access token</label><input id="token" type="password" autocomplete="off" spellcheck="false"><button id="loginBtn">Unlock</button></section>
-<section id="workspace" hidden><div class="toolbar"><label for="endpoint">Agent / capability</label><select id="endpoint"></select><button id="disconnectBtn">Disconnect</button></div>
-<p id="notice" role="status"></p><div class="columns"><section id="control" hidden><h2>Control</h2><p id="runState">No active request</p><pre id="receipt" aria-live="polite"></pre>
-<div id="turnBox" hidden><label for="instruction">Instruction or intervention</label><textarea id="instruction" rows="5" maxlength="4096"></textarea><div class="actions"><button id="turn">Send</button><button id="intervene">Interrupt + update</button><button id="cancel">Cancel</button><button id="continue">Continue</button><button id="discard">Discard update</button></div></div>
-<div id="commands" hidden><h3>Declared commands</h3><select id="command"></select><p id="commandHelp"></p><label for="argument">Argument</label><input id="argument" maxlength="4096"><button id="invoke">Invoke</button></div>
-<div id="approval" hidden><h3>Pending authorization</h3><p>Only approve after inspecting the exact action through the host's trusted display.</p><pre id="approvalInfo"></pre><button id="approve">Approve</button><button id="deny">Deny</button></div>
-<h3>Response fragments</h3><pre id="response"></pre></section>
-<section id="events"><h2 id="eventTitle">Events</h2><div id="traceCompanion" hidden><label for="traceSelect">Optional independent trace feed</label><select id="traceSelect"></select></div><div class="actions"><button id="clear">Clear display</button><button id="download" hidden>Export displayed trace JSON</button></div><ol id="eventList" aria-label="Recent events"></ol></section></div></section></main>
-<footer>Trace and control are independent. Local transport only. No implicit capability grants.</footer></body></html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NimAgent · Console opérateur</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#5345ed"/><path d="M8 23V9l16 14V9" stroke="white" fill="none" stroke-width="3" stroke-linejoin="round"/></svg>NimAgent <span>Console</span></div>
+  <div id="status" role="status">Accès local</div>
+  <button id="disconnectBtn" hidden>Déconnexion</button>
+</header>
+<main>
+  <form id="login" class="panel">
+    <small>CONSOLE OPÉRATEUR</small>
+    <h1>Ouvrir la flotte</h1>
+    <p>Copiez le jeton temporaire affiché dans le terminal de la console. L’onglet le conserve en mémoire jusqu’à la déconnexion.</p>
+    <label for="token">Jeton de la console</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false" required>
+    <button id="loginBtn" class="primary">Accéder à la flotte →</button>
+    <p id="error" role="alert"></p>
+  </form>
+  <div id="workspace" hidden>
+    <nav aria-label="Vues de la console">
+      <button id="fleetTab" aria-current="page">Flotte</button>
+      <button id="controlTab" disabled>Contrôle</button>
+      <button id="telemetryTab" disabled>Télémétrie</button>
+      <label class="sr" for="endpoint">Agent actif</label>
+      <select id="endpoint"></select>
+    </nav>
+    <p id="notice" role="status"></p>
+    <section id="fleet">
+      <div class="heading"><h1>Flotte</h1><span id="count"></span></div>
+      <p>Choisissez un agent à piloter ou un flux à observer. La lecture seule laisse le contrôle à son opérateur.</p>
+      <div id="cards"></div>
+    </section>
+    <section id="control" hidden>
+      <div class="heading"><h1 id="agentName">Contrôle</h1><span id="runState" role="status"></span></div>
+      <div class="columns">
+        <div>
+          <div class="terminal">
+            <div class="heading"><small>SESSION</small><span id="session"></span></div>
+            <div id="noActions" hidden>Aucune commande ni conversation autorisée par cet agent.</div>
+            <ol id="conversation" aria-label="Conversation"></ol>
+            <pre id="response" aria-live="polite"></pre>
+            <div id="turnBox" hidden>
+              <label class="sr" for="instruction">Instruction ou intervention</label>
+              <textarea id="instruction" rows="3" maxlength="4096" placeholder="Écrivez une instruction…"></textarea>
+              <div class="actions">
+                <button id="turn" class="primary">Envoyer ↵</button>
+                <button id="intervene">Intervenir</button><button id="cancel">Interrompre</button>
+                <button id="continue">Continuer</button><button id="discard">Abandonner la modification</button>
+              </div>
+            </div>
+          </div>
+          <div id="approval" class="panel" hidden>
+            <h2>Autorisation en attente</h2>
+            <p>Vérifiez les arguments exacts sur l’écran de confiance de l’hôte avant d’autoriser l’action.</p>
+            <pre id="approvalInfo"></pre><button id="deny">Refuser</button> <button id="approve">Autoriser</button>
+          </div>
+          <details class="panel"><summary>Dernier reçu et événements de contrôle</summary>
+            <pre id="receipt"></pre><ol id="controlEvents"></ol>
+          </details>
+        </div>
+        <aside>
+          <div class="panel" id="settingsBox" hidden>
+            <h2>Réglages</h2><div id="settings"></div>
+          </div>
+          <div class="panel" id="commands" hidden>
+            <h2>Commandes autorisées</h2>
+            <label class="sr" for="command">Commande</label><select id="command"></select>
+            <p id="commandHelp"></p>
+            <label class="sr" for="argument">Valeur</label><input id="argument" maxlength="4096">
+            <button id="invoke">Exécuter</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <section id="telemetry" hidden>
+      <div class="heading"><h1>Télémétrie</h1><span id="traceState" role="status"></span></div>
+      <p id="traceNotice" role="status"></p>
+      <div class="metrics">
+        <div><small>ÉVÉNEMENTS VISIBLES</small><strong id="visible">0</strong></div>
+        <div><small>EXÉCUTIONS VISIBLES</small><strong id="runs">0</strong></div>
+        <div><small>DERNIÈRE SÉQUENCE</small><strong id="last">0</strong></div>
+        <div><small>OMISSIONS DU FLUX</small><strong id="omitted">0</strong></div>
+      </div>
+      <div class="panel">
+        <div class="actions">
+          <label class="sr" for="filter">Filtrer les événements</label>
+          <input type="search" id="filter" placeholder="Type, exécution, action…">
+          <label class="sr" for="view">Affichage</label>
+          <select id="view"><option value="timeline">Chronologie</option><option value="json">JSON détaillé</option><option value="summary">Par type</option></select>
+          <button id="pause">Pause</button><button id="clear">Effacer</button>
+          <button id="download">Exporter en JSON</button>
+        </div>
+        <ol id="eventList" aria-label="Télémétrie récente"></ol>
+        <p id="empty">En attente d’événements…</p>
+        <p>Les 100 derniers événements restent en mémoire. L’export reprend les lignes filtrées.</p>
+      </div>
+    </section>
+  </div>
+</main>
+</body></html>

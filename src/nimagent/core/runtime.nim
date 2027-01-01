@@ -167,6 +167,9 @@ type
     installedModuleFacts: seq[ModuleInstallFact]
     goalSettlementObservers: seq[GoalSettlementObserver]
     localPreferences:JsonNode
+    operatorAttached: bool
+    turnSampling*: proc(options: var GenerationOptions) {.closure.}
+      ## Optional host adjustment of a per-turn snapshot, never the shared provider.
     contributors: seq[ContextContributor]
     roleHandler: proc(verb, key, value: string): string {.closure.}
     callNormalizer: CallNormalizer
@@ -203,6 +206,7 @@ type
     mandateRequired*: bool ## Fail-closed profile: requires `security == true` and `mandateCheck != nil` before any tool runs
     when NimAgentWithSecurity:
       validator*: GenericValidator
+    priceSnapshot*: proc(family, model, served: string, usage: TokenUsage, attrs: JsonNode) {.closure.}
     recordProviderAttempts*: bool ## Opt in to body-free, per-request transport events in this journal.
     approvalHandler*: ApprovalHandler ## Optional routed confirmation; takes precedence over the legacy callback.
     confirmationHandler*: ConfirmationCallback
@@ -214,6 +218,8 @@ type
     budgetHistoryUnknown: bool
     selectionRestored: bool
     providerLocked: bool
+    directProvider: LLMProvider # Original configured adapter while inference is delegated.
+    inferenceProfile: string
     modelLocked: bool
     forceJson*: bool
     totalUsage*: TokenUsage
@@ -224,6 +230,18 @@ proc requireModuleIdle*(agent: Agent) =
   if agent == nil or agent.session == nil or agent.journal == nil or agent.session.advancingGoal or
       agent.session.isSessionRunBusy or agent.journal.indeterminateActions.len > 0:
     raise newException(ValueError, "Module changes require an idle reconciled session")
+
+proc claimOperator*(agent: Agent): proc() {.closure.} =
+  ## Local and remote interactive hosts share one dispatcher and one owner.
+  ## The release callback belongs to this claim and is safe to call twice.
+  agent.requireModuleIdle()
+  if agent.operatorAttached: raise newException(ValueError, "Agent already has an operator")
+  agent.operatorAttached = true
+  var released = false
+  result = proc() =
+    if not released:
+      agent.operatorAttached = false
+      released = true
 
 proc attachGoalSettlementObserver*(agent:Agent,observer:GoalSettlementObserver) =
   ## Trusted optional synchronous observer, after the goal board has been saved
@@ -750,9 +768,62 @@ proc hasConstructionControl*(agent: Agent, declaration: ControlPolicy): bool =
 proc hasControlPolicy*(agent: Agent): bool = agent.control.isSome
 
 proc allowsControl*(agent: Agent, channel: ControlMode): bool =
-  if channel == cmRemote:
+  if channel in {cmRemote, cmGraphical}:
     return agent.hasControlPolicy and channel in agent.control.get.modes
   not agent.hasControlPolicy or channel in agent.control.get.modes
+
+proc publicPriceFamily*(provider: LLMProvider): string =
+  ## Exact standard endpoints only. Never infer a supplier from a model name.
+  if provider == nil: return ""
+  when NimAgentWithOpenAI:
+    if provider of OpenAIProvider:
+      let url = OpenAIProvider(provider).baseUrl
+      if url == "https://api.openai.com/v1" and provider.providerKind() == "OpenAICompatible": return "openai"
+      if url == "https://api.allmodels.io/oai" and provider.providerKind() == "AllModels": return "allmodels"
+  when NimAgentWithAnthropic:
+    if provider of AnthropicProvider and AnthropicProvider(provider).baseUrl == "https://api.anthropic.com":
+      return "anthropic"
+  when NimAgentWithGemini:
+    if provider of GeminiProvider and GeminiProvider(provider).baseUrl == "https://generativelanguage.googleapis.com/v1beta":
+      return "gemini"
+
+  return provider.relayPriceFamily()
+
+proc withPriceIdentity*(agent: Agent, provider: LLMProvider, reply: Message, attributes: JsonNode): JsonNode =
+  ## Correlate each successful call with its own selection, including auxiliaries.
+  ## Never copy the connection, profile secrets, request body or response text.
+  result = if attributes == nil: newJObject() else: attributes
+  if provider == nil: return
+  result["provider"] = %provider.providerKind()
+  result["model"] = %provider.resolvedModel()
+  let family = provider.publicPriceFamily()
+  if family.len > 0: result["priceFamily"] = %family
+  let served = reply.servedProvider
+  if served.len in 1..80 and served.allCharsInSet(IdentChars + {'-', '.', ' '}):
+    result["servedProvider"] = %served
+  elif result.hasKey("servedProvider"):
+    result.delete("servedProvider")
+  if agent.priceSnapshot != nil:
+    agent.priceSnapshot(family, provider.resolvedModel(), result{"servedProvider"}.getStr, reply.usage, result)
+
+proc traceInitialModel*(agent: Agent) =
+  ## A reopened session keeps its original selection. A different host selection
+  ## is a separate observation, never a rewrite of history.
+  if agent.provider == nil or agent.journal == nil: return
+  let family = agent.provider.providerKind()
+  let model = agent.provider.resolvedModel()
+  var attrs = %*{"event":"model.selection.v1", "phase":"initial", "model":model, "provider":family}
+  for i in countdown(agent.journal.events.high, 0):
+    let ev = agent.journal.events[i]
+    if ev.kind != jekConfigUpdated or ev.attributes{"event"}.getStr != "model.selection.v1" or
+        ev.attributes{"phase"}.getStr notin ["initial", "applied", "reopened"]: continue
+    let previous = ev.attributes
+    if previous{"model"}.getStr == model and previous{"provider"}.getStr == family: return
+    attrs["phase"] = %"reopened"
+    attrs["fromModel"] = previous["model"]
+    attrs["fromProvider"] = previous["provider"]
+    break
+  discard agent.journal.emitEvent(jekConfigUpdated, message = "Model selection", attributes = attrs)
 
 proc requireControl*(agent: Agent, channel: ControlMode) =
   if not agent.allowsControl(channel):
@@ -791,6 +862,27 @@ proc attachRoleControl*(agent: Agent, source: ContextContributor,
   agent.attachContributor(source)
   agent.roleHandler = handler
 
+proc acquireControl(agent: Agent): string =
+  result = newProviderSendId("config")
+  if not agent.session.tryAcquireSessionRun(result):
+    raise newException(ValueError, "Session is busy; change configuration after the current run.")
+  if agent.session.advancingGoal or agent.journal.unresolvedActions.len > 0:
+    agent.session.releaseSessionRun(result)
+    raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
+
+proc prepareSetting*(agent: Agent, channel: ControlMode, id, previous, next: string,
+    tool = "") =
+  ## Synchronous write-ahead receipt for canonical public settings only. Do not
+  ## send command text, credentials, paths or arbitrary custom values here.
+  agent.requireControl(channel)
+  agent.requireModuleIdle()
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  var attrs = %*{"event": "setting.v1", "phase": "prepared", "channel": $channel,
+    "control": id, "from": previous, "to": next}
+  if tool.len > 0: attrs["tool"] = %tool
+  agent.journal.emitEvent(jekConfigUpdated, message = "Operator setting prepared", attributes = attrs)
+
 proc controlRole*(agent: Agent, verb: string, key = "", value = "", channel = cmEmbedded): string =
   agent.requireControl(channel)
   let rules = agent.roleControls
@@ -803,6 +895,8 @@ proc controlRole*(agent: Agent, verb: string, key = "", value = "", channel = cm
   if not permitted or agent.roleHandler == nil:
     raise newException(ValueError, "Role control denied by host")
   if verb notin ["list", "show"]: agent.requireModuleIdle()
+  if verb == "select":
+    agent.prepareSetting(channel, "persona", agent.activeRoleId, key)
   agent.roleHandler(verb, key, value)
 
 proc allowsGoalControl*(agent: Agent): bool =
@@ -840,6 +934,12 @@ proc canConfigure*(agent: Agent, feature: ConfigFeature): bool =
     return false
   true
 
+proc canConfigure*(agent: Agent, feature: ConfigFeature, channel: ControlMode): bool =
+  if feature in {cfgModel, cfgProvider} and agent.hasControlPolicy and
+      (channel in agent.control.get.fixedSelectionModes or
+       (channel == cmRemote and agent.usesCompiledProviderSelection())): return false
+  agent.allowsControl(channel) and agent.canConfigure(feature)
+
 proc canConfigureEndpoint*(agent: Agent): bool =
   not agent.hasControlPolicy and agent.provider != nil and cfgProvider in agent.allowedRuntimeConfigs and
     not agent.modelLocked and (agent.provider == nil or not agent.provider.lockModel)
@@ -867,14 +967,6 @@ proc admittedSelection(agent: Agent, kind, model: string): LLMProvider =
       return candidate
   raise newException(ValueError, "Provider/model choice is outside the host selection")
 
-proc acquireControl(agent: Agent): string =
-  result = newProviderSendId("config")
-  if not agent.session.tryAcquireSessionRun(result):
-    raise newException(ValueError, "Session is busy; change configuration after the current run.")
-  if agent.session.advancingGoal or agent.journal.unresolvedActions.len > 0:
-    agent.session.releaseSessionRun(result)
-    raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
-
 proc boundedContextWindow*(provider: LLMProvider, requested: int,
     useDeclared = false): int =
   ## Zero means unknown locally. Declared capacity is a host attestation,
@@ -887,6 +979,13 @@ proc boundedContextWindow*(provider: LLMProvider, requested: int,
   if requested <= 0: return known
   if known <= 0: return requested
   min(known, requested)
+
+proc toolPauseKey*(name: string): string = "_nimagent.pausedTool." & name
+
+proc toolPaused*(agent: Agent, name: string): bool =
+  ## Session facts are authoritative. A prepared journal event, including one
+  ## refused by a strict sink, is never permission to reactivate an operation.
+  agent.session != nil and agent.session.getFact(toolPauseKey(name)) notin ["", "false"]
 
 proc registeredToolsSchema*(agent: Agent): JsonNode =
   ## The host registry stays shareable across agent configurations.
@@ -930,7 +1029,8 @@ proc checkProviderChange(agent: Agent, candidate: LLMProvider) =
     if required > computeUsableInputBudget(candidate, limit, agent.config.contextBudget):
       raise newException(ValueError, "provider context capacity cannot hold indispensable history/tools; choose a larger context window. History was preserved.")
 
-proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = false) =
+proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = false,
+    profile = "") =
   ## Atomic at an idle session boundary. Does not probe the network or replay tools.
   checkProviderChange(agent, candidate)
   let previous = agent.provider
@@ -950,18 +1050,63 @@ proc updateProvider(agent: Agent, candidate: LLMProvider, modelOnly: bool = fals
     (previous != nil and previous.lockProvider)
   let modelLocked = agent.modelLocked or candidate.lockModel or
     (previous != nil and previous.lockModel)
+  var transition: JsonNode
   if agent.journal != nil:
+    let attrs = %*{"event": "model.selection.v1", "provider":candidate.providerKind(),
+      "fromModel": (if previous == nil: "" else: previous.resolvedModel()), "fromProvider": (if previous == nil: "offline" else: previous.providerKind()),
+      "toProvider": candidate.providerKind(), "model": candidate.resolvedModel(), "phase": "prepared"}
+    if agent.inferenceProfile.len > 0: attrs["fromProfile"] = %agent.inferenceProfile
+    if profile.len > 0: attrs["toProfile"] = %profile
+    transition = attrs.copy()
     discard agent.journal.emitEvent(kind = jekConfigUpdated,
-      message = "Provider/model transition prepared",
-      attributes = %*{"fromProvider": (if previous == nil: "offline" else: previous.providerKind()),
-        "toProvider": candidate.providerKind(), "model": candidate.resolvedModel(), "phase": "prepared"})
+      message = "Provider/model transition prepared", attributes = attrs)
   agent.persistSelection(candidate, providerLocked, modelLocked)
   agent.providerLocked = providerLocked
   agent.modelLocked = modelLocked
+  if profile.len == 0: agent.directProvider = nil
+  elif agent.directProvider == nil: agent.directProvider = previous
+  agent.inferenceProfile = profile
   agent.provider = candidate
   agent.offline = false
   agent.config.model = candidate.resolvedModel()
   agent.session.providerPosts.parent = (if candidate.sendRegistry == agent.session.providerPosts: nil else: candidate.sendRegistry)
+
+  if transition != nil:
+    transition["phase"] = %"applied"
+    discard agent.journal.emitEvent(jekConfigUpdated, message = "Provider/model transition applied",
+      attributes = transition)
+
+proc canSwitchInference*(agent: Agent): bool =
+  if not agent.allowsControl(cmRemote) or agent.offline or agent.provider == nil: return false
+  let policy = agent.control.get
+  policy.inference.resolve != nil and cmRemote notin policy.fixedSelectionModes and
+    {cfgProvider, cfgModel} <= (agent.allowedRuntimeConfigs * policy.features) and
+    not (agent.modelLocked or agent.providerLocked or agent.provider.lockModel or agent.provider.lockProvider)
+
+proc activeInference*(agent: Agent): string = agent.inferenceProfile
+
+proc localInference*(agent: Agent): LLMProvider =
+  if agent.directProvider != nil: agent.directProvider else: agent.provider
+
+proc switchInference*(agent: Agent, profile: string): Future[void] {.async.} =
+  ## Resolve an approved alias at an idle boundary. Never ship a local credential
+  ## or replace the active adapter before validation, journal and storage succeed.
+  agent.requireControl(cmRemote)
+  agent.requireModuleIdle()
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  if not agent.canSwitchInference():
+    raise newException(ValueError, "Inference selection is locked")
+  if profile.len == 0:
+    if agent.directProvider != nil: agent.updateProvider(agent.directProvider)
+    return
+  let source = agent.control.get.inference
+  if profile.len > 48 or not profile.allCharsInSet(IdentChars + {'-'}) or
+      (source.profiles.len > 0 and profile notin source.profiles):
+    raise newException(ValueError, "Profile not permitted")
+  let candidate = await source.resolve(profile)
+  if not agent.canSwitchInference(): raise newException(ValueError, "Inference selection is locked")
+  agent.updateProvider(candidate, profile = profile)
 
 type ProviderSelection = tuple[provider: LLMProvider, modelOnly: bool]
 
@@ -987,6 +1132,9 @@ proc providerChoice(agent: Agent, providerId, model, baseUrl, apiKey: string): P
     if not agent.canConfigure(cfgProvider): raise newException(ValueError, "provider choice is locked")
     if not agent.usesCompiledProviderSelection():
       return (agent.admittedSelection(providerId, model), false)
+  if agent.directProvider != nil and selectionKind(agent.directProvider.providerKind()) == selectionKind(providerId):
+    if model == agent.directProvider.resolvedModel(): return (agent.directProvider, false)
+    return (agent.directProvider.copyWithModel(model), false)
   if providerId.toLowerAscii() notin availableProviders():
     raise newException(ValueError, "provider '" & providerId & "' is unknown or its adapter is absent in this compilation; available: " & availableProviders().join(", "))
   var candidate: LLMProvider
@@ -1130,9 +1278,11 @@ proc applyRuntimeConfig*(agent: Agent, config: JsonNode, channel = cmEmbedded) =
   if config == nil or config.kind != JObject:
     raise newException(ValueError, "runtime configuration expects a JSON object.")
 
-  if channel == cmRemote and agent.usesCompiledProviderSelection() and
-      (config.hasKey("model") or config.hasKey("provider")):
-    raise newException(ValueError, "Remote provider/model choice requires an explicit host selection list")
+  if agent.hasControlPolicy and (config.hasKey("model") or config.hasKey("provider")):
+    if channel in agent.control.get.fixedSelectionModes:
+      raise newException(ValueError, "Provider/model selection is disabled for this interface")
+    if channel == cmRemote and agent.usesCompiledProviderSelection():
+      raise newException(ValueError, "Remote provider/model choice requires an explicit host selection list")
 
   if config.hasKey("securityLevel"):
     raise newException(ValueError, "configuration.securityLevel is not a global Agent setting; use toolSecurity with explicit per-tool levels and cfgSecurity.")
@@ -1294,12 +1444,13 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
           runId = (if receiptAction.len > 0: owner else: ""), actionId = receiptAction,
           usage = outcome.usage,
           message = "Summary v" & $s.version & " covering " & $s.coveredMessageIds.len & " messages",
-          attributes = %*{
+          attributes = agent.withPriceIdentity(agent.provider, Message(usage: outcome.usage,
+            servedProvider: outcome.servedProvider), %*{
             "summaryId": s.summaryId,
             "version": s.version,
             "coveredMessages": s.coveredMessageIds.len,
             "coveredTurns": s.coveredTurnIds
-          }
+          })
         )
     elif outcome.fallbackUsed:
       if agent.journal != nil:
@@ -1307,6 +1458,8 @@ proc compactContext*(agent: Agent, force: bool = false): Future[void] {.async.} 
           kind = jekCompactionFallback,
           runId = (if receiptAction.len > 0: owner else: ""), actionId = receiptAction,
           usage = outcome.usage,
+          attributes = agent.withPriceIdentity(agent.provider, Message(usage: outcome.usage,
+            servedProvider: outcome.servedProvider), nil),
           message = "Compaction fallback activated: " & outcome.error
         )
 

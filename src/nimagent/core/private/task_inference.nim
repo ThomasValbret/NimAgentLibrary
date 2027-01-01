@@ -565,7 +565,7 @@ proc handleRequestInference*(
           message =
             "Decision inference completed for '" & assembledOutcome.manifest.decisionPurpose &
             "' (toolCalls=" & $resp.toolCalls.len & ")",
-          attributes = mergeEstimatorUsageGap(
+          attributes = agent.withPriceIdentity(activeProv, resp, mergeEstimatorUsageGap(
             %*{
               "decisionId": assembledOutcome.manifest.decisionId,
               "decisionPurpose": assembledOutcome.manifest.decisionPurpose,
@@ -581,7 +581,7 @@ proc handleRequestInference*(
             est.id,
             assembledOutcome.manifest.estimatedPromptTokens,
             resp.usage
-          )
+          ))
         )
     else:
       if agent.journal != nil:
@@ -594,7 +594,8 @@ proc handleRequestInference*(
           actionId = infActId,
           durationMs = infDur,
           usage = resp.usage,
-          message = boundedInfMsg
+          message = boundedInfMsg,
+          attributes = agent.withPriceIdentity(activeProv, resp, nil)
         )
 
     let phaseStr =

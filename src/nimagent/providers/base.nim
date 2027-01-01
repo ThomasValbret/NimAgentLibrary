@@ -102,6 +102,10 @@ method resolvedModel*(provider: LLMProvider): string {.base.} =
   ## Model id that will be sent on the wire for this provider instance.
   ""
 
+method relayPriceFamily*(provider: LLMProvider): string {.base.} =
+  ## A relay may attest to a standard upstream. An alias alone proves nothing.
+  ""
+
 method providerKind*(provider: LLMProvider): string {.base.} =
   ## Stable provider family label for journal / diagnostics metadata.
   "LLMProvider"

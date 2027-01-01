@@ -113,6 +113,7 @@ type
 proc canAgentReadArtifacts*(agent: Agent): bool =
   let registered = agent.tools != nil and agent.tools.hasTool(ArtifactReadToolName)
   let owner = if registered: agent.tools.getTool(ArtifactReadToolName).owner else: "artifacts"
+  not agent.toolPaused(ArtifactReadToolName) and
   (registered or agent.config.contextBudget.toolProjection.autoArtifactRead) and
     (agent.presentation == nil or agent.presentation.allows(owner, ArtifactReadToolName))
 
@@ -137,6 +138,7 @@ proc getEffectiveToolsSchema*(agent: Agent): JsonNode =
     if baseSchema != nil and baseSchema.kind == JArray:
       for item in baseSchema:
         let name = item{"function","name"}.getStr
+        if agent.toolPaused(name): continue
         let owner = agent.tools.getTool(name).owner
         if agent.presentation != nil:
           if not agent.presentation.allows(owner,name): continue

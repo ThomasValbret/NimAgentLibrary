@@ -124,7 +124,7 @@ proc attachRoles*(agent: Agent, profiles: openArray[RoleProfile], initial: strin
   agent.attachRoleControl(ContextContributor(id:"role", permanent:true,
     collectRole:proc():RoleInstructions = render(state)), command)
 
-proc roleConfig*(profile: RoleProfile, config = defaultConfig(),
+proc roleConfig*(profile: RoleProfile, config = baseConfig(),
     modules: openArray[ControlModule] = []): AgentConfig =
   ## Compose a host-owned initial role with ordinary configuration. The role
   ## identifier conveys no authority: capabilities are separate explicit modules.
@@ -143,7 +143,7 @@ proc roleConfig*(profile: RoleProfile, config = defaultConfig(),
 
 type BuiltinRole* = enum assistant, coder, researcher, documentalist
 
-proc roleConfigFromYaml*(source: string, modules: openArray[ControlModule] = []): AgentConfig =
+proc parseRole(source: string): tuple[profile: RoleProfile, config: AgentConfig] =
   ## Deliberately small YAML profile schema: flat mapping, quoted JSON strings
   ## and unsigned decimal integers, comments on their own lines. No aliases,
   ## tags, nesting, duplicate keys or implicit permissions. This is not a
@@ -172,18 +172,25 @@ proc roleConfigFromYaml*(source: string, modules: openArray[ControlModule] = [])
       raise newException(ValueError, "Expected decimal integer: " & key)
     result = parseInt(fields[key])
     if result <= 0: raise newException(ValueError, "Role limits must be positive")
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.maxSteps = intField("maxSteps")
   cfg.maxProviderSends = intField("maxProviderSends")
   cfg.maxProviderPosts = intField("maxProviderPosts")
   cfg.ragTopK = intField("ragTopK")
-  result = roleConfig(RoleProfile(id: stringField("id"), instructions: stringField("instructions")),
-    cfg, modules)
+  (RoleProfile(id: stringField("id"), instructions: stringField("instructions")), cfg)
 
-proc roleConfig*(role: BuiltinRole, modules: openArray[ControlModule] = []): AgentConfig =
+proc roleConfigFromYaml*(source: string, modules: openArray[ControlModule] = []): AgentConfig =
+  let preset = parseRole(source)
+  roleConfig(preset.profile, preset.config, modules)
+
+proc rolePreset*(role: BuiltinRole): tuple[profile: RoleProfile, config: AgentConfig] =
   ## Preset data is embedded at compile time. No ambient file access or
   ## capability grants on selection; pass explicit modules if desired.
   const presetSources = [staticRead("presets/assistant.yaml"),
     staticRead("presets/coder.yaml"), staticRead("presets/researcher.yaml"),
     staticRead("presets/documentalist.yaml")]
-  roleConfigFromYaml(presetSources[ord(role)], modules)
+  parseRole(presetSources[ord(role)])
+
+proc roleConfig*(role: BuiltinRole, modules: openArray[ControlModule] = []): AgentConfig =
+  let preset = rolePreset(role)
+  roleConfig(preset.profile, preset.config, modules)

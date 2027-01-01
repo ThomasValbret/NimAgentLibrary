@@ -41,7 +41,7 @@ proc decodeLlmDecisionPayload*(
   resp: Message,
   defaultStepName: string,
   policyId: string,
-  normalization = defaultConfig().normalizationSettings
+  normalization = baseConfig().normalizationSettings
 ): LlmDecisionDecodeResult =
   let isTruncatedByLength = isTruncatedFinishReason(resp.finishReason)
   let recoverEnvelopes = normalization.enabled and normalization.level == nlEnvelope

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NimAgent · Console distante</title>
+  <link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><!--crest--><div><small>NIMAGENT</small>Console distante</div></div>
+  <span id="status" role="status">Accès local</span><button id="disconnectBtn" hidden>Déconnexion</button>
+  <select id="theme" aria-label="Thème de la console">
+    <option value="dune">Dune</option><option value="indigo">Indigo</option><option value="papier">Papier</option>
+  </select>
+  <div class="vista"><!--vista--></div>
+</div></header>
+<main>
+<form id="login" class="panel">
+  <small>POSTE OPÉRATEUR</small><h1>Ouvrir la flotte</h1>
+  <p>Saisissez le jeton temporaire affiché dans le terminal de la console. L’onglet le conserve en mémoire jusqu’à la déconnexion.</p>
+  <label for="token">Jeton de la console</label><input id="token" type="password" autocomplete="off" spellcheck="false" required>
+  <button id="loginBtn" class="primary">Accéder à la flotte →</button><p id="error" role="alert"></p>
+</form>
+<section id="workspace" hidden>
+  <nav aria-label="Vues de la console">
+    <button id="fleetTab" aria-current="page"><!--layers--> Flotte</button>
+    <div id="agentTabs"></div>
+    <button id="telemetryTab" hidden><!--pulse--> Télémétrie</button>
+    <select id="endpoint" aria-label="Choisir un agent"></select>
+  </nav>
+  <section id="fleet">
+    <div class="heading"><div><small>SUPERVISION</small><h1>Flotte</h1></div><button id="refresh">↻ Actualiser</button></div>
+    <div id="fleetNumbers" class="metrics"></div>
+    <div class="heading"><h2>Agents déclarés</h2><input id="search" type="search" placeholder="Nom, rôle, emplacement…" aria-label="Rechercher un agent"></div>
+    <div id="cards"></div>
+    <p id="fleetHint">Les vérifications de disponibilité n’ouvrent aucune session de contrôle.</p>
+  </section>
+  <div id="panels"></div>
+  <dialog id="networkDialog">
+    <small>POSTE OPÉRATEUR</small><h2 id="networkTitle">Connexions</h2>
+    <div id="networkRows"></div>
+    <p>Pour une connexion ouverte par l’agent, sélectionnez l’adresse d’écoute de cette console. Dans l’autre sens, indiquez l’adresse de l’agent. Vérifiez le choix sur les deux postes.</p>
+    <p id="networkStatus" role="status"></p><button id="closeNetwork">Fermer</button>
+  </dialog>
+  <template id="panelTemplate">
+  <link rel="stylesheet" href="/style.css">
+  <p id="panelNotice" role="status"></p>
+  <div id="agentHeading">
+    <div class="heading"><div><small id="identity"></small><h1 id="agentName"></h1></div>
+      <div id="modes" class="actions">
+        <button id="overviewBtn"><!--sheet--> Fiche</button><button id="controlTab"><!--terminal--> Run</button><button id="testTab"><!--tests--> Tests</button>
+        <button id="openTelemetry"><!--pulse--> Télémétrie</button>
+      </div>
+    </div>
+    <div id="agentState" class="actions"><span id="runState"></span><code id="session"></code><button id="release" hidden>Libérer le contrôle</button></div>
+  </div>
+  <section class="panel" id="inferenceBox" hidden aria-label="Inférence">
+    <div><small>INFÉRENCE ACTIVE</small><strong id="activeInference"></strong></div>
+    <label>Exécuter sur<select id="inferenceSource"></select></label>
+    <label>Fournisseur<select id="inferenceProvider"></select></label>
+    <label>Modèle<select id="inferenceModel"></select></label>
+    <button class="primary" id="applyInference">Appliquer</button>
+    <span id="inferenceHint" role="status"></span>
+  </section>
+  <details id="preferences" class="panel">
+    <summary>Mes réglages de console</summary>
+    <p>Enregistrez l’affichage de la télémétrie et les paramètres de test pour cet agent. Les instructions, les clés et le modèle actif sont exclus.</p>
+    <div class="actions"><button id="savePreferences">Enregistrer</button><button id="loadPreferences">Restaurer</button>
+      <span id="preferenceStatus" role="status"></span></div>
+  </details>
+  <section id="agent" hidden>
+    <div class="columns">
+      <div>
+        <section class="panel"><div class="heading"><h2>Capacités</h2><span id="agentBadge"></span></div><dl id="inventory"></dl></section>
+        <section id="filesBox" class="panel" hidden><h2>Emplacements sur l’agent</h2><p>Parcourez les dossiers que l’hôte a autorisés.</p><div id="files"></div><button id="backup" hidden>Sauvegarder maintenant</button><p id="backupStatus" role="status"></p></section>
+      </div>
+      <div>
+        <section class="panel"><h2>Liaisons</h2><div id="links"></div><p id="routeHint"></p><button id="editNetwork">Adresses et sens</button></section>
+        <section class="panel" id="relayBox" hidden>
+          <div class="heading"><h2>Relais d’inférence</h2><span id="relayState" class="badge muted"></span></div>
+          <p>La console appelle le fournisseur pour les modèles qui lui sont délégués. Les outils restent sur l’agent.</p>
+          <div class="actions"><button id="newProfile">+ Ajouter un profil</button>
+            <button id="refreshProfiles">Actualiser les profils</button></div>
+          <form id="profileForm" autocomplete="off" hidden>
+            <h3>Nouveau profil d’inférence</h3>
+            <div class="fields">
+              <label>Nom du profil<input id="profileName" placeholder="redaction" required pattern="[a-zA-Z0-9_\-]{1,48}" maxlength="48"></label>
+              <label>Fournisseur<select id="profileFamily" required></select></label>
+            </div>
+            <label>Identifiant du modèle<input id="profileModel" required maxlength="256" placeholder="Nom exact chez le fournisseur" spellcheck="false"></label>
+            <label>Destination autorisée<select id="profileOrigin"></select></label>
+            <p id="profileUrl"></p>
+            <label>Clé API<input id="profileSecret" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false"></label>
+            <p id="profileLifetime"></p>
+            <details><summary>Nom de clé et limites</summary>
+              <label>Nom de clé<input id="profileAlias" pattern="[a-zA-Z0-9_\-]{1,48}" maxlength="48" placeholder="Par défaut, le nom du profil"></label>
+              <div class="fields">
+                <label>Contexte en jetons<input id="profileContext" type="number" min="1" max="2147483647" value="8192" required></label>
+                <label>Sortie maximale<input id="profileCap" type="number" min="1" max="2147483647" value="2048" required></label>
+              </div>
+            </details>
+            <div class="actions"><button id="createProfile" class="primary">Créer le profil</button>
+              <button id="cancelProfile" type="button">Annuler</button></div>
+          </form>
+          <div id="existingProfiles"><label>Profil du fournisseur<select id="relayProfile"></select></label>
+          <p id="relayTarget"></p>
+          <form id="enroll" autocomplete="off">
+            <label id="keyLabel" for="relayKey"></label>
+            <input id="relayKey" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" required>
+            <p>Le coffre de la console chiffre cette clé. Elle reste hors de la conversation et des traces.</p>
+            <button id="storeKey">Enregistrer la clé</button>
+          </form>
+          <div class="actions"><button id="enableRelay" class="primary">Activer le relais</button>
+            <button id="stopRelay">Désactiver</button></div>
+          </div>
+          <p id="relayStatus" role="status"></p>
+        </section>
+        <section class="panel" id="privacyBox" hidden>
+          <h2>Enregistrement</h2><p id="privacyInfo"></p>
+          <div class="actions"><select id="privacy" aria-label="Niveau de trace"></select><button id="setPrivacy">Appliquer</button></div>
+          <p>Le mode anonyme coupe les nouvelles traces facultatives. La session, les preuves et le journal opérationnel restent conservés.</p>
+        </section>
+        <button class="primary" id="acquire">Prendre le contrôle</button>
+      </div>
+    </div>
+  </section>
+  <div id="desk">
+    <section id="control" hidden>
+      <div id="approval" class="panel warn" hidden><h2>Autorisation en attente</h2>
+        <p>Vérifiez les arguments exacts sur l’écran de confiance de l’hôte avant d’autoriser l’action.</p>
+        <pre id="approvalInfo"></pre><button id="deny">Refuser</button> <button id="approve">Autoriser</button>
+      </div>
+      <div id="run">
+        <div class="terminal">
+          <div class="heading"><small>CONVERSATION</small><span id="runModel"></span></div>
+          <div id="noActions" hidden>Aucune commande ni conversation autorisée.</div>
+          <ol id="conversation" aria-label="Conversation"></ol>
+          <pre id="response" aria-live="polite"></pre>
+          <div id="turnBox" hidden>
+            <textarea id="instruction" rows="3" aria-label="Instruction" maxlength="4096" placeholder="Écrivez une instruction…"></textarea>
+            <div class="actions">
+              <button id="turn" class="primary">Envoyer ↵</button><button id="intervene">Intervenir</button><button id="cancel">Interrompre</button>
+              <button id="continue">Continuer</button><button id="discard">Abandonner la modification</button>
+              <small>Ctrl + Entrée</small>
+            </div>
+          </div>
+        </div>
+        <div id="shortcuts" class="actions"></div>
+      </div>
+      <div id="tests" hidden>
+        <form id="planForm" class="panel">
+          <div class="heading"><h2>Calibration du modèle</h2><span id="testCount"></span></div>
+          <p>Chaque tour utilise la session, les outils et le budget réels de cet agent. Les réponses précédentes restent en contexte.</p>
+          <label for="brief">Consigne commune aux tours</label>
+          <textarea id="brief" rows="2" maxlength="4096" placeholder="Ex. Réponds en français, en deux phrases maximum."></textarea>
+          <div class="heading"><h3>Plan de test</h3><button type="button" id="addStep">＋ Ajouter un tour</button></div>
+          <div id="steps"></div>
+          <div class="fields">
+            <label>Répétitions du plan<input id="repeat" type="number" min="1" max="10" value="1" required></label>
+            <label>En cas d’écart<select id="onMismatch"><option value="continue">Continuer</option><option value="stop">Arrêter</option></select></label>
+          </div>
+          <h3>Génération pour cette série</h3><p>Un champ vide conserve le réglage du modèle.</p>
+          <div class="fields" id="sampling"></div>
+          <div id="testSettings"></div>
+          <p id="planError" role="alert"></p>
+          <div class="actions"><button id="startTests" class="primary">Lancer la série</button>
+            <button type="button" id="stopTests" hidden>Arrêter la série</button>
+            <button type="button" id="exportPlan">Exporter le plan</button>
+            <button type="button" id="importPlan">Ouvrir un plan</button>
+            <input id="planFile" type="file" accept=".json,application/json" hidden>
+          </div>
+        </form>
+        <div class="panel"><div class="heading"><h2>Résultats</h2><button id="exportResults" disabled>Exporter en JSON</button></div>
+          <p id="progress" role="status">Aucune série lancée.</p><div id="results"></div>
+        </div>
+      </div>
+      <div id="runSettings">
+        <details id="settingsBox" class="panel" open><summary>Réglages de l’agent</summary>
+          <p>Les modifications s’appliquent à l’agent et restent actives après la série.</p><div id="settings"></div>
+        </details>
+      </div>
+      <details class="panel" id="commands" hidden><summary>Commandes autorisées</summary>
+        <select id="command" aria-label="Commande"></select><p id="commandHelp"></p>
+        <input id="argument" aria-label="Valeur" maxlength="4096"><button id="invoke">Exécuter</button>
+      </details>
+      <details class="panel"><summary>Dernier reçu et événements de contrôle</summary>
+        <pre id="receipt"></pre><ol id="controlEvents"></ol>
+      </details>
+    </section>
+    <section id="telemetry" hidden>
+      <div class="heading"><h2>Télémétrie</h2><span id="traceState" role="status"></span></div>
+      <p id="traceNotice" role="status"></p>
+      <div class="metrics" id="measurements"></div>
+      <div class="panel">
+        <div class="actions">
+          <select id="scope" aria-label="Périmètre"><option value="session">Session active</option><option value="window">Depuis l’ouverture du mode</option><option value="history">Historique disponible</option><option id="archived" value="archive" hidden>Archive locale</option></select>
+          <select id="runFilter" aria-label="Exécution"></select>
+          <input type="search" id="filter" placeholder="Type, exécution, action…" aria-label="Filtrer">
+          <select id="view" aria-label="Affichage"><option value="timeline">Chronologie</option><option value="json">JSON détaillé</option><option value="summary">Par type</option></select>
+          <button id="openArchive">Lire une archive</button>
+          <input type="file" id="archiveFile" accept=".json,.jsonl" hidden>
+          <button id="pause">Pause</button><button id="clear">Effacer</button><button id="download">Exporter en JSON</button>
+        </div>
+        <p id="archiveNotice" role="status"></p>
+        <ol id="eventList" aria-label="Événements"></ol><p id="empty">En attente d’événements…</p>
+        <p>Le direct conserve les 300 derniers événements disponibles. Les archives JSON ou JSONL restent sur votre poste. L’export reprend la sélection.</p>
+      </div>
+    </section>
+  </div>
+  <dialog id="picker"><small>EXPLORATEUR DISTANT</small><h2 id="pickerTitle"></h2><p id="pickerInfo"></p><div id="folders"></div><button id="closePicker">Annuler</button></dialog>
+  </template>
+</section>
+</main></body></html>

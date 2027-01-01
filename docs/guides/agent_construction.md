@@ -1,5 +1,9 @@
 # Constructing an agent
 
+The `newAgent(modules = […])` overload accepts `name`, `model`, `offline`, `tools`, `providers`, `providerName` and an optional `role`. It starts with embedded authority and an explicit registry. See [terminal composition](tui.md).
+
+[SDK manual](sdk.md) · `buildConfig` and `defaultConfig` remain compatible names for `applicationConfig` and `baseConfig`. `workspaceModule` and `workModule` remain available for `projectSearchModule` and `projectEditModule`. The named `skills` and `vectorMemory` arguments each follow their own compile flag.
+
 [Français](agent_construction.fr.md)
 
 This guide describes the development SDK, not the 0.5.1 tag. The two
@@ -34,13 +38,20 @@ The default directory is ./workspace; the host creates it if needed
   an explicit provider or offline=true; no implicit model selection or
   skill discovery.
 
-`buildConfig()` supplies the application profile when newAgent is
-called without config. Three booleans: interfaceEnabled=true allows local
-arguments, interactive=false additionally permits terminal interaction
-and interruption when true, workspaceTools=true enables default workspace
-tools if no explicit registry is supplied. interface is a reserved Nim
-keyword, hence interfaceEnabled. The optional `modules` argument composes
-capabilities even with all terminal channels disabled. `defaultConfig()` retains the historical
+`applicationConfig()` supplies the application profile when newAgent is
+called without config. By default, local arguments are enabled and the
+interactive terminal is disabled. Pass `interfaceEnabled = false` for an
+embedded application. Set `interactive = true` to allow interaction and
+interrupts when the interface is enabled.
+
+`workspaceTools` defaults to `NimAgentWithWorkspace and NimAgentWithBuiltinTools`.
+Without a tool list or registry, `newAgent` installs the four workspace tools
+when both features are compiled. Explicitly requesting them in a build that
+omits either feature raises `ValueError` on this path. Use `tools = []` to
+start with an empty registry. Modules may still add tools.
+
+The optional `modules` argument composes
+capabilities even with all terminal channels disabled. `baseConfig()` retains the historical
 low-level minimal configuration without automatic tools or explicit
 control policy; it is not the application profile.
 
@@ -57,9 +68,9 @@ control grant.
 
 ```nim
 let headless = newAgent(offline = true,
-  config = buildConfig(interfaceEnabled = false, workspaceTools = false))
+  config = applicationConfig(interfaceEnabled = false, workspaceTools = false))
 
-var cfg = buildConfig()
+var cfg = applicationConfig()
 cfg.workspaceRoot = "/absolute/authorized/project"
 cfg.maxSteps = 20
 cfg.maxRepeatedReadTurns = 3
@@ -73,7 +84,7 @@ researcher, documentalist. Example:
 import nimagent/roles/profiles
 let cfg = roleConfig(RoleProfile(id: "documentalist",
   instructions: "Verify provenance before concluding."),
-  config = buildConfig(workspaceTools = false))
+  config = applicationConfig(workspaceTools = false))
 let worker = newAgent(config = cfg)
 ```
 
@@ -89,7 +100,7 @@ Set `cfg.budgetAwareEffort = true` on the ordinary configuration to use the
 effort controller without installing a cognition module. Its default is false.
 
 ```nim
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.maxSteps = 8
 cfg.maxProviderSends = 12
 cfg.maxProviderPosts = 12
@@ -101,7 +112,7 @@ To use only advisory components, instead of the full shorthand:
 
 ```nim
 import nimagent
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.effortComponents = {ecBudgetHints, ecReadHints}
 let worker = newAgent(config = cfg)
 ```
@@ -132,7 +143,7 @@ import nimagent
 import nimagent/cognition
 import nimagent/roles/profiles
 
-let cfg = buildConfig(interfaceEnabled = false,
+let cfg = applicationConfig(interfaceEnabled = false,
   modules = [cognitionModule()])
 let general = newAgent(config = cfg)
 let documentary = newAgent(config =
@@ -147,19 +158,23 @@ capabilities must still be assembled explicitly. See
 
 ### Named capability compositions and providers
 
-Declare existing provider adapters once in `buildConfig(providers = ...)`.
+Declare existing provider adapters once in `applicationConfig(providers = ...)`.
 The sole named provider becomes the agent provider automatically; multiple
 providers require `providerName` in the configuration or an explicit declared
 adapter. Names alias the existing host selection list and do not enable
 provider switching permissions.
 
 ```nim
-let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
-  modules = [deepResearchModule()])
+import nimagent
+import nimagent/discovery/web_research
+
+let mainProvider = newOllamaProvider(model = "llama3.2")
+let cfg = applicationConfig(providers = [("main", LLMProvider(mainProvider))],
+  workspaceTools = false, modules = [deepResearchModule()])
 let agent = newAgent(config = cfg)
 ```
 
-With a second declared adapter, set `providerName = "main"` in buildConfig
+With a second declared adapter, set `providerName = "main"` in applicationConfig
 and `deepResearchModule(providerName = "research")` if research should use
 that named adapter. Without the module override it uses the active provider.
 The same configuration works with buildAgent and roleConfig(profile, config).
@@ -245,7 +260,7 @@ quit(waitFor a.runCliMain())
 
 Compile with `nim c app.nim`; pass `--prompt="..."` or a declared
 command. Importing does not run anything automatically. For TUI, use
-newAgent(config = buildConfig(interactive = true)) then waitFor a.runTui().
+newAgent(config = applicationConfig(interactive = true)) then waitFor a.runTui().
 Modules declare commands and arguments in config.control; sessionModule
 provides ask, verbose, effort, compact and others. Core commands and
 installed modules determine the surface, not a role name.
@@ -360,7 +375,7 @@ For a TUI-only application, with no predefined task and no argument channel:
 ```nim
 import nimagent
 
-let agent = newAgent(config = buildConfig(interactive = true,
+let agent = newAgent(config = applicationConfig(interactive = true,
   argumentsEnabled = false))
 waitFor agent.runTui()
 ```
@@ -387,9 +402,9 @@ For a read-only code catalogue and review cognition:
 
 ```nim
 import nimagent
-let agent = newAgent(config = buildConfig(interactive = true,
+let agent = newAgent(config = applicationConfig(interactive = true,
   workspaceTools = false, modules = [
-    workspaceModule("./workspace"), cognitionModule(amReview)]))
+    projectSearchModule("./workspace"), cognitionModule(amReview)]))
 quit(waitFor agent.runCliMain(tui = TuiOptions(enabled: true)))
 ```
 

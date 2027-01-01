@@ -5,7 +5,7 @@
 
 File, edit, and command tools are available independently of the Code Zero and
 Deep applications and their demonstrators. On development main the standard
-workspace-enabled profile exposes `workModule` and `WorkToolLimits` through
+workspace-enabled profile exposes `projectEditModule` and `WorkToolLimits` through
 `import nimagent`. The host chooses which tools to attach.
 No third-party Nim package, SQL database, or external service is required.
 
@@ -99,7 +99,7 @@ call is required. Each anchor is the line number and the first
 eight hex characters of SHA-256 of the line bytes excluding LF. Every edit
 still requires the full current file SHA-256 as `expectedRevision`.
 
-With `workspaceModule(..., catalogueEditAnchors=true)`, a work harness can expose the two verified declaration-range anchors and full file
+With `projectSearchModule(..., catalogueEditAnchors=true)`, a work harness can expose the two verified declaration-range anchors and full file
 revision in its addressable catalogue. These are not necessarily full
 function-body boundaries. Catalogue anchors are omitted for non-LF
 editions, under budget pressure, or absent authorization. They never grant
@@ -214,7 +214,7 @@ The model still calls `workRead` with the same arguments.
 ```nim
 import nimagent
 
-let edits = workModule("./workspace", @["src/main.py"], strategy = esHashline,
+let edits = projectEditModule("./workspace", @["src/main.py"], strategy = esHashline,
   limits = WorkToolLimits(pairedAnchors: true, enrichedFeedback: true))
 ```
 
@@ -308,7 +308,7 @@ reserved protocol, its oracles, and a keyless preparation. It relies on
 ## Edit feedback and experimental publication
 
 The host enables enriched feedback with `limits.enrichedFeedback = true` in
-`workModule`, `newWorkTools` or `bindWorkTools`. The three strategies keep the name
+`projectEditModule`, `newWorkTools` or `bindWorkTools`. The three strategies keep the name
 `workEdit`. The result contains the path, before/after SHA-256, workspace
 fingerprints, and references to the intent and end artifacts.
 After the common verification, the editor rereads the file bytes and compares
@@ -362,9 +362,9 @@ or import is needed.
 ```nim
 import nimagent
 
-let agent = newAgent(config = buildConfig(workspaceTools = false, modules = [
-  workspaceModule("./workspace"),
-  workModule("./workspace", @["src/main.py"], strategy = esDeclared),
+let agent = newAgent(config = applicationConfig(workspaceTools = false, modules = [
+  projectSearchModule("./workspace"),
+  projectEditModule("./workspace", @["src/main.py"], strategy = esDeclared),
   inspectionShellModule("./workspace")]))
 ```
 

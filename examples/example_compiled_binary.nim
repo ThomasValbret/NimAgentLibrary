@@ -24,7 +24,7 @@ proc main() {.async.} =
   provider.options.timeoutMs = 5_000
   provider.options.maxRetries = 0
 
-  var cfg = defaultConfig()
+  var cfg = baseConfig()
   cfg.maxSteps = 5
   cfg.enableTracing = false
 

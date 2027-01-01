@@ -13,6 +13,34 @@
 | Persistence | Durable recovery uses the owning session/backend and record identities; no automatic replay of ambiguous effects |
 | Publication | Exact verified candidate and authorized destination ref are necessary; publication itself has independent durable recovery |
 
+### Composed agents and live changes
+
+`newAgent(modules = […])` uses `buildAgent`, an explicit provider or offline mode and a strict tool registry. Terminal adapters are independent grants. Display depth grants no authority. Changes to built-in settings require an authorized channel, validation, an idle session and no unresolved action. A `jekConfigUpdated` preparation precedes mutation. It records canonical operator choices, excluding raw input and custom preference values. This receipt describes intent. The current agent is authoritative for effective settings.
+
+A pause removes a tool from the effective schema, blocks direct dispatch with a denial receipt and restricts child delegation. Reopening composed file storage recovers outstanding pauses by registered name from private session facts, without constructing missing tools or invoking control handlers. Context, strategy, steps and display preferences start from host defaults. Existing budget reservations, provider locks, action reconciliation, approval and durable effect checks still apply. [Offline replay](mission_trace.md) remains a separate read-only projection. [Operator manual](../guides/composition.fr.md).
+
+### Application configuration and compiled tools
+
+Omitting `config` on `newAgent` and passing `applicationConfig()` select the same
+workspace defaults. Without an explicit tool list or registry, the default is
+enabled only when both workspace and built-in tools are compiled. An explicit
+`workspaceTools = true` on that path requires both features or raises
+`ValueError`. An explicit tool list or registry still replaces the automatic
+tools. `buildAgent` still starts with the registry built from `AgentOptions.tools`.
+
+The legacy names `buildConfig` and `defaultConfig` delegate to `applicationConfig`
+and `baseConfig` respectively. Stripped builds that relied on `buildConfig()`
+raising at agent construction should request `workspaceTools = true` explicitly
+if the tools are mandatory. `skills` and `vectorMemory` are exposed independently
+by `newAgent` in line with `AgentOptions`. Existing positional calls retain their
+argument order.
+
+`nimagent/recipes` re-exports `nimagent/workspace/modules`. `workspaceModule`
+delegates to `projectSearchModule` and `workModule` to `projectEditModule`.
+These forwarding calls preserve the root, admission callbacks, symbol registry,
+ranking, edit strategy and limits. Both paths use the same module kinds,
+tool identifiers and runtime policies.
+
 ### Final schema admission (development branch)
 
 The SDK checks the effective response schema before planning or inference in
@@ -203,7 +231,7 @@ No learned policy or network dependency is enabled by this mode.
 
 ### Optional objective-conditioned catalogue projection (C05z)
 
-`workspaceModule(root, catalogueRanking = CatalogueRanking(mode: crmObjective))`
+`projectSearchModule(root, catalogueRanking = CatalogueRanking(mode: crmObjective))`
 and `documentaryModule(...)` expose an additional opt-in ranking. The global
 mission and its existing features remain unchanged; an independent advisory
 objective is derived only from the most recent settled decision batch of
@@ -250,7 +278,7 @@ new modes are candidates for live comparison, not a trained policy.
 
 ### Optional relational code catalogue (C06a)
 
-`workspaceModule(root, catalogueRanking = CatalogueRanking(mode: crmRelational))`
+`projectSearchModule(root, catalogueRanking = CatalogueRanking(mode: crmRelational))`
 is an opt-in extension of objective-adaptive selection, with identical
 placement, authorization, projection ceilings and no new provider calls.
 From the exact current authorized discovery snapshot it selects at most
@@ -283,14 +311,14 @@ language; other signature identifiers retain case. Test-name conventions
 use case/underscore normalization with ambiguity suppression. Quoted
 non-Nim signatures are conservatively omitted from relation scanning.
 C/SQL adapters are bounded single-line filters, not parsers. A host may
-supply `symbolRegistry` to `workspaceModule` for alternative adapters.
+supply `symbolRegistry` to `projectSearchModule` for alternative adapters.
 The documentary catalogue retains its objective-adaptive behavior, and neither
 existing document link traversal nor a learned policy is changed.
 
 ### Optional advisory cognition at construction
 
 `nimagent/cognition.cognitionModule` uses the ordinary module assembly contract.
-The host explicitly supplies the module to `buildConfig` or `roleConfig`; both
+The host explicitly supplies the module to `applicationConfig` or `roleConfig`; both
 canonical agent constructors consume the same configuration. A role identifier
 alone never enables cognition or grants authority. An invalid policy is rejected
 when declared, and duplicate cognition modules fail assembly rather than silently

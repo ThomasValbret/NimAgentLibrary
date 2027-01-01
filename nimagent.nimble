@@ -108,6 +108,8 @@ task test, "Run all unit and integration tests":
     "test_tool_qualification",
     "test_run_result",
     "test_sdk_simple_api",
+    "test_sdk_paths",
+    "test_progressive_composition",
     "test_agent_construction_contract",
     "test_declarative_harnesses",
     "test_candidate_goal_verifier",
@@ -154,6 +156,7 @@ task test, "Run all unit and integration tests":
     "test_operator_link",
     "test_trace_feed",
     "test_browser_console",
+    "test_remote",
     "test_asymmetric_transfer",
     "test_documentary_ingestion",
     "test_deep_v0",
@@ -222,6 +225,19 @@ task campaign, "Qualify offline, or --live for the bounded provider comparison":
       afterTask = true
   exec cmd
 
+task agent, "Compile an agent and its declared companion consoles":
+  var cmd = "python3 scripts/build_agent.py"
+  var afterTask = false
+  for i in 1 .. paramCount():
+    let arg = paramStr(i)
+    if afterTask:
+      cmd.add " " & quoteShell(arg.replace("--out-dir:", "--out-dir=").replace("--define:", "--define=").replace("--direction:", "--direction="))
+    elif arg == "agent": afterTask = true
+  exec cmd
+
+task remote_acceptance, "Build and connect standalone HTTP and socket operators":
+  exec "python3 tests/remote_acceptance.py"
+
 task examples, "Compile all example binaries":
   let shard = qaShard()
   mkDir "build/examples"
@@ -267,6 +283,14 @@ task examples, "Compile all example binaries":
     if i mod shard.count == shard.index:
       qaExec "nim c -d:release -d:ssl --path:src -o:build/examples/" & exFile & " examples/" & exFile & ".nim"
 
+  for i, example in ["first_run", "first_tool", "checked_tool"]:
+    if i mod shard.count == shard.index:
+      qaExec "nim c -d:release --path:src -o:build/examples/" & example & " examples/start/" & example & ".nim"
+
+  for i, program in ["documents", "code_review", "deep", "workbench", "expedition"]:
+    if i mod shard.count == shard.index:
+      qaExec "nim c -d:release -d:ssl -d:withCli --path:src -o:build/examples/agent_" & program & " examples/agents/" & program & ".nim"
+
   # Each user harness compiles as its own executable; tasks and oracles are external.
   for i, harness in ["basic", "code_review", "document_meta", "document_navigation", "terminal", "tui_only", "structured", "structured_tui_only", "code_reactive", "code_progressive", "code_work", "code_hashline", "code_patch", "code_declared"]:
     if i mod shard.count == shard.index:
@@ -274,6 +298,9 @@ task examples, "Compile all example binaries":
 
 task harness_acceptance, "Build independent SDK harnesses and drive them through arguments and a real PTY":
   exec "python3 tests/harness_binary_acceptance.py --compile build/harnesses"
+
+task sdk_composition_acceptance, "Installed terminal combinations, PTY and linked entrypoints":
+  exec "python3 tests/sdk_composition_acceptance.py"
 
 task sdk_capabilities_acceptance, "Installed shared context/memory and specialized imports, no model":
   exec "python3 tests/sdk_capabilities_acceptance.py"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NimAgent Desktop
+Comment=Control remote agents and inspect telemetry
+Comment[fr]=Piloter les agents et consulter la télémétrie
+Exec=nimagent-desktop %f
+Terminal=false
+Icon=nimagent-desktop
+Categories=Development;Utility;
+StartupNotify=true

@@ -2,22 +2,17 @@
 import std/[json, strutils]
 import ../core/[config, runtime]
 import ../utils/async_compat
+import ./secure_input
+export secure_input
 export ControlDeclaration, ControlMode, ControlModule, ControlModuleKind
 
 type
-  SecureInputStatus* = enum
-    sisUnavailable, sisCancelled, sisAccepted, sisUnsafe
   SecureInputReader* = proc(value: var string): SecureInputStatus {.closure.}
   SecureInputUnsafeError* = object of IOError
   SecureControlSink* = proc(agent: Agent, name, value: string): bool {.closure.}
   SecureControlBinding = ref object of ControlBinding
     names: seq[string]
     sink: SecureControlSink
-
-proc clearSecureInput*(value: var string) =
-  ## Best effort for this local buffer, not for native/GC/OS copies.
-  for i in 0..<value.len: value[i] = '\0'
-  value.setLen(0)
 
 proc declareSecureControl*(id, description: string, names: seq[string],
     sink: SecureControlSink): ControlDeclaration =
@@ -31,7 +26,7 @@ proc declareSecureControl*(id, description: string, names: seq[string],
     channels: {cmInteractive}, secureInput: true,
     binding: SecureControlBinding(names: approved, sink: sink))
 
-const operatorChannels* = {cmInteractive, cmArguments}
+const operatorChannels* = {cmInteractive, cmArguments, cmGraphical}
 
 type
   ModuleInstance* = object
@@ -56,7 +51,17 @@ proc operatorModule*(create: ModuleFactory): ControlModule =
   operatorModule(cmkCustom, create)
 
 type
+  DetailLevel* = enum
+    dlSimple = "simple", dlDetailed = "detailed", dlExpert = "expert"
+  SettingInfo* = object
+    id*, label*, value*, hint*: string
+    level*: DetailLevel
+    choices*: seq[string]
   CommandBinding = ref object of ControlBinding
+    current: proc(agent: Agent): string {.closure.}
+    level: DetailLevel
+    hint: string
+    settingsMenu, auditSetting, liveRemote: bool
     inspection: bool
     parse: proc(input: string) {.closure.}
     apply: proc(agent: Agent, input: string, channel: ControlMode): Future[string] {.closure.}
@@ -125,6 +130,38 @@ proc isQuery*(item: ControlDeclaration): bool =
   ## Host-declared inspection, allowed while a run owns the session.
   item.binding of CommandBinding and CommandBinding(item.binding).inspection
 
+proc asSetting*(item: ControlDeclaration, level: DetailLevel,
+    current: proc(agent: Agent): string {.closure.}, hint = "",
+    handlerRecordsReceipt = false, liveRemote = false): ControlDeclaration =
+  ## A public, non-secret value read from the agent, never a second copy in the UI.
+  if current == nil or item.secureInput or item.parameter.len == 0 or
+      item.promptForValue.len > 0 or not (item.binding of CommandBinding):
+    raise newException(ValueError, "Expected a typed, public control")
+  result = item
+  var binding = CommandBinding()
+  binding[] = CommandBinding(item.binding)[]
+  binding.liveRemote = liveRemote
+  binding.current = current
+  binding.auditSetting = not handlerRecordsReceipt
+  binding.level = level
+  binding.hint = hint
+  result.binding = binding
+
+proc isRemoteSetting*(item: ControlDeclaration): bool =
+  ## Only a public live setting explicitly bound to the remote channel.
+  cmRemote in item.channels and item.binding of CommandBinding and
+    CommandBinding(item.binding).liveRemote and not item.secureInput and item.promptForValue.len == 0
+
+proc settingsMenu*(): ControlDeclaration =
+  ## The adapter owns input. Invoking this via an API must never read stdin.
+  result = declareCommand("menu", "Régler cet agent pas à pas", {cmInteractive},
+    proc(a: Agent, ch: ControlMode): Future[string] {.async.} =
+      return "Ouvrez /menu dans le terminal interactif.")
+  CommandBinding(result.binding).settingsMenu = true
+
+proc isSettingsMenu*(item: ControlDeclaration): bool =
+  item.binding of CommandBinding and CommandBinding(item.binding).settingsMenu
+
 proc validateControl*(item: ControlDeclaration, raw: string) =
   if not (item.binding of CommandBinding): raise newException(ValueError, "Unbound control")
   CommandBinding(item.binding).parse(if raw.len == 0: item.defaultArgument else: raw)
@@ -140,6 +177,9 @@ proc applyAuthorized(item: ControlDeclaration, agent: Agent, raw: string, channe
   if not binding.inspection: agent.requireModuleIdle()
   if binding.permitted != nil and not binding.permitted(agent):
     raise newException(ValueError, "Host refused " & item.id)
+  if binding.auditSetting:
+    # Custom preferences are not guaranteed safe to include in a trace.
+    agent.prepareSetting(channel, item.id, "", "")
   return await binding.apply(agent, (if raw.len == 0: item.defaultArgument else: raw), channel)
 
 include ../roles/interactive_bindings
@@ -155,7 +195,7 @@ type ControlDescriptor* = object
   id*, name*, description*, parameter*, defaultArgument*: string
   choices*, dependencies*: seq[string]
   channels*: set[ControlMode]
-  prompted*, inspection*, startupSetting*, secureInput*: bool
+  prompted*, inspection*, startupSetting*, secureInput*, publicSetting*: bool
 
 proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescriptor =
   result=ControlDescriptor(id:item.id,
@@ -167,6 +207,7 @@ proc describeControl*(item:ControlDeclaration, agent:Agent=nil):ControlDescripto
     startupSetting:item.startupSetting,secureInput:item.secureInput)
   if agent!=nil and item.binding of CommandBinding:
     let binding=CommandBinding(item.binding)
+    result.publicSetting = binding.current != nil
     if binding.suggestions!=nil:
       result.choices=binding.suggestions(agent)
 
@@ -179,6 +220,25 @@ proc controlCatalog*(agent:Agent,channel:ControlMode):seq[ControlDescriptor] =
   ## Only controls exposed on the selected host-authorized channel.
   ## Handler-level checks still apply at dispatch. No implicit module install.
   for item in agent.controlSurface(channel): result.add(item.describeControl(agent))
+
+proc detailLevel*(a: Agent): DetailLevel =
+  let value = a.localPreference("composition.level")
+  for level in DetailLevel:
+    if value == $level: return level
+  dlSimple
+
+proc settingList*(agent: Agent, channel: ControlMode, level: DetailLevel,
+    liveOnly = false): seq[SettingInfo] =
+  ## Filter using the live channel and permission checks before reading a value.
+  for item in agent.controlSurface(channel):
+    if liveOnly and not item.isRemoteSetting: continue
+    if not (item.binding of CommandBinding) or item.secureInput: continue
+    let b = CommandBinding(item.binding)
+    if b.current == nil or b.level > level: continue
+    if b.permitted != nil and not b.permitted(agent): continue
+    let descriptor = item.describeControl(agent)
+    result.add SettingInfo(id: item.id, label: item.description, level: b.level,
+      hint: b.hint, choices: descriptor.choices, value: b.current(agent))
 
 proc invokeControl*(agent: Agent, id: string, raw = "", channel = cmEmbedded): Future[string] {.async.} =
   agent.requireControl(channel)
@@ -255,3 +315,12 @@ proc declarations*[T](s: HostSetting[T]): seq[ControlDeclaration] =
       else: a.setLocalPreference(s.id, $v)
       return $v,
       accepts = s.accepts, startupSetting = s.startupSetting))
+
+proc publicSetting*[T](s: HostSetting[T], level: DetailLevel,
+    channels: set[ControlMode], hint: string): ControlDeclaration =
+  ## Only a public read/write intersection can become a menu item.
+  let allowed = channels * s.readModes * s.writeModes * operatorChannels
+  if allowed == {}: return
+  var setter = s.declarations()[^1]
+  setter.channels = allowed
+  result = setter.asSetting(level, proc(a: Agent): string = $s.value(a), hint)

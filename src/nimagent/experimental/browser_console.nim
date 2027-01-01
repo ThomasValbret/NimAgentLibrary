@@ -3,18 +3,22 @@
 import ../core/features
 when NimAgentNoNetwork:
   {.error: "Browser console is unavailable under the no-network profile".}
-import std/[asyncdispatch, asynchttpserver, httpcore, net, json, strutils, sysrand, os]
+import std/[asyncdispatch, asynchttpserver, httpcore, net, json, strutils, sysrand]
 import ./console_contract
 export console_contract
 
 const
   MaxConsoleRequestBytes* = 32768
   MaxConsoleResponseBytes = 2_097_152
-  Html = staticRead(currentSourcePath().parentDir / "console/index.html")
-  Css = staticRead(currentSourcePath().parentDir / "console/style.css")
-  Js = staticRead(currentSourcePath().parentDir / "console/app.js")
+  Html = staticRead("console/index.html")
+  Css = staticRead("console/style.css")
+  Js = staticRead("console/app.js")
+
+type ConsoleAssets* = object
+  html*, css*, js*: string
 
 type BrowserConsole* = ref object
+  assets: ConsoleAssets
   server: AsyncHttpServer
   endpoints: seq[ConsoleEndpoint]
   origin, authority, token: string
@@ -27,35 +31,11 @@ proc accessToken*(c:BrowserConsole):string =
   if c==nil or c.closed: raise newException(ValueError,"Console closed")
   c.token
 
-proc tokenEquals(a,b:string):bool =
-  if a.len!=b.len: return false
-  var diff=0
-  for i in 0..<a.len: diff=diff or (ord(a[i]) xor ord(b[i]))
-  diff==0
-
 proc oneHeader(req:Request,key:string):string =
   if not req.headers.hasKey(key): return ""
   let values=req.headers[key]
   if seq[string](values).len!=1: return ""
   seq[string](values)[0]
-
-proc shallowJson(body:string):bool =
-  ## Bound nesting before recursive JSON parsing. The parser checks syntax.
-  var depth=0
-  var quoted,escaped=false
-  for ch in body:
-    if quoted:
-      if escaped: escaped=false
-      elif ch=='\\': escaped=true
-      elif ch=='"': quoted=false
-    elif ch=='"': quoted=true
-    elif ch in {'{','['}:
-      inc depth
-      if depth>32: return false
-    elif ch in {'}',']'}:
-      dec depth
-      if depth<0: return false
-  depth==0 and not quoted
 
 proc securityHeaders(contentType:string):HttpHeaders =
   newHttpHeaders([("Content-Type",contentType),
@@ -78,9 +58,9 @@ proc handle(c:BrowserConsole,req:Request):Future[void] {.async.} =
     return
   if req.reqMethod==HttpGet:
     case req.url.path
-    of "/": await req.send(Http200,Html,"text/html; charset=utf-8")
-    of "/style.css": await req.send(Http200,Css,"text/css; charset=utf-8")
-    of "/app.js": await req.send(Http200,Js,"text/javascript; charset=utf-8")
+    of "/": await req.send(Http200,c.assets.html,"text/html; charset=utf-8")
+    of "/style.css": await req.send(Http200,c.assets.css,"text/css; charset=utf-8")
+    of "/app.js": await req.send(Http200,c.assets.js,"text/javascript; charset=utf-8")
     else: await req.reject(Http404)
     return
   if req.reqMethod!=HttpPost or req.url.path!="/api":
@@ -104,7 +84,11 @@ proc handle(c:BrowserConsole,req:Request):Future[void] {.async.} =
       if n.len!=1: raise newException(ValueError,"Unexpected catalog fields")
       output = %*{"version":1,"endpoints":[]}
       for e in c.endpoints:
-        output["endpoints"].add(%*{"id":e.id,"label":e.label,"kind":e.kind})
+        var row = %*{"id":e.id,"label":e.label,"kind":e.kind}
+        if e.agentId.len>0:
+          row["agent"] = %e.agentId
+          row["transport"] = %e.transport
+        output["endpoints"].add(row)
     else:
       if n.len!=3 or n{"endpoint"}==nil or n["endpoint"].kind!=JString or
           n{"payload"}==nil or n["payload"].kind!=JObject:
@@ -113,7 +97,8 @@ proc handle(c:BrowserConsole,req:Request):Future[void] {.async.} =
       for e in c.endpoints:
         if e.id==n["endpoint"].getStr():
           found=true
-          output=e.invoke(action,n["payload"])
+          if e.invokeAsync!=nil: output=await e.invokeAsync(action,n["payload"])
+          else: output=e.invoke(action,n["payload"])
           break
       if not found: raise newException(ValueError,"Unknown endpoint")
     let encoded = $output
@@ -141,13 +126,19 @@ proc acceptLoop(c:BrowserConsole):Future[void] {.async.} =
     except CatchableError:
       if not c.closed: raise
 
-proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0)):BrowserConsole =
+proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0),
+    assets = ConsoleAssets(html: Html, css: Css, js: Js)):BrowserConsole =
   ## Explicit call, no automatic browser launch or public listener.
   if endpoints.len notin 1..32: raise newException(ValueError,"Explicit endpoints required")
   var ids:seq[string]
+  var groups:seq[(string,string,int)]
   for e in endpoints:
+    let group = if e.agentId.len>0: e.agentId else: e.id
+    if group.len>64 or not group.allCharsInSet(IdentChars + {'-'}) or e.routeIndex notin 0..3 or (group,e.kind,e.routeIndex) in groups:
+      raise newException(ValueError,"Ambiguous agent capability")
+    groups.add((group,e.kind,e.routeIndex))
     if e.id.len notin 1..64 or e.label.len notin 1..128 or e.kind notin ["trace","control"] or
-        e.invoke==nil or e.id in ids:
+        (e.invoke==nil)==(e.invokeAsync==nil) or e.id in ids:
       raise newException(ValueError,"Invalid console endpoint")
     for ch in e.id:
       if ch notin {'a'..'z','A'..'Z','0'..'9','-','_'}:
@@ -155,9 +146,16 @@ proc startBrowserConsole*(endpoints:openArray[ConsoleEndpoint],port=Port(0)):Bro
     ids.add(e.id)
   var random:array[32,byte]
   if not urandom(random): raise newException(ValueError,"Console entropy unavailable")
-  let c=BrowserConsole(endpoints: @endpoints,server:newAsyncHttpServer(maxBody=MaxConsoleRequestBytes))
+  let c=BrowserConsole(assets: assets, endpoints: @endpoints,server:newAsyncHttpServer(maxBody=MaxConsoleRequestBytes))
   for b in random: c.token.add(toHex(int(b),2).toLowerAscii())
-  c.server.listen(port,"127.0.0.1")
+  try:
+    for e in endpoints:
+      if e.start != nil: e.start()
+    c.server.listen(port,"127.0.0.1")
+  except CatchableError:
+    for e in endpoints:
+      if e.start != nil and e.detach != nil: e.detach()
+    raise
   c.authority="127.0.0.1:" & $c.server.getPort().int
   c.origin="http://" & c.authority
   c.serving=c.acceptLoop()

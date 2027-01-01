@@ -1,5 +1,9 @@
 # Construire un agent
 
+La surcharge `newAgent(modules = […])` accepte `name`, `model`, `offline`, `tools`, `providers`, `providerName` et, en option, `role`. Son registre initial est explicite et sa politique part du mode embarqué. Voir [composition et réglages](composition.fr.md).
+
+[Manuel d’utilisation](sdk.fr.md) · `buildConfig` et `defaultConfig` restent des noms compatibles pour `applicationConfig` et `baseConfig`. `workspaceModule` et `workModule` restent disponibles pour `projectSearchModule` et `projectEditModule`. Les paramètres nommés `skills` et `vectorMemory` suivent chacun leur option de compilation.
+
 [English](agent_construction.md)
 
 Ce guide décrit le contrat de construction du SDK de développement, pas le
@@ -36,23 +40,30 @@ l'hôte le crée au besoin (une lecture ne le crée jamais).
   de contexte et extensions injectés. Provider explicite ou offline=true ;
   pas de sélection implicite de modèle ni de découverte de skills.
 
-`buildConfig()` est la configuration applicative utilisée par newAgent
-quand on ne fournit pas de config. Elle prend trois booléens :
-interfaceEnabled=true (autorise les arguments locaux), interactive=false
-(autorise aussi le terminal interactif et l'interruption si true),
-workspaceTools=true (outils par défaut si aucun registre explicite).
-interface est un mot réservé Nim ; d'où interfaceEnabled.
+`applicationConfig()` est la configuration applicative utilisée par newAgent
+quand on ne fournit pas de config. Par défaut, les arguments locaux sont
+autorisés et le terminal interactif est désactivé. Choisir
+`interfaceEnabled = false` pour une application embarquée. Si l'interface
+est active, `interactive = true` autorise le terminal et les interruptions.
+
+`workspaceTools` vaut par défaut `NimAgentWithWorkspace and NimAgentWithBuiltinTools`.
+Sans liste ni registre, `newAgent` installe les quatre outils de fichiers
+quand ces deux fonctions sont compilées. Sur ce parcours, une demande
+explicite dans un profil incompatible déclenche `ValueError`. Avec
+`tools = []`, le registre initial est vide. Les modules peuvent encore
+ajouter des outils.
+
 L'argument facultatif `modules` assemble les capacités même lorsque
 les canaux du terminal sont désactivés.
-`defaultConfig()` reste le profil de base historique et minimal pour
+`baseConfig()` reste le profil de base historique et minimal pour
 les consommateurs bas niveau, sans outils automatiques ni politique de
 contrôle explicite. Ne pas confondre ces deux profils.
 
 ```nim
 let headless = newAgent(offline = true,
-  config = buildConfig(interfaceEnabled = false, workspaceTools = false))
+  config = applicationConfig(interfaceEnabled = false, workspaceTools = false))
 
-var cfg = buildConfig()
+var cfg = applicationConfig()
 cfg.workspaceRoot = "/absolute/authorized/project"
 cfg.maxSteps = 20
 cfg.maxRepeatedReadTurns = 3
@@ -66,7 +77,7 @@ assistant, coder, researcher, documentalist. Exemple :
 import nimagent/roles/profiles
 let cfg = roleConfig(RoleProfile(id: "documentalist",
   instructions: "Vérifier la provenance avant de conclure."),
-  config = buildConfig(workspaceTools = false))
+  config = applicationConfig(workspaceTools = false))
 let worker = newAgent(config = cfg)
 ```
 
@@ -82,7 +93,7 @@ Activer `cfg.budgetAwareEffort = true` dans la configuration ordinaire,
 sans installer de module cognitif. Cette option vaut false par défaut.
 
 ```nim
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.maxSteps = 8
 cfg.maxProviderSends = 12
 cfg.maxProviderPosts = 12
@@ -95,7 +106,7 @@ le booléen désactivé et écrire :
 
 ```nim
 import nimagent
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.effortComponents = {ecBudgetHints, ecReadHints}
 let worker = newAgent(config = cfg)
 ```
@@ -124,7 +135,7 @@ import nimagent
 import nimagent/cognition
 import nimagent/roles/profiles
 
-let cfg = buildConfig(interfaceEnabled = false,
+let cfg = applicationConfig(interfaceEnabled = false,
   modules = [cognitionModule()])
 let general = newAgent(config = cfg)
 let documentary = newAgent(config =
@@ -140,19 +151,23 @@ autres capacités restent à assembler explicitement. Voir
 ### Compositions de capacités et providers nommés
 
 Déclarer les adaptateurs existants une seule fois dans
-`buildConfig(providers = ...)`. Un seul fournisseur nommé devient
+`applicationConfig(providers = ...)`. Un seul fournisseur nommé devient
 automatiquement le fournisseur de l'agent. Avec plusieurs, choisir
 `providerName` dans la configuration ou passer un adaptateur déclaré.
 Les noms sont des alias de la liste de sélections hôte existante ;
 ils ne donnent aucun droit supplémentaire de changement de fournisseur.
 
 ```nim
-let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
-  modules = [deepResearchModule()])
+import nimagent
+import nimagent/discovery/web_research
+
+let mainProvider = newOllamaProvider(model = "llama3.2")
+let cfg = applicationConfig(providers = [("main", LLMProvider(mainProvider))],
+  workspaceTools = false, modules = [deepResearchModule()])
 let agent = newAgent(config = cfg)
 ```
 
-Avec deux adaptateurs, choisir `providerName = "main"` dans buildConfig
+Avec deux adaptateurs, choisir `providerName = "main"` dans applicationConfig
 et `deepResearchModule(providerName = "research")` si la recherche doit
 utiliser l'autre. Sans surcharge, elle hérite du fournisseur actif.
 Même configuration pour buildAgent et roleConfig(profile, config).
@@ -241,7 +256,7 @@ quit(waitFor a.runCliMain())
 
 Compiler `nim c app.nim` ; passer `--prompt="..."` ou une commande
 déclarée. L'import n'exécute rien automatiquement. Pour le TUI, utiliser
-`newAgent(config = buildConfig(interactive = true))` puis
+`newAgent(config = applicationConfig(interactive = true))` puis
 `waitFor a.runTui()`. Les modules déclarent leurs commandes et arguments
 dans la config.control ; sessionModule fournit notamment ask, verbose,
 effort, compact, etc. Les commandes de cœur et les modules installés

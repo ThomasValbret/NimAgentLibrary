@@ -22,7 +22,7 @@ import nimagent/tools/web_search
 let search = searxngWebSearchBackend("https://search.example.org/search")
 let acquire = httpWebAcquireBackend(maxBytes=262_144, timeoutMs=15_000)
 let research = researchModule(search, acquire)
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.control = some(ControlPolicy(modes: {cmInteractive, cmEmbedded},
   modules: @[research]))
 # Create the agent with cfg and an explicit acquisition confirmation handler.
@@ -248,11 +248,11 @@ internet search. Live qualification remains a separate campaign.
 ### Standard composition
 
 ```nim
-let cfg = buildConfig(providers = [("main", LLMProvider(mainProvider))],
+let cfg = applicationConfig(providers = [("main", LLMProvider(mainProvider))],
   modules = [deepResearchModule()])
 let agent = newAgent(config = cfg)
 
-let custom = buildConfig(providers = [
+let custom = applicationConfig(providers = [
     ("main", LLMProvider(mainProvider)),
     ("research", LLMProvider(otherProvider))],
   providerName = "main",

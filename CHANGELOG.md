@@ -6,6 +6,20 @@ All notable changes to this project will be documented in this file.
 
 Development main after v0.5.1 (baseline #144, `c8d8b77f`); no new package version or tag implied.
 
+- Added an optional [in-process agent window](docs/guides/gui.fr.md) with the existing TUI, local session copies, context and pricing. Model selections now distinguish the initial, prepared, applied and reopened states. AllModels receipts use the responding provider. Extend exhaustive `ControlMode` switches with `cmGraphical`.
+- Added [NimAgent Desktop](packages/desktop/README.md), an optional Nimble application for Linux and Windows with a native fleet picker, masked channel credentials and separate desktop preferences. Pass `--desktop` to build a matching graphical companion.
+- Added a remote fleet terminal in the companion. `--tui` starts it or attaches to a running Web console. Each interface saves its own per-agent display and calibration defaults. `--gui-only` omits the terminal.
+- The [relay console](docs/guides/remote.fr.md#ajouter-un-profil-en-direct) now accepts new named provider profiles and keys during operation. Profiles can stay in memory or persist in the operator’s vault. Activation remains explicit.
+- Added live provider and model selection in the local menu and CLI. With `fullConsole(inference = consoleInference())`, operators can switch inference between the agent and named console profiles between turns. Explicit locks remain in force. `relayModel` now accepts explicit `lockProvider` and `lockModel` flags instead of automatically locking the session.
+- Remote fleet tabs now isolate each agent’s drafts, calibration plans and telemetry. Optional recording controls retain the operational journal. Named host folders support native session copies.
+- Remote connections now start from the agent by default. Use `--direction=controller` for the previous direction or `--setup` for a local choice. Controller and collector routes remain independent.
+- Added an opt-in console inference relay. `fullConsole()` selects the companion adapters, while `relayModel(...)` explicitly selects the relay as a provider.
+- Added optional HTTP and TCP agent controls and read-only telemetry, per-direction pinned encryption, and a [standalone fleet console](docs/guides/remote.fr.md). `nimble agent` builds matching companions by default, with separate and agent-only modes.
+- Added opt-in `newAgent(modules = …)` composition and independent `tui()` and `cli()` modules. Settings reuse typed controls and session receipts. [Four standalone programs](examples/agents/) · [Operator manual](docs/guides/composition.fr.md).
+- Added `applicationConfig`, `baseConfig`, `projectSearchModule` and `projectEditModule`. Existing names and the `nimagent/recipes` import continue to work.
+- Aligned implicit and explicit workspace tool defaults across builds. Request `workspaceTools = true` with no explicit registry if missing built-ins must fail construction. `newAgent` now exposes the compiled skills and vector memory arguments independently.
+- Added an opt-in `nimagent/testing` provider and [tested examples](examples/start/). [SDK manual](docs/guides/sdk.md) · [Manuel en français](docs/guides/sdk.fr.md).
+
 - Optional Linux Landlock/seccomp, Bubblewrap and native namespace execution, delegated cgroup resource limits, candidate lifecycle and recovery.
 - Optional Windows AppContainer/LPAC, generic Win32 process runner, private workspace, native locking, durable lease recovery and independent termination witness.
 - Exact Git candidate snapshots/publication on Windows, bounded bundle import/export and native storage-writer lock recovery.
