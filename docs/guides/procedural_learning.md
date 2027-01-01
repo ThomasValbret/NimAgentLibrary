@@ -8,7 +8,7 @@ import nimagent/memory/procedural
 
 let library = openProceduralMemory("procedure-library", projectMemoryScope("my-project"))
 # Host supplies a currentContext callback returning ProcedureContext.
-# buildConfig(modules = [proceduralLearningModule(library, currentContext)])
+# applicationConfig(modules = [proceduralLearningModule(library, currentContext)])
 ```
 
 Capture via `captureProcedureEpisode` after the final verified ReAct goal run, persist each receipt via `recordProcedureEpisode` and reopen via `loadProcedureEpisode` if needed, then `induceProcedure`. Qualify on held-out cases with a trusted host evaluator using both baseline and candidate, plus inapplicable negative controls. Promote only after a measured benefit without measured regression; use exact revisions to withdraw. The model may discover promoted metadata with procedureFind and fetch an exact compatible body with procedureRead. No raw arguments or outputs are copied from episodes. The host must authorize the dedicated library and current state. No implicit training or LLM spend.

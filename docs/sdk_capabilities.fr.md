@@ -4,6 +4,7 @@ La carte actuelle est [SDK capabilities](sdk_capabilities.md), relue au commit [
 
 | Besoin | Modules et contrats |
 |---|---|
+| Tester sans modèle et migrer les noms du SDK | [Manuel](guides/sdk.fr.md) · [Exemples](../examples/start/) |
 | Construire un agent et exécuter une demande | [Agents et fournisseurs](guides/agents.md) · [Carte API](reference/api.md) |
 | Contexte, mémoire, sources | [Contexte et mémoire](guides/context-memory.md) · [Contrats](contracts/README.md) |
 | Objectifs, procédures, jobs et délégation | [Exécution et reprise](guides/execution.md) |

@@ -200,8 +200,8 @@ For example, the only non-default ranker in the consumer's declaration is:
 ```nim
 import nimagent
 
-let agent = newAgent(config = buildConfig(workspaceTools = false,
-  modules = [workspaceModule("./workspace",
+let agent = newAgent(config = applicationConfig(workspaceTools = false,
+  modules = [projectSearchModule("./workspace",
     catalogueRanking = CatalogueRanking(mode: crmReactive))]))
 ```
 
@@ -229,10 +229,10 @@ tools using ordinary modules, with no role-specific constructor:
 ```nim
 import nimagent
 
-let agent = newAgent(config = buildConfig(workspaceTools = false,
-  modules = [workspaceModule("./workspace",
+let agent = newAgent(config = applicationConfig(workspaceTools = false,
+  modules = [projectSearchModule("./workspace",
     catalogueRanking = CatalogueRanking(mode: crmProgressive)),
-    workModule("./workspace", @["src/main.nim"])]))
+    projectEditModule("./workspace", @["src/main.nim"])]))
 ```
 
 The existing [work tools](work_tools.md) grant edits only to explicitly

@@ -6,7 +6,7 @@ Ordinary agents do not invoke auxiliary models. To make bounded advisory deliber
 import nimagent
 import nimagent/cognition/deliberation
 
-let agent = newAgent(config = buildConfig(modules = [deliberationModule()]))
+let agent = newAgent(config = applicationConfig(modules = [deliberationModule()]))
 ```
 
 This reuses the active provider for independent samples. It installs a tool, not another agent or runtime. A host confirmation/approval handler is required before transmission. The tool is not an implicit inference hook. The host can restrict protocols and select named participants and an arbiter from the **same** provider catalog accepted by the generic constructor.
@@ -16,7 +16,7 @@ var policy = defaultDeliberationPolicy()
 policy.participantNames = @["solver", "reviewer"]
 policy.arbiterName = "main"
 # providers is the host's seq[NamedProvider] with those three aliases.
-# buildConfig(providers = providers, providerName = "main",
+# applicationConfig(providers = providers, providerName = "main",
 #   modules = [deliberationModule(policy)])
 ```
 

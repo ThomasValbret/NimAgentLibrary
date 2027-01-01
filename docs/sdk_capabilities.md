@@ -6,6 +6,8 @@ Availability is not activation or qualification. Many capabilities require expli
 
 | Area | Module family | Composition | Guide |
 |---|---|---|---|
+| Local testing | `nimagent/testing` | newScriptedProvider, calls, toolReplies | [SDK manual](guides/sdk.md) |
+| Project search and editing | `nimagent/workspace/modules` | projectSearchModule, projectEditModule | [Grants](work_tools.md) |
 | Construction, execution and typed outcomes | `nimagent` | newAgent, buildAgent, runSync, runResult | [Read](guides/agents.md) |
 | Providers and model controls | `nimagent/providers` | adapter/profile selection, host locks | [Read](provider_setup.md) |
 | Tool registry, schema, permission and confirmation | `nimagent` | ToolRegistry, llmTool, dispatch | [Read](tools.md) |

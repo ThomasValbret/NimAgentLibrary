@@ -1,5 +1,7 @@
 # Quickstart
 
+For a first run **without a model**, follow the development [SDK manual](sdk.md) · [Manuel en français](sdk.fr.md).
+
 ## Install
 
 Choose an immutable release or full development commit before installing. The current tagged release is **0.5.1**. The development tree still has that package version; a version number alone does not distinguish it from the release. Nim >= 2.4.0, Nimble, Git and a native C compiler are needed. [Full pinned installation and ZIP recipe](../getting_started.md).

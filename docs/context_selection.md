@@ -10,7 +10,7 @@ Optional documentary ingestion (`import nimagent/context/documentary_ingestion`)
 
 For a fixed-position catalogue whose displayed content changes with the
 current ReAct cycle, select `CatalogueRanking(mode: crmCycle)` in
-`workspaceModule` or `documentaryModule`. It reuses progressive ranking and
+`projectSearchModule` or `documentaryModule`. It reuses progressive ranking and
 reduces the number of sources and details shown after observed navigation
 or work actions, reopening the view after a refusal. The full authorized
 inventory remains searchable; old projections are not added to conversation.
@@ -30,7 +30,7 @@ These are experimental alternatives, not defaults; see
 
 
 For code navigation, an explicit `CatalogueRanking(mode: crmRelational)`
-in `workspaceModule` extends the objective-adaptive arm with one-hop
+in `projectSearchModule` extends the objective-adaptive arm with one-hop
 associations between prepared declarations. For example, a relevant routine
 whose signature names a unique type can prioritize that type's file even
 when its name does not overlap the original request. A verification
@@ -235,8 +235,8 @@ contributor can explicitly choose when it renders a report:
 ```nim
 import nimagent
 
-let agent = newAgent(config = buildConfig(modules = [
-  workspaceModule("project", catalogueRanking = CatalogueRanking(
+let agent = newAgent(config = applicationConfig(modules = [
+  projectSearchModule("project", catalogueRanking = CatalogueRanking(
     mode: crmCoverage, silentStages: ActionSilentStages))
 ]))
 ```

@@ -225,7 +225,7 @@ contract. This does not automatically revalidate every business conclusion.
 
 ### Event-driven freshness
 
-`workspaceModule` now enables Linux inotify directory watches. For manual
+`projectSearchModule` now enables Linux inotify directory watches. For manual
 composition use `installDiscovery(..., liveRefresh = true, eventRefresh = true)`.
 Events are consumed at the next search/context boundary, not by an autonomous
 background thread. Only directories reached through authorized discovery are

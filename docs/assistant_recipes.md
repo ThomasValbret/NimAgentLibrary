@@ -11,6 +11,7 @@ modules.
 
 ```nim
 import nimagent
+import nimagent/compat/constructors
 
 let a = newAssistant(newOllamaProvider())
 let reply = a.runSync("Explain this idea.")
@@ -37,6 +38,7 @@ profile and attach only non-network tools.
 
 ```nim
 import nimagent
+import nimagent/compat/constructors
 import nimagent/recipes
 
 let config = roleConfig(role = coder)
@@ -59,6 +61,7 @@ is the bounded alternative. The role name/instructions never grant a permission.
 
 ```nim
 import nimagent
+import nimagent/compat/constructors
 import nimagent/recipes
 
 let config = roleConfig(
@@ -107,6 +110,7 @@ narrow Git mandate.
 
 ```nim
 import nimagent
+import nimagent/compat/constructors
 
 # Supply an explicitly configured provider for a model whose limits you checked.
 let a = newFrontierAssistant(provider, contextTokens = 128000,

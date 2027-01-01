@@ -8,7 +8,7 @@
 
 `newAgent()` constructs `newOllamaProvider()`: model `llama3.2`, endpoint from
 `OLLAMA_HOST` or `http://localhost:11434`. The provider's model is sent on the
-wire. `defaultConfig().model = ""` now inherits the provider model, and
+wire. `baseConfig().model = ""` now inherits the provider model, and
 `agent.config.model` reports the effective choice. An explicit config model selects
 an isolated copy of the provider configuration. The Ollama default is unchanged.
 Setting a paid API key does not select that provider.

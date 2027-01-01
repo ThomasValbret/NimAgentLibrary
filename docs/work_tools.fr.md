@@ -4,7 +4,7 @@
 
 Les outils de fichiers, édition et commandes sont disponibles indépendamment des
 applications Code Zero, Deep et de leurs démonstrateurs. Sur la branche de
-développement, le profil standard avec espace de travail expose `workModule`
+développement, le profil standard avec espace de travail expose `projectEditModule`
 et `WorkToolLimits` via `import nimagent`. L’hôte choisit les outils à activer.
 Aucun paquet Nim tiers, base SQL ou service externe n’est nécessaire.
 
@@ -98,7 +98,7 @@ Chaque ancre est le numéro de ligne et les huit premiers caractères du
 SHA-256 de son contenu (hors LF final). Une édition conserve l'obligation
 d'indiquer le SHA-256 complet du fichier courant dans `expectedRevision`.
 
-Avec `workspaceModule(..., catalogueEditAnchors=true)`, un catalogue
+Avec `projectSearchModule(..., catalogueEditAnchors=true)`, un catalogue
 adressable peut exposer, pour les harnais de travail, les deux
 ancres de la plage de déclaration déjà vérifiée et la révision du fichier.
 Ce ne sont pas nécessairement les bornes du corps complet de la fonction.
@@ -212,7 +212,7 @@ le module de travail. Le modèle garde le même appel `workRead`.
 ```nim
 import nimagent
 
-let edits = workModule("./workspace", @["src/main.py"], strategy = esHashline,
+let edits = projectEditModule("./workspace", @["src/main.py"], strategy = esHashline,
   limits = WorkToolLimits(pairedAnchors: true, enrichedFeedback: true))
 ```
 
@@ -313,7 +313,7 @@ protocole réservé, ses oracles et une préparation sans clé. Elle s’appuie 
 ## Retour d’édition et publication expérimentale
 
 L’hôte active le retour enrichi avec `limits.enrichedFeedback = true` dans
-`workModule`, `newWorkTools` ou `bindWorkTools`. Les trois stratégies gardent le nom
+`projectEditModule`, `newWorkTools` ou `bindWorkTools`. Les trois stratégies gardent le nom
 `workEdit`. Le résultat contient le chemin, les SHA-256 avant/après, les
 empreintes du workspace et les références des artefacts d’intention et de fin.
 Après la vérification commune, l’éditeur relit les octets du fichier et les

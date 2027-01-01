@@ -1,6 +1,6 @@
 # Developer guides
 
-Start with [Constructing an agent](agent_construction.md) · [Français](agent_construction.fr.md).
+Start with the [SDK manual](sdk.md) · [Manuel en français](sdk.fr.md). See [constructor parameters](agent_construction.md) · [Paramètres en français](agent_construction.fr.md).
 
 1. [Quickstart](quickstart.md): installation and first verified tool exchange.
 2. [Agents and providers](agents.md): construction, profiles, roles, run outcomes and controls.

@@ -4,11 +4,13 @@
 
 | `RunStatus` | Meaning |
 |---|---|
-| rsCompleted | Final valid answer |
+| rsCompleted | Final response received. Validate the object and check actions separately |
 | rsPartial | Output truncated by the provider |
 | rsBlocked | Inference refused before sending |
 | rsSuspended | Recoverable stop (budget, step limit, send registry) |
 | rsFailed | Missing/unavailable provider or provider failure |
+
+With a response schema, consume `finalObject.text` only for `rsCompleted` and `finalObject.status in {fosValidated, fosNormalized}`. A completed run can carry `fosRefused`. [Executable cases](../../tests/test_sdk_paths.nim).
 
 An unresolved action can remain after a run. Inspect action receipts, storage and verification results independently. A procedural `TaskRunResult` and a goal attainment are separate contracts. [Source](../../src/nimagent/core/run_result.nim) · [Explicit execution](../explicit_execution.md).
 

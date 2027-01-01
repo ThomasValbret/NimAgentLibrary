@@ -42,6 +42,14 @@ def main():
                 raise AssertionError(f"Broken local documentation link: {path.relative_to(ROOT)} -> {link}")
     guide = (ROOT / "docs/getting_started.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for example in ("first_run", "first_tool", "checked_tool"):
+        source = (ROOT / "examples/start" / (example + ".nim")).read_text(encoding="utf-8").strip()
+        marker = "sdk-start-" + example
+        for language in ("sdk.md", "sdk.fr.md"):
+            manual = (ROOT / "docs/guides" / language).read_text(encoding="utf-8")
+            assert marked(manual, marker, "nim") == source, (language, marker)
+        if example == "first_run":
+            assert marked(readme, marker, "nim") == source, marker
     assert marked(guide, "sdk-revision-select", "bash") == marked(readme, "sdk-revision-select", "bash")
     for marker in ("sdk-consumer-program", "sdk-consumer-manifest"):
         assert marked(guide, marker, "nim") in readme, marker

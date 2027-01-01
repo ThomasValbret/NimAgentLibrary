@@ -5,6 +5,10 @@
 
 **Catalogue descriptif des modules de composition**, regroupés par répertoire. Ce document répond à « de quelles briques puis-je composer mon agent ? ». Pour l'installation et les recettes, voir [Getting started](getting_started.md) et [Assistant recipes](assistant_recipes.md). Pour les preuves de qualification, voir [SDK capabilities](sdk_capabilities.fr.md) et [DevOps](DEVOPS.md).
 
+## Entrées de développement
+
+Le [manuel](guides/sdk.fr.md) décrit les ajouts postérieurs au relevé ci-dessous. `applicationConfig` et `baseConfig` sont définis dans [core/config](../src/nimagent/core/config.nim). [workspace/modules](../src/nimagent/workspace/modules.nim) fournit `projectSearchModule` et `projectEditModule`, également accessibles via `nimagent/recipes`. [nimagent/testing](../src/nimagent/testing.nim) fournit le fournisseur simulé sur import explicite.
+
 ## Comment lire les tableaux
 
 - **Façade** : réexporté directement ou transitivement par l'API principale. **Profil** : disponible suivant les options de compilation. **Opt-in** : import et/ou composition explicite (pas nécessairement absent de tous les réexports). **Gelé** : intégration historique optionnelle, à ne pas étendre.

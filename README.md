@@ -11,17 +11,44 @@
 [![Nim](https://img.shields.io/badge/Nim-2.4%2B-ffca28?logo=nim&logoColor=black)](https://nim-lang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-263238)](LICENSE)
 
-[Quickstart](#quickstart) · [Guides](docs/README.md) · [API map](docs/reference/api.md) · [Contracts](docs/contracts/README.md) · [Français](docs/README.fr.md)
+[SDK manual](docs/guides/sdk.md) · [Manuel en français](docs/guides/sdk.fr.md) · [Quickstart](#quickstart) · [Guides](docs/README.md) · [API map](docs/reference/api.md) · [Contracts](docs/contracts/README.md) · [Français](docs/README.fr.md)
 
 </div>
 
-NimAgent is a library, not a hosted agent service. Start with one model and an ordinary Nim procedure; add context selection, memory, goals, bounded delegation, project tools or confined execution when your application needs them. Roles configure the same agent runtime rather than creating separate agent classes.
+Build an agent in Nim, add tools as ordinary procedures and inspect each run. The same runtime supports chat, project search, Git edits, memory and durable execution. Your application chooses the model and grants access.
 
 **Release vs development:** the tagged release is **0.5.1** ([immutable reference](https://github.com/ThomasValbret/NimAgentLibrary/commit/6d840e9838d1bd319f025e2a3ec00f06f9390648)). This README and the linked documentation describe the development tree after that tag. Newer capabilities, particularly native Linux/Windows confinement and Windows candidate recovery, require the corresponding development revision; they are not retroactively included in the tag. See [changelog](CHANGELOG.md) and [capabilities](docs/sdk_capabilities.md). No public Nimble-index availability is assumed.
 
 ## Construct an agent (development SDK)
 
-[Construction guide (English)](docs/guides/agent_construction.md) · [Guide de construction (français)](docs/guides/agent_construction.fr.md). The canonical public entries are `newAgent` and `buildAgent`; legacy aliases require an explicit compatibility import. The immutable release quickstart below is unchanged.
+### First run without a model
+
+Use the development checkout containing this example, Nim 2.4+ and a C compiler. Run `nim c -r --path:src -d:nimagentProfile=offline examples/start/first_run.nim` from the repository root. The program prints `Hello` without a server or API key.
+
+<!-- sdk-start-first_run -->
+```nim
+## Compile and run without a model, API key or network request.
+import nimagent
+import nimagent/testing
+
+let model = newScriptedProvider([assistantMsg("Hello")])
+let agent = newAgent(model, tools = [])
+let reply = agent.runSync("Say hello.")
+doAssert reply.status == rsCompleted
+doAssert reply.text == "Hello" and model.calls == 1
+echo reply.text
+```
+
+| What you want to do | Use | Example |
+|---|---|---|
+| Talk to a local model | `newAgent(provider, tools = [])` | [Ollama chat](examples/example_basic_chat.nim) |
+| Verify a tool without a model | `dispatchToolCall` and the action receipt | [Calculate 42](examples/start/first_tool.nim) |
+| Choose controls and project access | `applicationConfig` with `projectSearchModule` or `projectEditModule` | [Project review](examples/harnesses/code_review.nim) |
+| Set permissions, storage and hooks explicitly | `buildAgent` with `AgentOptions` | [Verify the tool result sent back to the provider](examples/start/checked_tool.nim) |
+
+With `newAgent`, an explicit list replaces automatic workspace tools. Modules can add tools later. Check `RunResult.status`, structured output acceptance and tool receipts separately. The [manual](docs/guides/sdk.md) covers defaults, migration and the differences between simulated and live calls. [Manuel en français](docs/guides/sdk.fr.md) · [All constructor parameters](docs/guides/agent_construction.md).
+
+Existing calls to `buildConfig`, `defaultConfig`, `workspaceModule` and `workModule` remain supported. The [API map](docs/reference/api.md) lists the corresponding descriptive names. The release quickstart below targets `v0.5.1`.
 
 ## Testing post-release operator modules
 

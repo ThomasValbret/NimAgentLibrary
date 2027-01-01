@@ -13,6 +13,8 @@ Reviewed development baseline: [`c8d8b77f`](https://github.com/ThomasValbret/Nim
 
 Use `-d:nimagentProfile=<name>`; `-d:ssl` for HTTPS. Flags such as `nimagentMinimal`, `noRag`, `noSkills`, `noWorkspace`, `withCli` affect compile-time composition; see [features.nim](../../src/nimagent/core/features.nim). Offline means adapter/profile selection, not OS-level network isolation. The unsupported Chronos combination is rejected explicitly. Native C toolchain and system dependencies vary by module.
 
+In the current development SDK, `newAgent` and `AgentOptions` expose `skills` and `vectorMemory` independently. `noRag` keeps skills and `noSkills` keeps vector memory in standard builds. `nimagentMinimal` excludes both. With neither an explicit list nor a registry, application defaults enable workspace tools only when both `NimAgentWithWorkspace` and `NimAgentWithBuiltinTools` are true. [Migration guide](../guides/sdk.md).
+
 ## Platform matrix (development main)
 
 | Surface | Linux | Windows | macOS |

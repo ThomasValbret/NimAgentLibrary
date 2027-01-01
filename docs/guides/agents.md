@@ -1,5 +1,7 @@
 # Agents, providers and configuration
 
+[Start without a model](sdk.md) · [Tester sans modèle](sdk.fr.md)
+
 ## Construction choices
 
 | API | Use |

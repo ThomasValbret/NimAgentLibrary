@@ -12,7 +12,7 @@ import nimagent
 import nimagent/cli/interactive
 
 let agent = newAgent(newOllamaProvider(model = "qwen3:8b"),
-  config = buildConfig(interactive = true))
+  config = applicationConfig(interactive = true))
 waitFor agent.runInteractive()
 ```
 
@@ -44,7 +44,7 @@ import nimagent/controls/[declarations, session_controls]
 import nimagent/context/practices
 import nimagent/skills/skill_manager
 
-var config = defaultConfig()
+var config = baseConfig()
 config.control = some(ControlPolicy(modes: operatorChannels, modules: @[
   sessionModule(durable = true),
   practiceModule(PracticePolicy(catalog: @[
@@ -220,7 +220,7 @@ let agent = newAgent()
 agent.config.normalize = false # No automatic representation repair.
 agent.config.normalizationLevel = nlValidate # Alternative: keep normalization enabled but validate only.
 
-var config1 = buildConfig(normalize = true, normalizationLevel = nlWhitespace)
+var config1 = applicationConfig(normalize = true, normalizationLevel = nlWhitespace)
 let agent1 = newAgent(config = config1)
 ```
 
@@ -436,7 +436,7 @@ let primary = newOllamaProvider(model = "llama3.2")
 let alternate = newOllamaProvider(model = "qwen2.5-coder:3b")
 primary.options.timeoutMs = 180_000
 alternate.options.timeoutMs = 180_000
-var cfg = buildConfig(interactive = true, workspaceTools = false)
+var cfg = applicationConfig(interactive = true, workspaceTools = false)
 var policy = cfg.control.get()
 policy.features.incl(cfgModel)
 policy.selections = @[LLMProvider(primary), LLMProvider(alternate)]

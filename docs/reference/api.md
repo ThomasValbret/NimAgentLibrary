@@ -2,9 +2,26 @@
 
 This map links to owning source modules and contracts, not to an invented parallel API. The actual exported Nim signatures in your pinned checkout are authoritative. [Full source inventory](module-index.md) · [Profiles/platforms](platforms.md).
 
+[SDK manual](../guides/sdk.md) · [Manuel en français](../guides/sdk.fr.md)
+
+## Choose a configuration or module
+
+| Recommended name | Compatible name | Responsibility |
+|---|---|---|
+| `applicationConfig` | `buildConfig` | Application defaults, controls and composed modules |
+| `baseConfig` | `defaultConfig` | Base settings with tracing and no automatic tools |
+| `projectSearchModule` | `workspaceModule` | Discovery and reading under a declared root |
+| `projectEditModule` | `workModule` | Git work mandate with explicit editable files |
+
+The standard façade exposes both spellings. [recipes](../../src/nimagent/recipes.nim) re-exports [workspace/modules](../../src/nimagent/workspace/modules.nim). Tool names and stored session fields are unchanged. [Build profiles](platforms.md) determine availability.
+
+## By domain
+
 | Domain | Entry points / types | Source |
 |---|---|---|
 | Construction | `Agent`, `AgentOptions`, `newAgent`, `buildAgent` | [agent](../../src/nimagent/agent.nim), [runtime](../../src/nimagent/core/runtime.nim) |
+| Local testing | `newScriptedProvider`, `calls`, `toolReplies` | [nimagent/testing](../../src/nimagent/testing.nim), [scripted provider](../../src/nimagent/testing/scripted_provider.nim) |
+| Construction inspection | `constructionManifest` | [nimagent/runtime/inspection](../../src/nimagent/runtime/inspection.nim) |
 | Run results | `RunResult`, `RunStatus`, `runSync`, `runResult` | [run_result](../../src/nimagent/core/run_result.nim), [execution](../../src/nimagent/core/execution.nim) |
 | Model adapters | `LLMProvider`, generation options, tool calls | [providers](../../src/nimagent/providers/) |
 | Configuration | `AgentConfig`, profile constants, runtime controls | [config](../../src/nimagent/core/config.nim), [features](../../src/nimagent/core/features.nim), [controls](../../src/nimagent/controls/) |

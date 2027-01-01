@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 Development main after v0.5.1 (baseline #144, `c8d8b77f`); no new package version or tag implied.
 
+- Added `applicationConfig`, `baseConfig`, `projectSearchModule` and `projectEditModule`. Existing names and the `nimagent/recipes` import continue to work.
+- Aligned implicit and explicit workspace tool defaults across builds. Request `workspaceTools = true` with no explicit registry if missing built-ins must fail construction. `newAgent` now exposes the compiled skills and vector memory arguments independently.
+- Added an opt-in `nimagent/testing` provider and [tested examples](examples/start/). [SDK manual](docs/guides/sdk.md) · [Manuel en français](docs/guides/sdk.fr.md).
+
 - Optional Linux Landlock/seccomp, Bubblewrap and native namespace execution, delegated cgroup resource limits, candidate lifecycle and recovery.
 - Optional Windows AppContainer/LPAC, generic Win32 process runner, private workspace, native locking, durable lease recovery and independent termination witness.
 - Exact Git candidate snapshots/publication on Windows, bounded bundle import/export and native storage-writer lock recovery.

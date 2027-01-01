@@ -32,7 +32,7 @@ import nimagent/tools/work_tools
 let storage = newFileStorageBackend(trialDir / "storage", "coder-mission",
   syncPolicy = sspFsync)   # required for publishCandidate
 let session = newSession(storage = storage)
-var config = defaultConfig()
+var config = baseConfig()
 config.enableTracing = false
 config.workspaceRoot = workspace
 let agent = newAgent(provider, offline = provider == nil, session = session,

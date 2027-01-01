@@ -15,7 +15,7 @@ import std/options
 import nimagent
 import nimagent/experimental/operator_link
 
-var cfg = defaultConfig()
+var cfg = baseConfig()
 cfg.control = some(ControlPolicy(modes: {cmRemote}))
 let agent = newAgent("controlled", provider, config = cfg)
 let link = newOperatorLink(agent, OperatorGrant(

@@ -18,7 +18,7 @@ Read [context selection](../context_selection.md), [targeted-context recipe](../
 
 ## Addressable workspace catalogue (C05b–C05d)
 
-With the optional `workspaceModule`, the existing discovery index now renders
+With the optional `projectSearchModule`, the existing discovery index now renders
 a bounded versioned architecture catalogue as a prepared source before each
 inference. It groups references by file: one compact reference per file edition,
 then symbol kind, local name and inclusive absolute line interval. No bodies,
@@ -129,7 +129,7 @@ costly, opt in to navigation without automatic retrieval:
 ```nim
 import nimagent
 
-let agent = newAgent(config = buildConfig(workspaceTools = false,
+let agent = newAgent(config = applicationConfig(workspaceTools = false,
   modules = [documentaryModule("./documents", "./document-state",
     automaticRetrieval = false)]))
 ```
@@ -153,7 +153,7 @@ the system message.
 Use the existing host context budget configuration to choose the layout:
 
 ```nim
-var config = defaultConfig()
+var config = baseConfig()
 config.contextBudget.cataloguePlacement = catBeforeHistory
 config.contextBudget.maxCatalogueTokens = 2048
 # Pass config to the ordinary agent constructor / module composition.
@@ -294,7 +294,7 @@ No automatic embedding request, new index or new agent constructor is introduced
 ## Optional generic cognition (G01/G02)
 
 Import `nimagent/cognition` and compose `cognitionModule()` in
-`buildConfig(modules = [...])` or `roleConfig(..., modules = [...])`.
+`applicationConfig(modules = [...])` or `roleConfig(..., modules = [...])`.
 Pass that config to `newAgent` or `buildAgent` (via AgentOptions).
 The module installs even in a headless agent; duplicate instances are rejected.
 For an existing idle agent, `agent.attachCognition()` remains available. The same execution loop selects an advisory method at each decision:
@@ -329,7 +329,7 @@ explicit local embedding function:
 ```nim
 # localEmbed: host-owned proc(text: string): seq[float] {.closure.}
 let classifier = semanticCognitiveClassifier(localEmbed)
-let cfg = buildConfig(modules = [cognitionModule(classifier = classifier)])
+let cfg = applicationConfig(modules = [cognitionModule(classifier = classifier)])
 ```
 
 The semantic selector embeds eleven fixed bilingual method prototypes during
@@ -355,7 +355,7 @@ import nimagent
 import nimagent/cognition
 
 let agent = newAgent(offline = true,
-  config = buildConfig(workspaceTools = false, modules = [cognitionModule()]))
+  config = applicationConfig(workspaceTools = false, modules = [cognitionModule()]))
 let spec = deductionProcedure(["approved"], [
   DeductionRule(id: "r1", premises: @["approved"], conclusion: "blue")], "blue")
 let execution = waitFor agent.runCognitiveProcedure(spec)

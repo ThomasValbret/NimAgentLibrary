@@ -4,7 +4,7 @@ Recipes combine existing primitives; they are not new runtime types. Each applic
 
 | Application | Recipe |
 |---|---|
-| Basic or read-only project assistant | [Assistant recipes](../assistant_recipes.md) |
+| Basic or read-only project assistant | [SDK manual](../guides/sdk.md) · [Legacy recipes](../assistant_recipes.md) |
 | Coding mission with independent oracle | [Coder mission](../coder_mission_recipe.md) · [FR](../coder_mission_recipe.fr.md) |
 | Targeted source context | [Targeted context](../targeted_context_recipe.md) |
 | Multi-repository composition | [Repo composition](../repo_composition_recipe.md) |
