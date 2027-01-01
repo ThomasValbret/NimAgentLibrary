@@ -59,6 +59,10 @@ def terminal_check(controller, target, env, token="", secret=""):
         else:
             send("1")
             until("Console > ")
+            send("d")
+            until("Thème · Entrée pour revenir > ")
+            send("2")
+            until("Console > ")
             send("a")
             until("Outils · ")
             until("Console > ")

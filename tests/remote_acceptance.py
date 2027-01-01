@@ -55,6 +55,9 @@ def browser_check(url, token, chromium, profile):
         page.on("pageerror", lambda exc: failures.append(str(exc)))
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(url)
+        assert page.input_value("#theme") == "dune"
+        page.select_option("#theme", "indigo")
+        assert page.locator("html").get_attribute("data-theme") == "indigo"
         page.fill("#token", token)
         page.click("#loginBtn")
         page.locator("#cards article:has-text('North') button.primary:enabled").click()
@@ -62,6 +65,10 @@ def browser_check(url, token, chromium, profile):
         if profile == "mixed":
             north.locator("#controlTab").click()
             north.locator("#instruction").fill("Private north draft")
+            original = north.locator("#instruction").evaluate("e => getComputedStyle(e).backgroundColor")
+            page.select_option("#theme", "papier")
+            assert original != north.locator("#instruction").evaluate("e => getComputedStyle(e).backgroundColor")
+            assert north.locator("#instruction").input_value() == "Private north draft"
             north.locator("#overviewBtn").click()
             north.locator("#route-control").select_option("north-control-2")
             north.locator("#acquire").wait_for()

@@ -1,5 +1,10 @@
 "use strict";
 const byId = id => document.getElementById(id);
+// Only presentation changes. The shadow roots inherit the palette without
+// replacing any forms, open tabs, pending confirmations or running sessions.
+byId("theme").onchange = event => {
+  document.documentElement.dataset.theme = event.target.value;
+};
 function element(tag, value = "", cls = "") {
   const node = document.createElement(tag);
   node.textContent = value;

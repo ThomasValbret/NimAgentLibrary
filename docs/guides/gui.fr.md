@@ -18,6 +18,12 @@ Sur Linux, installez GTK 3 et utilisez une session graphique. Sur Windows, utili
 4. Ouvrez **Contexte** pour voir les éléments retenus lors de la dernière préparation. **Traces** permet de parcourir les événements, cinq par page.
 5. Ouvrez **Session**, sélectionnez un dossier privé et cliquez sur **Sauvegarder**. Pour reprendre, utilisez **Charger** et choisissez le dossier `session-…` qui contient `COMPLETE`.
 
+## Choisir son apparence
+
+Le sélecteur du bandeau propose **Dune** (gris bleu, sable et or), **Indigo** (angles plus marqués et accents cyan) et **Papier** (fond ivoire et angles arrondis). Les icônes sont dessinées dans le SDK. Les libellés, le contour de sélection et les commandes textuelles restent disponibles. Les boutons et les icônes sont natifs. Sous Windows, le texte du panneau utilise une seule couleur par vue et certains contrôles reprennent les réglages du système.
+
+Dans le terminal intégré, `/theme papier` applique aussi le thème à la fenêtre. La préférence est en mémoire. Pour choisir le thème au démarrage, définissez `NIMAGENT_THEME` sur `dune`, `indigo` ou `papier`. **Compléter** avec un champ vide donne accès aux suggestions. Choisissez une ligne puis **Insérer** avant de valider. Si les réglages sont activés, `/palette niveau` ouvre leur liste filtrée. Tapez `*` pour réinitialiser la recherche ou `0` pour revenir.
+
 ## Ce que chaque onglet permet
 
 | Onglet | Utilisation |

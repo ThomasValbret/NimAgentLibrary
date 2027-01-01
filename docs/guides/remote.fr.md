@@ -2,6 +2,14 @@
 
 Dans **Flotte**, cliquez sur **Ouvrir l’agent** pour consulter sa fiche. Chaque agent a son propre onglet. **Observer** accède directement à ses mesures sans prendre le contrôle. La console est un programme autonome sur le poste de l’opérateur. Le navigateur lui parle en local. Par défaut, l’agent se connecte aux adresses du contrôleur et du collecteur. L’hôte peut inverser ce sens pour chaque liaison.
 
+## Changer le thème de la console
+
+Dans le bandeau Web ou de bureau, choisissez **Dune**, **Indigo** ou **Papier**. Le thème s’applique à tous les onglets ouverts, y compris les tests et les vues de télémétrie disponibles. Les brouillons et les sessions restent en place. Dans la console distante `--tui`, sélectionnez **Thème** à la fin de la liste de la flotte ou **D** depuis le menu de l’agent, puis le numéro du thème.
+
+Le choix reste local à la fenêtre ou au terminal jusqu’à sa fermeture. Il ne modifie ni les préférences de calibration, ni les agents pilotés. `NIMAGENT_THEME` fixe le thème initial du terminal. Le navigateur et l’application de bureau démarrent en Dune.
+
+![Console distante sous Linux avec un agent d’atelier](../assets/expedition/fleet.png)
+
 ## Essayer sur une machine
 
 Utilisez cette révision du dépôt, Nim 2.4+, Nimble, un compilateur C et Python 3. L’[atelier](../../examples/remote/workshop.nim) fournit 40 réponses simulées. Aucune clé de fournisseur n’est nécessaire.

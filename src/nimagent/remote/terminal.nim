@@ -1,6 +1,6 @@
 ## Companion-only terminal client of the same authenticated loopback API as the Web UI.
 import std/[httpclient, json, os, strutils, tables, terminal]
-import ../cli/secure_terminal
+import ../cli/[secure_terminal, terminal_style, tool_preview]
 import ../controls/secure_input
 import ../utils/platform
 when NimAgentPlatformPosix:
@@ -21,28 +21,35 @@ type
 
 proc stop() {.noreturn.} = raise newException(ValueError, "Console request refused")
 
-proc safe(value: string): string =
-  ## The agent and providers are untrusted terminal output.
-  for c in value:
-    if c >= ' ' and c != '\x7f' or c == '\n': result.add(c)
+var appearance {.threadvar.}: VisualTheme
+
+proc safe(value: string): string = printableOutput(value)
+
+proc style(ink: Ink, value:string):string =
+  appearance.paint(ink,safe(value),supportsPaint())
 
 proc heading(label: string) =
-  echo "\n━━ ", safe(label), " ━━"
+  echo "\n", style(inkMark," NIMAGENT "), "  ", style(inkGold,label)
 
 proc ask(prompt: string): string =
-  stdout.write(safe(prompt) & " > ")
+  stdout.write(style(inkBlue,prompt & " > "))
   stdout.flushFile()
   if not stdin.readLine(result): raise newException(EOFError, "Terminal closed")
   result = result.strip()
 
 proc choose(prompt: string, choices: seq[string]): int =
   if choices.len == 0: return -1
-  for i, item in choices: echo "  ", i+1, "  ", safe(item)
+  for i, item in choices: echo "  ", style(inkGold, $(i+1)), "  ", safe(item)
   let s = ask(prompt & " · Entrée pour revenir")
   if s.len == 0 or s == "0": return -1
   let n = parseInt(s)
   if n notin 1..choices.len: stop()
   n-1
+
+proc pickTheme() =
+  heading("Apparence  /  " & ThemeLabels[ord(appearance)])
+  let index = choose("Thème", @ThemeLabels)
+  if index >= 0: appearance = VisualTheme(index)
 
 proc hidden(): string =
   case readSecureTerminal(result)
@@ -102,7 +109,11 @@ proc fleet(d: Desk) =
       except CatchableError: discard
       links.add(route["kind"].getStr & "/" & route["transport"].getStr & " " & state)
     choices.add(p.id & " · " & name & "  " & links.join(" | "))
-  let index = choose("Agent", choices)
+  var index = -1
+  while true:
+    index = choose("Agent", choices & @["Thème · " & ThemeLabels[ord(appearance)]])
+    if index != choices.len: break
+    pickTheme()
   if index >= 0:
     d.selected = d.panels[index]
     d.selected.instance = ""
@@ -533,8 +544,10 @@ proc home(d: Desk) =
     if info{"calibration"}.getBool: line.add("  [T] Tests")
     if relay: line.add("  [+] Profils")
   if p.trace.len > 0: line.add("  [V] Télémétrie")
-  echo line
+  line.add("  [D] Thème")
+  echo style(inkGold,line)
   case ask("Console").toLowerAscii()
+  of "d": pickTheme()
   of "q": raise newException(EOFError, "Quit")
   of "f": d.fleet()
   of "a": details(info)
@@ -555,6 +568,7 @@ proc home(d: Desk) =
   else: discard
 
 proc runRemoteTerminal*(login: TerminalLogin) {.thread.} =
+  appearance = visualTheme()
   var d = Desk(login:login)
   defer: clearSecureInput(d.login.token)
   try:

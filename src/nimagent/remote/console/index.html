@@ -7,8 +7,12 @@
 </head>
 <body>
 <header><div class="bar">
-  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#655cfa"/><path d="M8 23V9l16 14V9" stroke="white" fill="none" stroke-width="3" stroke-linejoin="round"/></svg>NimAgent <span>Console distante</span></div>
+  <div class="brand"><!--crest--><div><small>NIMAGENT</small>Console distante</div></div>
   <span id="status" role="status">Accès local</span><button id="disconnectBtn" hidden>Déconnexion</button>
+  <select id="theme" aria-label="Thème de la console">
+    <option value="dune">Dune</option><option value="indigo">Indigo</option><option value="papier">Papier</option>
+  </select>
+  <div class="vista"><!--vista--></div>
 </div></header>
 <main>
 <form id="login" class="panel">
@@ -19,9 +23,9 @@
 </form>
 <section id="workspace" hidden>
   <nav aria-label="Vues de la console">
-    <button id="fleetTab" aria-current="page">Flotte</button>
+    <button id="fleetTab" aria-current="page"><!--layers--> Flotte</button>
     <div id="agentTabs"></div>
-    <button id="telemetryTab" hidden>Télémétrie</button>
+    <button id="telemetryTab" hidden><!--pulse--> Télémétrie</button>
     <select id="endpoint" aria-label="Choisir un agent"></select>
   </nav>
   <section id="fleet">
@@ -44,8 +48,8 @@
   <div id="agentHeading">
     <div class="heading"><div><small id="identity"></small><h1 id="agentName"></h1></div>
       <div id="modes" class="actions">
-        <button id="overviewBtn">Fiche</button><button id="controlTab">▷ Run</button><button id="testTab">Tests</button>
-        <button id="openTelemetry">Télémétrie</button>
+        <button id="overviewBtn"><!--sheet--> Fiche</button><button id="controlTab"><!--terminal--> Run</button><button id="testTab"><!--tests--> Tests</button>
+        <button id="openTelemetry"><!--pulse--> Télémétrie</button>
       </div>
     </div>
     <div id="agentState" class="actions"><span id="runState"></span><code id="session"></code><button id="release" hidden>Libérer le contrôle</button></div>

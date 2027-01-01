@@ -6,7 +6,7 @@
 
 Expedition borrows the working style of Oh My Pi. One local agent can plan, look up evidence, ask two specialist agents for help, revise its approach, make authorized Git edits and show the records behind a result. It uses the SDK's own terminal, tool contracts and native window. It does not import Oh My Pi, load its extensions, start a fleet service or bundle model weights.
 
-[First run](#first-run) · [Workspace](#workspace) · [Window](#window) · [Long missions](#long-missions) · [Examples](#examples) · [Terminal](#terminal) · [Composition](#composition) · [Evidence and recovery](#evidence-and-recovery) · [Checks](#checks)
+[First run](#first-run) · [Workspace](#workspace) · [Window](#window) · [Appearance](#appearance) · [Long missions](#long-missions) · [Examples](#examples) · [Terminal](#terminal) · [Composition](#composition) · [Evidence and recovery](#evidence-and-recovery) · [Checks](#checks)
 
 <a id="first-run"></a>
 ## 1. First run
@@ -104,6 +104,30 @@ The current native labels are in French. The following table maps them to tasks.
 **One owner at a time.** Both views share the same session, active provider, grants, tool pauses and remaining budget. Wait for one operation to finish before starting another. You can inspect telemetry, context and traces during ordinary execution. Close the window before launching the standalone terminal with the same session. Open a different session for an independent conversation. Never edit the same checkout concurrently.
 
 ![The embedded terminal continuing the conversation](../assets/expedition/terminal.png)
+
+<a id="appearance"></a>
+### Choose the appearance and explore settings
+
+The header selector changes the window and its embedded terminal between turns. **Dune** is the default. The seven icons show a speech bubble, a pulse, layers, a page, sliders, a folder and a terminal prompt. Every icon has a text label and the active tab is underlined.
+
+| Theme | Visual cues in the window | Terminal command |
+|---|---|---|
+| Dune | Dark blue-gray, sand text, gold actions and indigo selection | `/theme dune` |
+| [Indigo](../assets/expedition/indigo.png) | Indigo canvas, sharper corners, lilac and cyan highlights | `/theme indigo` |
+| [Papier](../assets/expedition/paper.png) | Ivory canvas, dark ink and rounded buttons | `/theme papier` |
+
+Use `/theme` to see your current choice. The preference is local to this running instance. Set `NIMAGENT_THEME=indigo` before launching to start in Indigo each time. On Linux, try `NIMAGENT_THEME=indigo ./expedition --tui`. In PowerShell, run `$env:NIMAGENT_THEME = "indigo"` followed by `.\Expedition.exe --tui`. Accepted names are `dune`, `indigo` and `papier`. A standalone terminal keeps its own font and background. Pair Papier with a light background. `NO_COLOR` turns off ANSI colors.
+
+![The Linux terminal palette with the step limit selected](../assets/expedition/palette.png)
+
+**Exercise without inference**. Switch from simple to detailed controls.
+
+1. Enter `/palette` in the standalone terminal and type `level`. Matching settings appear as you type. The bottom row counts the matches. The line above it shows the selected setting’s current value.
+2. Use **↑** or **↓** and press **Enter** to open a setting. At the value prompt, type `2` or `detailed` and press **Enter**. Leave the value empty to cancel.
+3. Press **Ctrl+U** to clear the filter. Look for the additional settings, then press **Esc** to return. Check `/settings`. The equivalent direct command is `/level detailed`.
+4. In the window, in small terminals or without colors, try `/palette level`. Type `1` for the match, then `2` for detailed controls. Use `*` to see all rows and `0` to exit. `/menu` always opens this numbered editor.
+
+To find commands, try `/` or `/commands pro`. Inside **Terminal**, select **Compléter** with an empty field or a prefix such as `/th`. A single match fills the field. For multiple matches choose a row, then **Insérer**. Review the text and add arguments before you submit it. Only authorized commands are offered. The settings picker never requests an API key.
 
 <a id="long-missions"></a>
 ## 4. Long missions
@@ -204,6 +228,8 @@ These commands work in **Terminal** and in `--tui`. In **Conversation**, enter n
 
 | Command | Meaning |
 |---|---|
+| `/theme`, `/theme papier` | Show or change the current interface theme. |
+| `/palette`, `/palette level` | Find a visible setting by name or ID. |
 | `/help`, `/`, `/menu` | Show available commands, find a command or edit settings interactively. Enter `0` to leave the menu. |
 | `/settings`, `/activity` | Show the current configuration or up to 12 recent execution events. |
 | `/level simple`, `/level detailed`, `/level expert` | Start with the main controls, reveal history and tool switches, then inspect full limits. |

@@ -15,7 +15,7 @@ import ../messages
 when NimAgentPlatformPosix or NimAgentPlatformWindows: import ./interrupt
 import ../runtime/errors
 import std/rdstdin
-import ./[tool_preview, inbox, tui_view, tui_completion, secure_terminal]
+import ./[terminal_style, tui_picker, tool_preview, inbox, tui_view, tui_completion, secure_terminal]
 export TuiOptions
 import ../controls/[declarations, core_catalog]
 import ../core/config
@@ -504,37 +504,60 @@ proc chooseModel(a: Agent, readInput: MenuReader, port: TuiPort) =
   a.applyRuntimeConfig(cfg, cmInteractive)
   terminalOutput(port,stdout, "Modèle actif · " & a.provider.providerKind() & " · " & a.provider.resolvedModel() & "\n")
 
-proc editSettings(a: Agent,
-    readInput: MenuReader, port: TuiPort) {.async.} =
+proc editSettings(a: Agent, readInput: MenuReader, tui: TuiOptions,
+    themeAvailable: bool, palette = false, initialFilter = "") {.async.} =
   ## Own stdin only at an idle TUI prompt, never during a run or an approval.
-  ## The numbered menu dispatches the same typed declaration as a direct command.
+  ## Resolve every page from the current level and live permissions, including
+  ## after a change. Never offer a secret reader as a setting.
+  let port = tui.port
+  var filter = initialFilter
+  var view = tui
   while true:
     a.requireModuleIdle()
-    let items = a.settingList(cmInteractive, a.detailLevel)
-    var page = "\nRéglages · " & $a.detailLevel
-    for i, item in items:
-      page.add("\n  " & $(i+1) & "  " & item.label & "  [" & item.value & "]")
-    let selectModel = a.provider != nil and (a.canConfigure(cfgModel, cmInteractive) or a.canConfigure(cfgProvider, cmInteractive))
-    if selectModel:
-      page.add("\n  " & $(items.len+1) & "  Fournisseur et modèle  [" &
-        a.provider.providerKind() & " · " & a.provider.resolvedModel() & "]")
-    terminalOutput(port,stdout, page & "\n  0  Retour\n")
+    if a.localPreference(ThemePreference).len > 0:
+      view.theme = visualTheme(a.localPreference(ThemePreference))
+    var items = a.settingList(cmInteractive, a.detailLevel)
+    var modelIndex = -1
+    if a.provider != nil and (a.canConfigure(cfgModel, cmInteractive) or a.canConfigure(cfgProvider, cmInteractive)):
+      modelIndex = items.len
+      items.add SettingInfo(id:"model", label:"Fournisseur et modèle",
+        value:a.provider.providerKind() & " · " & a.provider.resolvedModel())
+    let themeIndex = items.len
+    if themeAvailable:
+      items.add SettingInfo(id:"theme",label:"Thème",value: $view.theme,choices: @ThemeNames)
     var input = ""
-    if not readInput("Choix > ", input): return
-    input = input.strip()
-    if input in ["", "0", "/quit"]: return
-    var index: int
-    try: index = parseInt(input)
-    except ValueError: index = 0
-    if selectModel and index == items.len+1:
+    var selected = if palette and view.tuiColor: liveSetting(view.theme,items,filter) else: UseMenu
+    if selected == -1: return
+    if selected == UseMenu:
+      var visible: seq[int]
+      view.tuiLine("◆", "Réglages · " & $a.detailLevel &
+        (if filter.len > 0: "   /   " & filter else: ""))
+      for i, item in items:
+        if not item.matchesSetting(filter): continue
+        visible.add(i)
+        view.tuiLine("  " & $visible.len, " " & item.label & "  [" & item.value & "]" &
+          (if palette: "   /" & item.id else: ""))
+      if visible.len == 0: view.tuiLine("!", "Aucun réglage à ce niveau.")
+      view.tuiLine("─", "Mot pour filtrer   * Tout afficher   0 Retour")
+      if not readInput("Choix > ", input): return
+      input = input.strip()
+      if input in ["", "0", "/quit"]: return
+      if not input.allCharsInSet(Digits):
+        filter = if input == "*": "" else: input
+        continue
+      var index: int
+      try: index = parseInt(input)
+      except ValueError: index = 0
+      if index notin 1..visible.len:
+        view.tuiLine("!", "Choisissez un numéro de la liste.")
+        continue
+      selected = visible[index-1]
+    if selected == modelIndex:
       try: a.chooseModel(readInput,port)
       except ValueError, RequestOptionsUnsupportedError:
-        terminalOutput(port,stdout, "Réglage refusé · " & getCurrentExceptionMsg().splitLines()[0] & "\n")
+        view.tuiLine("!", "Réglage refusé · " & getCurrentExceptionMsg().splitLines()[0])
       continue
-    if index < 1 or index > items.len:
-      terminalOutput(port,stdout,"Choisissez un numéro de la liste.\n")
-      continue
-    let item = items[index-1]
+    let item = items[selected]
     var help = item.label & "  /" & item.id & "  " & item.hint & "\n"
     for i, choice in item.choices:
       let meaning = case choice
@@ -564,6 +587,10 @@ proc editSettings(a: Agent,
         continue
       input = item.choices[choice-1]
     try:
+      if selected == themeIndex:
+        a.setLocalPreference(ThemePreference,input)
+        view.tuiLine("◆","Thème · " & input)
+        continue
       let receipt = await a.invokeControl(item.id, input, cmInteractive)
       terminalOutput(port,stdout, receipt & "\n")
     except ValueError as err:
@@ -575,6 +602,18 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
   if tui.port == nil and not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
   let port = tui.port
+  var view = tui
+  var guided = false
+  var themeAvailable = tui.enabled
+  var paletteAvailable = tui.enabled
+  if tui.enabled:
+    if agent.localPreference(ThemePreference).len > 0 or existsEnv("NIMAGENT_THEME"):
+      view.theme = visualTheme(agent.localPreference(ThemePreference))
+    for item in agent.controlSurface(cmInteractive):
+      if item.isSettingsMenu: guided = true
+      if item.operatorName().split(' ')[0] == "theme": themeAvailable = false
+      if item.operatorName().split(' ')[0] == "palette": paletteAvailable = false
+    paletteAvailable = guided and paletteAvailable
   proc sayLine(parts: varargs[string, `$`]) =
     if port == nil: echo parts.join("")
     else: port.write(printableOutput(parts.join("") & "\n"))
@@ -629,6 +668,10 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     if remainder.len > 0: sayLine "[", remainder.len, " more bytes; /more]"
   proc completionCatalog():seq[ControlDescriptor] =
     result=agent.controlCatalog(cmInteractive) & agent.coreControlCatalog()
+    if themeAvailable:
+      result.add ControlDescriptor(id:"theme", name:"theme", parameter:"name", choices: @ThemeNames, channels:{cmInteractive})
+    if paletteAvailable:
+      result.add ControlDescriptor(id:"palette", name:"palette", parameter:"filter", channels:{cmInteractive})
     for name in ["help","quit","clear","commands","more","queue","discard-intervention"]:
       result.add(ControlDescriptor(id:name,name:name,channels:{cmInteractive}))
     if selectSession!=nil:
@@ -638,21 +681,15 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     (port != nil or terminalInboxAvailable()) and (agent.allowsTerminalInterrupt() or
       (not agent.hasControlPolicy() and automatic))
   if tui.enabled:
-    tui.tuiHeader(agent)
-    if tui.compact:
-      sayLine "  /  Commandes   /clear  Effacer l’écran" &
-        (if port == nil and supportsTuiCompletion(): "   Tab  Compléter" else: "")
-      if canInterrupt(): sayLine "  /interrupt texte  Demander l’arrêt et donner une consigne"
-    else:
-      sayLine "/  command palette | /clear  display only"
-      if port == nil and supportsTuiCompletion(): sayLine "Tab: complete installed controls and declared choices"
-      if canInterrupt(): sayLine "/interrupt TEXT during a run: request stop and prioritize an operator update"
-  var guided = false
-  if tui.enabled:
-    for item in agent.controlSurface(cmInteractive):
-      if item.isSettingsMenu: guided = true
+    view.tuiHeader(agent)
+    view.tuiLine("│", "/  Commandes   /clear  Effacer" &
+      (if port == nil and supportsTuiCompletion(): "   Tab  Compléter" else: ""))
+    if paletteAvailable or themeAvailable:
+      view.tuiLine("│", (if paletteAvailable: "/palette  Rechercher un réglage   " else: "") &
+        (if themeAvailable: "/theme  Apparence" else: ""))
+    if canInterrupt(): view.tuiLine("│", "/interrupt texte  Interrompre et donner une consigne")
   if guided:
-    sayLine "  /menu  Réglages   /settings  État   /activity  Journal   /quit  Quitter"
+    view.tuiLine("│", "/menu  Réglages   /settings  État   /activity  Journal   /quit  Quitter")
   else:
     sayLine agent.interactiveHelp(selectSession != nil)
   proc advanceTerminalGoal(args:seq[string]):Future[void] {.async.} =
@@ -677,8 +714,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       if port != nil: return port.ask(prompt,false,input)
       if tui.enabled and supportsTuiCompletion():
         # The line editor counts printable prompt bytes, so use plain prompt.
-        return readTuiLine(prompt.replace("\e[1;36m","").replace("\e[0m",""),
-          completionCatalog(),input)
+        return readTuiLine(prompt,completionCatalog(),input)
       if stdout.isatty() and getEnv("TERM") notin ["","dumb"]:
         return readLineFromStdin(prompt,input)
       stdout.write(prompt)
@@ -698,13 +734,19 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     else:
       if inbox.hasIntervention():
         sayLine "[operator intervention held: reconcile indeterminate actions, goal state or host cancellation before continuation]"
-      if tui.enabled: tui.tuiStatus(agent)
+      if tui.enabled:
+        if agent.localPreference(ThemePreference).len > 0:
+          view.theme = visualTheme(agent.localPreference(ThemePreference))
+        view.tuiStatus(agent)
       if port != nil:
         let answer = await port.read(tui.tuiPrompt(),proc(prefix: string): seq[string] =
           completeOperator(completionCatalog(),prefix))
         if not answer.ok: break
         input = answer.value
-      elif not readInput("\n" & tui.tuiPrompt(),input): break
+      else:
+        # A newline in the linenoise prompt gets drawn again on every keystroke.
+        stdout.write("\n")
+        if not readInput(tui.tuiPrompt(),input): break
     while not queued and input.endsWith("\\"):
       var continuation:string
       if not readInput("... ",continuation): return
@@ -717,12 +759,28 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       sayLine "[queued: ", (if inbox.hasMessage(): "yes" else: "0"),
         "; intervention: ", inbox.hasIntervention(), "]"
       continue
+    if not queued and themeAvailable and (line == "/theme" or line.startsWith("/theme ")):
+      let name = line[6..^1].strip.toLowerAscii()
+      if name in ThemeNames:
+        try:
+          agent.setLocalPreference(ThemePreference,name)
+          view.theme = visualTheme(name)
+        except ValueError:
+          view.tuiLine("!", "Thème inchangé. Vérifiez les actions en attente.")
+          continue
+      elif name.len > 0: view.tuiLine("!", "Thème inconnu")
+      view.tuiLine("◆", "Thème · " & $view.theme & "    /theme dune | indigo | papier")
+      continue
     if tui.enabled and line=="/clear":
       tui.tuiClear()
       continue
     if tui.enabled and (line=="/" or line=="/commands" or line.startsWith("/commands ")):
       let prefix=if line.startsWith("/commands "): line[10..^1].strip else: ""
-      if prefix.len==0: display(agent.interactiveHelp(selectSession!=nil))
+      if prefix.len==0:
+        var help = ""
+        if themeAvailable: help.add("/theme dune | indigo | papier  ·  Apparence\n")
+        if paletteAvailable: help.add("/palette [filtre]  ·  Rechercher un réglage\n")
+        display(help & agent.interactiveHelp(selectSession!=nil))
       else:
         let matches=paletteDescriptors(completionCatalog(),prefix)
         display(if matches.len>0: matches.join("\n") else: "No installed control matches")
@@ -819,17 +877,20 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           let input = line[1..^1]
           let controls=agent.terminalSurface(cmInteractive)
           let index=matchOperatorControl(controls,input)
+          let palette = paletteAvailable and (line == "/palette" or line.startsWith("/palette "))
+          if palette or (tui.enabled and index >= 0 and controls[index].isSettingsMenu):
+            if queued or inbox.hasIntervention() or
+                (not palette and operatorArgument(controls[index],input).len > 0):
+              raise newException(ValueError, "Ouvrez les réglages directement entre deux tours.")
+            let previous = agent.executionMode
+            await agent.editSettings(readInput,view,themeAvailable,palette,
+              if palette: line[8..^1].strip else: "")
+            if agent.executionMode != previous:
+              automatic = agent.executionMode in {emReAct, emStream}
+            continue
           if index>=0:
             let item=controls[index]
             var value=operatorArgument(item,input)
-            if tui.enabled and item.isSettingsMenu:
-              if queued or inbox.hasIntervention() or value.len > 0:
-                raise newException(ValueError, "Ouvrez /menu directement entre deux tours.")
-              let previous = agent.executionMode
-              await agent.editSettings(readInput,port)
-              if agent.executionMode != previous:
-                automatic = agent.executionMode in {emReAct, emStream}
-              continue
             if item.secureInput:
               if inbox.hasIntervention(): raise newException(ValueError, "Resolve pending intervention first")
               display(agent.invokeSecureControl(item.id, value, secureReader))
@@ -862,7 +923,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic,port),
         allowIntervention=tui.enabled and canInterrupt())
       if tui.compact:
-        tui.tuiLine("◆", agent.name)
+        view.tuiLine("◆", agent.name)
         display(reply.presentedText)
       else:
         display("\n" & agent.name & ": " & reply.presentedText)
@@ -871,7 +932,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       elif reply.finalObject.status != fosNotRequested:
         sayLine "Final object: " & $reply.finalObject.status
       if tui.compact:
-        tui.tuiLine(if reply.status == rsCompleted and not reply.finalObjectRefused: "·" else: "!",
+        view.tuiLine(if reply.status == rsCompleted and not reply.finalObjectRefused: "·" else: "!",
           $reply.status & "  " & reply.code & "  [" & reply.runId & "]")
       else:
         sayLine "Status: " & $reply.status & " " & reply.code
@@ -880,7 +941,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
         sayLine ""
       for action in agent.toolActions(reply):
         let receipt = action.toolName & " · " & $action.state & " [" & action.actionId & "]"
-        if tui.compact: tui.tuiLine("↳", receipt)
+        if tui.compact: view.tuiLine("↳", receipt)
         else: sayLine "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
     except RunCancelledError:
       sayLine "[run cancelled; cancellation request has returned]"

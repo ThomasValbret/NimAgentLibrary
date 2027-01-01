@@ -1,6 +1,7 @@
 ## Fleet adapter. The browser never supplies a network address or a peer key.
 import std/[json, os, strutils, asyncdispatch]
 import ../experimental/browser_console
+from "../interface/identity" import Crest, Vista, inlineSvg, symbolSvg, themeCss
 import ./[transport, preferences]
 export browser_console
 
@@ -185,8 +186,12 @@ proc fleetEndpoints*(config: JsonNode, sodium: AsymmetricTransfer = nil,
   if result.len notin 1..32: invalid()
 
 const FleetAssets = ConsoleAssets(
-    html: staticRead("console/index.html"),
-    css: staticRead("console/style.css"),
+    html: staticRead("console/index.html")
+      .replace("<!--crest-->",inlineSvg(Crest)).replace("<!--vista-->",inlineSvg(Vista))
+      .replace("<!--pulse-->",symbolSvg(1)).replace("<!--layers-->",symbolSvg(2))
+      .replace("<!--sheet-->",symbolSvg(3)).replace("<!--tests-->",symbolSvg(4))
+      .replace("<!--terminal-->",symbolSvg(6)),
+    css: themeCss() & staticRead("console/style.css"),
     js: staticRead("console/app.js") & "\n" & staticRead("console/fleet.js") & "\n" &
       staticRead("console/telemetry.js") & "\n" & staticRead("console/tests.js") & "\n" & staticRead("console/connections.js"))
 

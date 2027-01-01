@@ -6,7 +6,7 @@
 
 Expedition reprend une manière de travailler proche de celle d’Oh My Pi. Un agent local peut planifier une mission, rechercher des preuves, consulter deux sous-agents spécialisés, revoir sa stratégie, modifier les fichiers Git autorisés et montrer les traces de ses actions. Il utilise le terminal, les outils et la fenêtre native du SDK. Il n’importe ni Oh My Pi ni ses extensions. Il ne lance aucun service de flotte et ne contient aucun modèle d’inférence.
 
-[Premier lancement](#premier-lancement) · [Dossiers](#dossiers) · [Fenêtre](#fenetre) · [Missions longues](#missions) · [Exercices](#exercices) · [Terminal](#terminal) · [Composition](#composition) · [Preuves et reprise](#reprise) · [Vérifications](#verification)
+[Premier lancement](#premier-lancement) · [Dossiers](#dossiers) · [Fenêtre](#fenetre) · [Apparence](#apparence) · [Missions longues](#missions) · [Exercices](#exercices) · [Terminal](#terminal) · [Composition](#composition) · [Preuves et reprise](#reprise) · [Vérifications](#verification)
 
 <a id="premier-lancement"></a>
 ## 1. Premier lancement
@@ -102,6 +102,30 @@ Séparez l’option et sa valeur par une espace. Entourez les chemins contenant 
 **Une seule opération à la fois.** Les deux vues partagent la session, le fournisseur, les autorisations, les outils mis en pause et le budget restant. Attendez la fin d’une opération avant d’en démarrer une autre. Vous pouvez consulter la télémétrie, le contexte et les traces pendant une exécution ordinaire. Fermez la fenêtre avant de lancer le terminal autonome sur la même session. Ouvrez une session différente pour une conversation indépendante. Évitez les éditions simultanées d’une même copie de travail.
 
 ![Le terminal intégré poursuit la conversation](../assets/expedition/terminal.png)
+
+<a id="apparence"></a>
+### Choisir une apparence et explorer les réglages
+
+Le sélecteur du bandeau change la fenêtre et son terminal intégré entre deux tours. **Dune** est le thème initial. Les sept pictogrammes représentent une bulle, un signal, des couches, une page, des curseurs, un dossier et une invite de terminal. Le nom reste affiché à côté de chaque icône. L’onglet sélectionné est aussi souligné.
+
+| Apparence | Repères dans la fenêtre | Commande dans le terminal |
+|---|---|---|
+| Dune | Gris bleu sombre, texte sable, action dorée, sélection indigo | `/theme dune` |
+| [Indigo](../assets/expedition/indigo.png) | Fond indigo, contours plus anguleux, accents lilas et cyan | `/theme indigo` |
+| [Papier](../assets/expedition/paper.png) | Ivoire, encre sombre et boutons arrondis | `/theme papier` |
+
+Tapez `/theme` pour lire le choix courant. La préférence reste locale pendant l’exécution. Pour retrouver systématiquement Indigo, définissez `NIMAGENT_THEME=indigo` avant de démarrer. Sur Linux, essayez `NIMAGENT_THEME=indigo ./expedition --tui`. Dans PowerShell, exécutez `$env:NIMAGENT_THEME = "indigo"` puis `.\Expedition.exe --tui`. Les noms admis sont `dune`, `indigo` et `papier`. Dans un terminal autonome, le fond et la police restent ceux de votre émulateur. Utilisez un fond clair avec Papier. `NO_COLOR` désactive les couleurs ANSI.
+
+![Palette du terminal Linux avec une étape sélectionnée](../assets/expedition/palette.png)
+
+**Exercice sans inférence**. Passez du niveau simple au niveau détaillé.
+
+1. Lancez `/palette` dans le terminal autonome et tapez `niveau`. La liste se réduit à mesure que vous écrivez. La dernière ligne indique le nombre de correspondances. La valeur de la ligne sélectionnée apparaît juste au-dessus.
+2. Choisissez avec **↑** ou **↓** et validez avec **Entrée**. À l’invite de valeur, saisissez `2` ou `detailed` et validez. Une valeur vide annule le changement.
+3. Utilisez **Ctrl+U** pour retirer le filtre. Vérifiez que de nouveaux réglages sont proposés, puis **Échap** pour sortir. `/settings` confirme les valeurs. La commande directe équivalente est `/level detailed`.
+4. Dans la fenêtre, dans un petit terminal ou sans couleurs, essayez `/palette niveau`. Tapez `1` pour ouvrir le résultat puis `2` pour le niveau détaillé. Tapez `*` pour tout afficher, `0` pour quitter. `/menu` donne toujours accès à ce mode numéroté.
+
+Pour retrouver une commande, utilisez `/` ou `/commands pro`. Dans **Terminal**, cliquez sur **Compléter** avec un champ vide ou un préfixe comme `/th`. Une correspondance unique remplit le champ. Si plusieurs existent, choisissez une ligne puis **Insérer**. Relisez le texte, ajoutez les paramètres puis validez. Seules les commandes autorisées sont proposées. Le sélecteur de réglages ne demande jamais de clé.
 
 <a id="missions"></a>
 ## 4. Missions longues
@@ -202,6 +226,8 @@ Ces commandes sont utilisables dans **Terminal** et en mode `--tui`. Dans **Conv
 
 | Commande | Fonction |
 |---|---|
+| `/theme`, `/theme papier` | Lire ou changer le thème de cette interface. |
+| `/palette`, `/palette niveau` | Chercher un réglage visible par nom ou identifiant. |
 | `/help`, `/`, `/menu` | Afficher l’aide, retrouver une commande ou modifier les réglages de façon interactive. Entrez `0` pour quitter le menu. |
 | `/settings`, `/activity` | Afficher la configuration actuelle ou jusqu’à 12 événements récents. |
 | `/level simple`, `/level detailed`, `/level expert` | Commencer avec les choix principaux, faire apparaître la mémoire et les interrupteurs, puis examiner toutes les limites. |

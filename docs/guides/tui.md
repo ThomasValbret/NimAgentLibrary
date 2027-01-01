@@ -42,6 +42,14 @@ The underlying `runTui(agent)` and durable `CliSessionHost` paths share the CLI 
 
 Control declarations owned by attached modules supply IDs, interactive names, typed arguments, choices, dependencies and handlers to CLI and TUI. Host policy remains authoritative. Durable `/load` and `/resume` require a session host; `/save` requires durable session controls. `/add-dir`, `/git`, `/skill`, `/ask`, `/effort`, `/compact`, `/verbose` depend on the corresponding module and policy. Existing core model/config/security/goal/plan controls remain gated by the host. The palette uses longest declared command name, not a second list of installed tools.
 
+## Keyboard navigation and appearance
+
+Use `/theme dune` (blue-gray, sand and gold), `/theme indigo` (lilac and cyan) or `/theme papier` (dark ink for light terminals). `/theme` shows the current choice. Set `NIMAGENT_THEME` before starting to choose the default. The terminal emulator owns its background. The embedded terminal follows the native window. A host declaration named `theme` or `palette` takes precedence over that shortcut.
+
+When the interface exposes the settings menu, try `/palette` or `/palette level`. On a color terminal at least 60 columns wide and 9 rows tall, type to filter names and IDs, use **↑ ↓** or **Tab** to move, **Ctrl+U** to clear the filter, **Enter** to open and **Esc** to go back. Type a value or its number, then press **Enter** to apply. An empty value cancels the edit. The list is rebuilt from current permissions at the selected level. Secret controls are omitted.
+
+The embedded, narrow and plain-text variants use the numbered editor. Type a word and press **Enter** to filter, `*` to reset or `0` to exit. `/menu` always uses this editor. `/` and `/commands prefix` list commands. Open the fleet terminal’s **Thème** row or press **D** at the agent’s home screen to style only the operator terminal.
+
 ## Intervention during a run
 
 On POSIX, explicit `ControlPolicy(terminalInterrupt:true,...)` enables `/interrupt TEXT` during an interruptible ordinary turn. Legacy automatic mode can also enable it. One prioritized user intervention requests cancellation on the current terminal-owned token, waits for the actual future to return, then enters the same agent/session before queued ordinary turns. The new user message asks the agent to address the intervention and continue only if consistent with it and current authority. Unresolved actions or host cancellation hold the intervention; do not reconcile or replay implicitly. A storage error aborts rather than auto-continuing. A request to stop is not proof of process teardown. Existing approval input handoff and FIFO ordinary messages remain. Ctrl-C remains cooperative; blocking native callbacks cannot be preempted by this event-loop adapter.

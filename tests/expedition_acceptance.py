@@ -56,6 +56,59 @@ def read_hit(request):
     return "read_context_fragment", {key: hit[key] for key in ("fragmentId", "revision", "startLine")}
 
 
+def live_palette(binary, args, work, env):
+    """Use a real PTY to check redraws, filtering, cancellation and terminal recovery."""
+    import fcntl
+    import pty
+    import select
+    import struct
+    import termios
+    import time
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 26, 90, 0, 0))
+    before = termios.tcgetattr(slave)
+    env = dict(env, TERM="xterm-256color", NIMAGENT_THEME="indigo")
+    env.pop("NO_COLOR", None)
+    proc = subprocess.Popen([binary, *args, "--session", "arrow"], env=env, cwd=work,
+                            stdin=slave, stdout=slave, stderr=slave)
+    captured = bytearray()
+
+    def expect(word):
+        limit = time.monotonic() + 10
+        start = len(captured)
+        while word.encode() not in captured[start:]:
+            if time.monotonic() >= limit or proc.poll() is not None:
+                raise AssertionError((word, captured[-900:]))
+            if select.select([master], [], [], .25)[0]:
+                captured.extend(os.read(master, 16384))
+
+    try:
+        expect("> ")
+        assert b"Indigo" in captured
+        os.write(master, b"/palette\r")
+        expect("Filtrer")
+        os.write(master, b"\x1b[B")
+        expect("Valeur actuelle   48")
+        os.write(master, b"theme")
+        expect("Valeur actuelle   indigo")
+        os.write(master, b"\r")
+        expect("Valeur (")
+        os.write(master, b"1\r")
+        expect("Filtrer")
+        assert "Thème · dune".encode() in captured
+        os.write(master, b"\x1b")
+        expect("> ")
+        os.write(master, b"/quit\r")
+        assert proc.wait(timeout=10) == 0
+        assert termios.tcgetattr(slave) == before
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+        os.close(slave)
+
+
 def exercise(binary):
     with tempfile.TemporaryDirectory(prefix="expedition-") as work, \
             ThreadingHTTPServer(("127.0.0.1", 0), Ollama) as server:
@@ -95,6 +148,18 @@ def exercise(binary):
             assert all(path == "/api/chat" and r["model"] == "fixture" and
                        r["options"]["num_ctx"] == 32768 for path, r in server.calls)
             return out, calls
+
+        live_palette(binary, args, work, env)
+        assert not server.calls
+        print("PASS arrow keys, live filter, Escape and terminal restoration")
+        out, _ = session(["/theme indigo", "/theme invalide", "/palette theme\n1\n3\n0",
+                          "/theme", "/palette absent\nlevel\n1\n2\n0", "/settings"],
+                         flags=["--session", "appearance"])
+        for expected in ["Thème · indigo", "Thème inconnu", "Thème · papier",
+                         "Aucun réglage", "Réglages · detailed"]:
+            assert expected in out, out
+        assert "\x1b" not in out
+        print("PASS theme switching, filtered settings and plain terminal without inference")
 
         out, _ = session(["/level expert", "/mission Check orchard approval and backlog",
                           "/progress", "/goal list"])

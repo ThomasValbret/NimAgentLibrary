@@ -457,8 +457,8 @@ suite "local window and price receipts":
   test "embedded TUI uses the same typed settings, secure reader, session and agent":
     var captured = ""
     var received = false
-    var turns = @["/menu","/secret demo","hello","/quit"]
-    var selections = @["1","3","0"]
+    var turns = @["/theme papier","/palette secret","/menu","/secret demo","hello","/quit"]
+    var selections = @["0","1","3","0"]
     let input = TuiPort()
     input.write = proc(text:string) = captured.add(text)
     input.clear = proc() = captured = ""
@@ -472,6 +472,8 @@ suite "local window and price receipts":
       true
     input.read = proc(label:string, suggestions:Completion):Future[TerminalLine] {.async.} =
       check "/menu" in suggestions("/men")
+      check "/theme indigo" in suggestions("/theme i")
+      check "/palette " in suggestions("/pal")
       if turns.len == 0: return (false,"")
       let line = turns[0]
       turns.delete(0)
@@ -490,6 +492,8 @@ suite "local window and price receipts":
     check a.start() == 0
     check p.calls == 1 and a.session == session and a.session.entries.len == 2
     check a.detailLevel == dlExpert
+    check "Aucun réglage" in captured and "Thème · papier" in captured
+    check "\e" notin captured
     check received and "secret-canary" notin captured
     check "same-session" in captured
     for ev in a.journal.events:

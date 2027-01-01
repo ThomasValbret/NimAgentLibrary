@@ -9,6 +9,7 @@ import ./tui_port
 when not defined(nimagentNoGuiTerminal):
   import ../cli/agentcli
 import ./gui_widgets
+import ../cli/terminal_style
 import ./gui_views
 import ../core/features
 import ../storage/session_copy
@@ -30,6 +31,7 @@ type
     refreshAt: float
     tab: Action
     page: int
+    theme: VisualTheme
     release: proc() {.closure.}
     openedSession: bool
     commands: seq[ControlDescriptor]
@@ -45,6 +47,55 @@ type
     closing: bool
     activityAvailable: bool
 
+proc chatText(s: Screen) =
+  let w = s.window
+  if s.lines.len == 0:
+    var welcome = if s.agent.provider == nil: "Agent hors ligne" else: "La session est prête"
+    if s.agent.provider != nil: welcome.add("\nDécrivez votre objectif pour commencer.")
+    welcome.add("\n\nContexte   ·   Vérifiez les informations transmises au modèle." &
+      "\nTraces   ·   Retrouvez les étapes, les outils et leurs résultats.")
+    if s.agent.embeddedTerminal() != nil:
+      welcome.add("\nTerminal   ·   Tapez / pour consulter les commandes disponibles.")
+    w.set(conversation,welcome)
+    w.highlight(0,hlTitle)
+    for line in 3..welcome.count('\n'): w.highlight(line,hlDetail)
+  else:
+    w.set(conversation,s.lines.join("\n\n"))
+    var line = 0
+    for message in s.lines:
+      w.highlight(line,if message.startsWith("Vous\n"): hlVoice else: hlTitle)
+      line += message.count('\n')+2
+
+proc sectionText(w: Window, text: string) =
+  w.set(conversation,text)
+  var line = 0
+  var heading = true
+  for row in text.splitLines:
+    if heading and row.len > 0: w.highlight(line,hlTitle)
+    heading = row.len == 0
+    inc line
+
+proc terminalTextView(s:Screen) =
+  s.window.set(conversation,s.terminalText)
+  var line = 0
+  for row in s.terminalText.splitLines:
+    if row.startsWith("◆") or row.startsWith("NIMAGENT"): s.window.highlight(line,hlTitle)
+    elif row.startsWith("─") or row.startsWith("User: "): s.window.highlight(line,hlVoice)
+    elif row.startsWith("! "): s.window.highlight(line,hlWarning)
+    elif row.startsWith("· rsCompleted"): s.window.highlight(line,hlSuccess)
+    inc line
+
+proc switchTheme(s: Screen) =
+  let pos = s.window.index(themePicker)
+  if pos notin 0..ord(high(VisualTheme)): return
+  try:
+    s.agent.setLocalPreference(ThemePreference,$VisualTheme(pos))
+    s.theme = VisualTheme(pos)
+  except ValueError:
+    s.window.set(status,"Thème inchangé. Vérifiez les actions en attente.")
+  s.window.applyTheme(s.theme)
+  if s.tab in {showTerminal,showChat}: s.window.focus()
+
 proc say(s: Screen, label, content: string) =
   # Display bounded plain text. The session, tool calls and journal remain with the host.
   var text = content.replace("\0","�")
@@ -55,7 +106,7 @@ proc say(s: Screen, label, content: string) =
     text.add("… [affichage abrégé]")
   s.lines.add(label & "\n" & text)
   if s.lines.len > 40: s.lines.delete(0)
-  if s.tab == showChat: s.window.set(conversation,s.lines.join("\n\n"))
+  if s.tab == showChat: s.chatText()
 
 proc showSetting(s: Screen) =
   let w = s.window
@@ -93,9 +144,10 @@ proc showProvider(s: Screen) =
 proc refreshChat(s: Screen) =
   let w = s.window
   let a = s.agent
-  let current = if a.provider == nil: "Hors ligne"
-                else: a.provider.providerKind() & " · " & a.provider.resolvedModel()
-  w.set(heading,a.name & "    /    " & current & "    ·    " & $a.session.entries.len & " messages")
+  w.set(namePlate,a.name)
+  w.set(heading, (if a.provider == nil: "Hors ligne"
+                  else: a.provider.providerKind() & "  /  " & a.provider.resolvedModel()) &
+      "    ·    " & $a.session.entries.len & " messages")
   w.visible(send,a.provider != nil)
   w.visible(prompt,a.provider != nil)
   let pos = w.index(setting)
@@ -160,19 +212,22 @@ proc refresh(s: Screen) =
     w.enabled(f,ord(f)-ord(chatTab) != ord(s.tab)-ord(showChat))
   let current = if a.provider == nil: "Hors ligne"
                 else: a.provider.providerKind() & " · " & a.provider.resolvedModel()
-  w.set(heading,a.name & "    /    " & current & "    ·    " & $a.session.entries.len & " messages")
+  w.selectPage(s.tab)
+  w.set(namePlate,a.name)
+  w.set(heading,current & "    ·    " & $a.session.entries.len & " messages")
   w.set(status, "Session " & a.session.sessionId & "    ·    " & $a.journal.events.len & " événements")
   case s.tab
   of showChat:
-    w.set(conversation,s.lines.join("\n\n"))
+    s.chatText()
     w.set(apply,"Appliquer")
     s.refreshChat()
     w.focus()
-  of showStats: w.set(conversation,a.telemetryText(s.prices))
-  of showContext: w.set(conversation,a.contextText())
+  of showStats: w.sectionText(a.telemetryText(s.prices))
+  of showContext: w.sectionText(a.contextText())
   of showTrace:
     let data = a.tracePage(s.page,s.options.fullTraces)
     w.set(conversation,data.text)
+    w.highlight(0,hlTitle)
     w.visible(backPage,s.page > 0)
     w.visible(nextPage,s.page < data.last)
   of showCommands:
@@ -196,7 +251,7 @@ proc refresh(s: Screen) =
     w.visible(send,true)
     w.visible(activity,true)
     w.set(activity,"Compléter")
-    w.set(conversation,s.terminalText)
+    s.terminalTextView()
     w.focus()
   of showSession:
     let enabled = a.recordingLevel != rlAnonymous
@@ -218,7 +273,7 @@ proc refresh(s: Screen) =
       info.add("\n\nSAUVEGARDES   /   choisissez un dossier privé. Les conversations restent lisibles sur disque.")
       if s.options.load != nil:
         info.add("\nCharger ouvre la copie choisie en écriture. Sauvegardez vos changements avant de quitter cette session.")
-    w.set(conversation,info & "\n\n" & s.sessionNote)
+    w.sectionText(info & "\n\n" & s.sessionNote)
   else: discard
   if s.tab notin {showChat,showTerminal}: w.scrollStart()
 
@@ -251,6 +306,7 @@ proc loadHistory(s: Screen) =
   let session = s.agent.session
   for i in max(0,session.entries.len-40)..<session.entries.len:
     let msg = session.entries[i].message
+    if msg.role == Role.Assistant and msg.content.len == 0 and msg.toolCalls.len > 0: continue
     if msg.role in {Role.User,Role.Assistant}:
       s.say(if msg.role == Role.User: "Vous" else: s.agent.name,msg.content)
 
@@ -281,6 +337,7 @@ proc loadSelected(s: Screen, path: string): Future[void] {.async.} =
   s.openedSession = opened
   s.release = release
   s.agent = next
+  next.setLocalPreference(ThemePreference,$s.theme)
   s.window.set(prompt,"")
   s.skillPresentation = nil
   s.commandOutput = ""
@@ -400,7 +457,7 @@ proc execute(s: Screen, action: Action): Future[void] {.async.} =
   if turn: a.runCancellation = newRunCancellation(proc(): bool = prior.cancellationRequested())
   defer:
     if turn: a.runCancellation = prior
-  for field in [prompt,setting,Field.value,choice,apply,provider,model,change,activity,
+  for field in [themePicker,prompt,setting,Field.value,choice,apply,provider,model,change,activity,
       skillFolder,saveCopy,loadCopy,setKey,password]: w.enabled(field,false)
   w.enabled(send,turn)
   w.set(send,"Arrêter")
@@ -430,7 +487,7 @@ proc execute(s: Screen, action: Action): Future[void] {.async.} =
     elif s.tab == showCommands: s.commandOutput = reason
     else: s.say("Opération interrompue",reason)
   if not s.closing:
-    for field in [prompt,send,setting,Field.value,choice,apply,provider,model,change,activity,
+    for field in [themePicker,prompt,send,setting,Field.value,choice,apply,provider,model,change,activity,
         skillFolder,saveCopy,loadCopy,setKey,password]: w.enabled(field,true)
     w.set(send,"Envoyer")
     w.set(status,"Prêt")
@@ -444,6 +501,16 @@ proc runTerminal(s: Screen): Future[void] {.async.} =
   if enter == nil: return
   let w = s.window
   let draft = w.read(prompt)
+  # Looking up commands or changing the theme must not replace the visible
+  # conversation with the intermediate planner and tool messages in history.
+  let previousSession = a.session
+  let previousCount = previousSession.entries.len
+  let previousLast = if previousCount > 0: previousSession.entries[^1].messageId else: ""
+  proc syncTheme() =
+    let current = visualTheme(a.localPreference(ThemePreference))
+    if current != s.theme:
+      s.theme = current
+      w.applyTheme(current)
   w.set(prompt,"")
   s.requested = showChat
   s.navigate(showTerminal)
@@ -455,14 +522,16 @@ proc runTerminal(s: Screen): Future[void] {.async.} =
       var cut = s.terminalText.len - 96*1024
       while (ord(s.terminalText[cut]) and 0xc0) == 0x80: inc cut
       s.terminalText = s.terminalText[cut..^1]
-    w.set(conversation,s.terminalText)
+    s.terminalTextView()
   proc consume(): string =
     result = w.read(prompt)
     w.set(prompt,"")
   proc ask(label: string, secret: bool, value: var string): bool =
+    syncTheme()
     # Secondary TUI prompts are modal. Discard partial lines before approval.
     w.set(prompt,"")
     w.set(password,"")
+    w.enabled(themePicker,false)
     w.visible(password,secret)
     w.visible(setKey,secret)
     w.set(setKey,"Valider")
@@ -476,6 +545,7 @@ proc runTerminal(s: Screen): Future[void] {.async.} =
     defer:
       w.set(password,"")
       w.set(prompt,"")
+      w.enabled(themePicker,true)
       w.visible(setKey,false)
       w.visible(password,false)
       w.visible(prompt,true)
@@ -491,8 +561,21 @@ proc runTerminal(s: Screen): Future[void] {.async.} =
         return not secret or value.len > 0
       sleep(15)
   proc readLine(label: string, suggest: Completion): Future[TerminalLine] {.async.} =
-    w.set(heading,a.name & "    /    " & a.config.model & "    ·    " & $a.session.entries.len & " messages")
-    w.set(status,"Terminal   ·   / commandes    /menu réglages    /quit retour")
+    syncTheme()
+    w.enabled(themePicker,true)
+    w.set(heading,a.config.model & "    ·    " & $a.session.entries.len & " messages")
+    let hint = "Terminal   ·   Compléter propose les commandes   ·   /quit retour"
+    w.set(status,hint)
+    var candidates:seq[string]
+    proc closeSuggestions() =
+      candidates.setLen(0)
+      w.visible(setting,false)
+      w.visible(apply,false)
+      w.set(status,hint)
+    defer:
+      if candidates.len > 0:
+        w.visible(setting,false)
+        w.visible(apply,false)
     w.focus()
     while not s.closing:
       s.refreshPrices()
@@ -502,12 +585,31 @@ proc runTerminal(s: Screen): Future[void] {.async.} =
       of showChat..showSession:
         s.requested = event
         break
+      of selectTheme: s.switchTheme()
       of inspect:
-        let choices = suggest(w.read(prompt))
-        if choices.len == 1: w.set(prompt,choices[0])
-        elif choices.len > 0: append(choices.join("    ") & "\n")
+        let prefix = w.read(prompt)
+        closeSuggestions()
+        candidates = suggest(if prefix.len == 0: "/" else: prefix)
+        if candidates.len == 1:
+          w.set(prompt,candidates[0])
+          w.focus()
+        elif candidates.len > 1:
+          w.items(setting,candidates,0)
+          w.set(apply,"Insérer")
+          w.visible(setting,true)
+          w.visible(apply,true)
+          w.set(status,"Choisissez une commande puis cliquez sur Insérer. Entrée valide le texte.")
+        else:
+          w.set(status,"Aucune suggestion. Tapez / pour consulter les commandes.")
+          w.focus()
+      of updateSetting:
+        let i = w.index(setting)
+        if i >= 0 and i < candidates.len:
+          w.set(prompt,candidates[i])
+        closeSuggestions()
         w.focus()
       of submit:
+        w.enabled(themePicker,false)
         let line = consume()
         append(label & line & "\n")
         w.set(status,"Exécution   ·   /interrupt suivi de votre consigne pour intervenir")
@@ -536,7 +638,11 @@ proc runTerminal(s: Screen): Future[void] {.async.} =
     w.set(password,"")
     w.set(prompt,draft)
     if not s.closing:
-      s.loadHistory()
+      w.enabled(themePicker,true)
+      syncTheme()
+      if a.session != previousSession or a.session.entries.len != previousCount or
+          (previousCount > 0 and a.session.entries[^1].messageId != previousLast):
+        s.loadHistory()
       s.navigate(s.requested)
 
 proc runWindow(a: Agent, options: WindowOptions): Future[void] {.async.} =
@@ -554,15 +660,15 @@ proc runWindow(a: Agent, options: WindowOptions): Future[void] {.async.} =
   s.loadHistory()
   s.refreshPrices()
   s.refresh()
-  if s.lines.len == 0:
-    s.say(a.name, if a.provider == nil: "Agent hors ligne. Consultez les réglages disponibles."
-      else: "La session est prête. Écrivez un message pour commencer.")
+  s.theme = visualTheme(a.localPreference(ThemePreference))
+  s.window.applyTheme(s.theme)
   while not s.closing:
     let action = s.window.step()
     case action
     of idle:
       s.refreshPrices()
       await sleepAsync(20)
+    of selectTheme: s.switchTheme()
     of selectSetting: s.showSetting()
     of selectProvider: s.showProvider()
     of closeWindow: break
