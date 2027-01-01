@@ -13,6 +13,12 @@
 | Persistence | Durable recovery uses the owning session/backend and record identities; no automatic replay of ambiguous effects |
 | Publication | Exact verified candidate and authorized destination ref are necessary; publication itself has independent durable recovery |
 
+### Composed agents and live changes
+
+`newAgent(modules = […])` uses `buildAgent`, an explicit provider or offline mode and a strict tool registry. Terminal adapters are independent grants. Display depth grants no authority. Changes to built-in settings require an authorized channel, validation, an idle session and no unresolved action. A `jekConfigUpdated` preparation precedes mutation. It records canonical operator choices, excluding raw input and custom preference values. This receipt describes intent. The current agent is authoritative for effective settings.
+
+A pause removes a tool from the effective schema, blocks direct dispatch with a denial receipt and restricts child delegation. Reopening composed file storage recovers outstanding pauses by registered name from private session facts, without constructing missing tools or invoking control handlers. Context, strategy, steps and display preferences start from host defaults. Existing budget reservations, provider locks, action reconciliation, approval and durable effect checks still apply. [Offline replay](mission_trace.md) remains a separate read-only projection. [Operator manual](../guides/composition.fr.md).
+
 ### Application configuration and compiled tools
 
 Omitting `config` on `newAgent` and passing `applicationConfig()` select the same

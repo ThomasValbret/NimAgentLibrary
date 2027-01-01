@@ -1,5 +1,7 @@
 # Developer guides
 
+[Compose a terminal agent](tui.md) · [Régler un agent entre deux demandes](composition.fr.md) · [Examples](../../examples/agents/)
+
 Start with the [SDK manual](sdk.md) · [Manuel en français](sdk.fr.md). See [constructor parameters](agent_construction.md) · [Paramètres en français](agent_construction.fr.md).
 
 1. [Quickstart](quickstart.md): installation and first verified tool exchange.

@@ -4,6 +4,7 @@
 
 | Section | Purpose |
 |---|---|
+| [Compose a terminal agent](guides/tui.md) · [Français](guides/composition.fr.md) | Choose modules, change settings between turns, inspect receipts and replay traces |
 | [SDK user manual](guides/sdk.md) · [Français](guides/sdk.fr.md) | Start without a model, test a tool, compose capabilities and migrate |
 | [Construct an agent](guides/agent_construction.md) | Canonical constructors, configuration, tools, memory, interface, Nimble |
 | [Get started](guides/quickstart.md) | Install, create an agent, add a tool, inspect a result |

@@ -33,4 +33,6 @@ flowchart TD
 
 [Runtime composition](../runtime_composition.md) · [Context selection](../context_selection.md) · [Explicit execution](../explicit_execution.md) · [Security](../../SECURITY.md) · [Contracts](../contracts/README.md). Historical design decisions A1/A2 are linked in the [archive](../archive/README.md); they are not current architecture specs.
 
+[Local browser console](browser-console.md) · [Control protocol](operator-link.md) · [Independent trace and control channels](remote-composition.md). The optional HTTP server binds to IPv4 loopback. A networked control service and an external telemetry collector remain host responsibilities.
+
 [Operator interface evolution](operator-interface.md): staged implementation plan for TUI, secret broker, evidence-led research and experimental bidirectional remote console. Planned work is not a current SDK contract.

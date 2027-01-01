@@ -21,6 +21,21 @@ Build an agent in Nim, add tools as ordinary procedures and inspect each run. Th
 
 ## Construct an agent (development SDK)
 
+### Compose capabilities in one import
+
+The library provides reusable modules. Complete applications live under [examples/agents](examples/agents/). The terminal is optional. Compile this example with `-d:withCli` and use `/menu` to adjust the running agent between requests.
+
+```nim
+import nimagent
+
+let agent = newAgent(model = ollama(), modules = [
+  memory(), lifecycle(), planning(), tui(), cli()
+])
+quit(agent.start())
+```
+
+Run `./agent --settings` to inspect it without sending a prompt. Omit `cli()` for an interactive-only program, or omit both adapters and use `runSync` in your application. This overload requires an explicit model, named providers or offline mode. It starts with no automatic project grants. [Manuel du terminal et des réglages](docs/guides/composition.fr.md) · [Interface contract](docs/guides/tui.md).
+
 ### First run without a model
 
 Use the development checkout containing this example, Nim 2.4+ and a C compiler. Run `nim c -r --path:src -d:nimagentProfile=offline examples/start/first_run.nim` from the repository root. The program prints `Hello` without a server or API key.

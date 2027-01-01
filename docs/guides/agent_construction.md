@@ -1,5 +1,7 @@
 # Constructing an agent
 
+The `newAgent(modules = […])` overload accepts `name`, `model`, `offline`, `tools`, `providers`, `providerName` and an optional `role`. It starts with embedded authority and an explicit registry. See [terminal composition](tui.md).
+
 [SDK manual](sdk.md) · `buildConfig` and `defaultConfig` remain compatible names for `applicationConfig` and `baseConfig`. `workspaceModule` and `workModule` remain available for `projectSearchModule` and `projectEditModule`. The named `skills` and `vectorMemory` arguments each follow their own compile flag.
 
 [Français](agent_construction.fr.md)

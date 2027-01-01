@@ -1,6 +1,6 @@
 # Source module inventory
 
-The current tree contains **294 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
+The current tree contains **297 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
 
 ## Files added since the comparison below
 
@@ -8,10 +8,11 @@ These paths supplement the pinned inventory. The release comparison below remain
 
 | Source directory | Additional files |
 |---|---|
-| `src/nimagent` | [`cognition.nim`](../../src/nimagent/cognition.nim) · [`diagnostics.nim`](../../src/nimagent/diagnostics.nim) · [`interface.nim`](../../src/nimagent/interface.nim) · [`state_machine.nim`](../../src/nimagent/state_machine.nim) · [`testing.nim`](../../src/nimagent/testing.nim) |
+| `src/nimagent` | [`cognition.nim`](../../src/nimagent/cognition.nim) · [`composition.nim`](../../src/nimagent/composition.nim) · [`diagnostics.nim`](../../src/nimagent/diagnostics.nim) · [`interface.nim`](../../src/nimagent/interface.nim) · [`state_machine.nim`](../../src/nimagent/state_machine.nim) · [`testing.nim`](../../src/nimagent/testing.nim) |
 | `src/nimagent/cli` | [`secure_terminal.nim`](../../src/nimagent/cli/secure_terminal.nim) · [`tui.nim`](../../src/nimagent/cli/tui.nim) · [`tui_completion.nim`](../../src/nimagent/cli/tui_completion.nim) · [`tui_view.nim`](../../src/nimagent/cli/tui_view.nim) · [`windows_console_input.nim`](../../src/nimagent/cli/windows_console_input.nim) |
 | `src/nimagent/cognition` | [`catalog.nim`](../../src/nimagent/cognition/catalog.nim) · [`compute_tool.nim`](../../src/nimagent/cognition/compute_tool.nim) · [`deliberation.nim`](../../src/nimagent/cognition/deliberation.nim) · [`metacognition.nim`](../../src/nimagent/cognition/metacognition.nim) · [`postures.nim`](../../src/nimagent/cognition/postures.nim) · [`procedures.nim`](../../src/nimagent/cognition/procedures.nim) · [`semantic.nim`](../../src/nimagent/cognition/semantic.nim) |
 | `src/nimagent/compat` | [`constructors.nim`](../../src/nimagent/compat/constructors.nim) |
+| `src/nimagent/composition` | [`projects.nim`](../../src/nimagent/composition/projects.nim) · [`roles.nim`](../../src/nimagent/composition/roles.nim) |
 | `src/nimagent/context` | [`catalogue_forecast.nim`](../../src/nimagent/context/catalogue_forecast.nim) · [`catalogue_forecast_binding.nim`](../../src/nimagent/context/catalogue_forecast_binding.nim) · [`catalogue_observations.nim`](../../src/nimagent/context/catalogue_observations.nim) · [`catalogue_refs.nim`](../../src/nimagent/context/catalogue_refs.nim) · [`documentary_catalogue.nim`](../../src/nimagent/context/documentary_catalogue.nim) · [`documentary_module.nim`](../../src/nimagent/context/documentary_module.nim) · [`read_recall.nim`](../../src/nimagent/context/read_recall.nim) |
 | `src/nimagent/controls` | [`core_catalog.nim`](../../src/nimagent/controls/core_catalog.nim) |
 | `src/nimagent/diagnostics` | [`harness_graph.nim`](../../src/nimagent/diagnostics/harness_graph.nim) · [`metacognition_observer.nim`](../../src/nimagent/diagnostics/metacognition_observer.nim) · [`neural_catalogue.nim`](../../src/nimagent/diagnostics/neural_catalogue.nim) · [`react_observer.nim`](../../src/nimagent/diagnostics/react_observer.nim) |

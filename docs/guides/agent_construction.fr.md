@@ -1,5 +1,7 @@
 # Construire un agent
 
+La surcharge `newAgent(modules = […])` accepte `name`, `model`, `offline`, `tools`, `providers`, `providerName` et, en option, `role`. Son registre initial est explicite et sa politique part du mode embarqué. Voir [composition et réglages](composition.fr.md).
+
 [Manuel d’utilisation](sdk.fr.md) · `buildConfig` et `defaultConfig` restent des noms compatibles pour `applicationConfig` et `baseConfig`. `workspaceModule` et `workModule` restent disponibles pour `projectSearchModule` et `projectEditModule`. Les paramètres nommés `skills` et `vectorMemory` suivent chacun leur option de compilation.
 
 [English](agent_construction.md)

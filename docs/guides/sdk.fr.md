@@ -1,11 +1,14 @@
 # Manuel d’utilisation du SDK NimAgent
 
+**Vous avez un agent compilé ?** Ouvrez [le guide du terminal](composition.fr.md) pour modifier son comportement entre deux demandes. Les [quatre programmes d’exemple](../../examples/agents/) restent séparés de la bibliothèque.
+
 [English](sdk.md) · [Détail des paramètres](agent_construction.fr.md) · [Carte de l’API](../reference/api.md)
 
 Ce manuel suit **la révision de développement qui contient cette page**. Le tag `v0.5.1` précède ces ajouts. Pour le tester, utilisez les sources de cette révision. Si vous avez déjà installé une autre copie du SDK, les commandes ci-dessous donnent la priorité au dossier `src`.
 
 | Votre objectif | Point de départ | Ce que vous contrôlez |
 |---|---|---|
+| Composer directement | `newAgent(model = …, modules = […])` | Modules, limites et interfaces optionnelles |
 | Obtenir une réponse | `newAgent(provider, tools = [])` | Le fournisseur et les outils initiaux |
 | Ajouter des capacités | `applicationConfig(modules = …)` | L’interface, les droits et les budgets |
 | Gérer l’assemblage | `buildAgent(name, AgentOptions(...))` | Les permissions, la session, le stockage, les extensions et les hooks |

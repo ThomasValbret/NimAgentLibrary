@@ -1,11 +1,14 @@
 # NimAgent SDK user manual
 
+[Choose modules and change settings between requests](tui.md) · [French operator manual](composition.fr.md) · [Standalone examples](../../examples/agents/)
+
 [Français](sdk.fr.md) · [Parameter reference](agent_construction.md) · [API map](../reference/api.md)
 
 Use the **development revision containing this page**. The `v0.5.1` tag predates these examples. Each path uses the same `Agent` and typed results.
 
 | Goal | Start with | What you choose |
 |---|---|---|
+| Compose directly | `newAgent(model = …, modules = […])` | Capabilities, limits and optional interfaces |
 | Get a reply | `newAgent(provider, tools = [])` | Provider and initial tools |
 | Compose capabilities | `applicationConfig(modules = …)` | Controls, access and budgets |
 | Assemble explicitly | `buildAgent(name, AgentOptions(...))` | Permissions, session, storage, hooks and extensions |
