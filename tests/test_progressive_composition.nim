@@ -1,10 +1,14 @@
 ## Public API and existing runtime. No external model or terminal is needed here.
-import std/[json, os, sequtils, strutils, tempfiles, unittest]
+import std/[json, options, os, sequtils, strutils, tempfiles, unittest]
 import nimagent
 import "nimagent/interface/terminal"
 import nimagent/controls/declarations
 import nimagent/mission_trace
 import nimagent/testing
+import nimagent/diagnostics/pricing
+import nimagent/storage/session_copy
+import "nimagent/interface/gui_views"
+import "nimagent/interface/tui_port"
 
 type RejectSettings = ref object of JournalSink
 
@@ -321,3 +325,172 @@ suite "progressive composition":
     a.journal.emitEvent(jekToolRequested, runId = "r", actionId = "pending")
     expect ValueError: a.change("theme", "other")
     check a.localPreference("theme") == "custom-palette"
+
+suite "local window and price receipts":
+  test "independent window, shared operator and explicit routing":
+    var visits = 0
+    proc run(a: Agent): Future[void] {.async.} =
+      inc visits
+      check a.allowsControl(cmGraphical)
+      expect ValueError: discard a.claimOperator()
+      discard await a.invokeControl("level","expert",cmGraphical)
+    let window = localWindowInterface(true,dlSimple,run)
+    let local = newAgent(modules = [window,memory()],offline = true)
+    check local.start() == 0
+    check local.detailLevel == dlExpert
+    check not local.allowsControl(cmInteractive) and not local.allowsControl(cmRemote)
+    let mixed = newAgent(modules = [window,cli(),tui()],offline = true)
+    check mixed.startGui() == 0 and visits == 2
+    let headless = newAgent(modules = [memory()],offline = true)
+    expect ValueError: discard headless.startGui()
+    expect ValueError: discard newAgent(modules = [window,window],offline = true)
+
+  when NimAgentWithOllama:
+    test "first model, accepted switches, refusal and reopen preserve identity":
+      let folder = createTempDir("window-copy-", "")
+      defer: removeDir(folder)
+      proc run(a: Agent): Future[void] {.async.} = discard
+      let gui = localWindowInterface(true,dlSimple,run)
+      let a = newAgent(modules = [gui,memory()],model = ollama("alpha"))
+      check a.journal.events[0].attributes{"phase"}.getStr == "initial"
+      for name in ["beta","alpha"]:
+        a.applyRuntimeConfig(%*{"model":name},cmGraphical)
+      let rows = a.journal.events.filterIt(it.attributes{"phase"}.getStr == "applied")
+      check rows.len == 2
+      check rows[0].attributes{"fromModel"}.getStr == "alpha"
+      check rows[1].attributes{"fromModel"}.getStr == "beta"
+      check rows[1].attributes{"model"}.getStr == "alpha"
+      check eventToDiagnosticJson(rows[1]){"attributes","fromModel"}.getStr == "beta"
+      a.journal.addSink(RejectSettings(name: "strict", enabled: true, mode: jsmStrict))
+      expect StorageError: a.applyRuntimeConfig(%*{"model":"gamma"},cmGraphical)
+      check a.provider.resolvedModel == "alpha"
+      check a.journal.events[^1].attributes{"phase"}.getStr == "prepared"
+      let copy = folder / a.saveSessionCopy(folder)
+      let saved = savedSessionId(copy)
+      check sessionCopyLocation(copy / saved) == (copy, saved)
+      check sessionCopyLocation(copy) == (copy, saved)
+      let b = newAgent(modules = [gui,persistentMemory(copy,saved)],model = ollama("alpha"))
+      defer: b.storage.close()
+      check b.journal.events.countIt(it.attributes{"phase"}.getStr == "initial") == 1
+      check b.journal.events.countIt(it.attributes{"phase"}.getStr == "applied") == 2
+      check b.journal.events[0].attributes{"model"}.getStr == "alpha"
+      expect ValueError: discard savedSessionId(folder)
+
+  test "exact supplier, inclusive price boundary, counters, immutable historical cost":
+    let raw = """{"schema":1,"date":"2026-02-01","unit":"USD/1M",
+      "aliases":{"red":"red","blue":"blue","blue labs":"blue"},
+      "models":{"allmodels/red":{"m":["allmodels",[0,2,4,1],[99,4,8,2]]},
+        "allmodels/blue":{"m":["allmodels",[0,1,2,0.5]]},
+        "anthropic":{"m":["host",[0,2,4,1]]},"gemini":{"m":["host",[0,2,4,1]]}}}"""
+    let book = parsePrices(raw)
+    let u = TokenUsage(isReported:true,promptTokens:100,completionTokens:20,cacheTokens:10,
+      reasoningTokens:5,totalTokens:120)
+    check book.estimateUsd("allmodels","m",u).isNone
+    check book.estimateUsd("allmodels","m",u,"other").isNone
+    check book.estimateUsd("allmodels","m:floor",u,"red") == book.estimateUsd("allmodels","m:nitro",u,"red")
+    check book.estimateUsd("allmodels","m:floor",u,"red").isSome
+    check book.estimateUsd("allmodels","m",u,"RED").get == 540.0/1e6
+    check book.quote("allmodels","m",99,"red").get.input == 2.0
+    check book.estimateUsd("allmodels","m",u,"Blue Labs").get == 135.0/1e6
+    check book.estimateUsd("anthropic","m",u).get == 290.0/1e6
+    check book.estimateUsd("gemini","m",u).get == 290.0/1e6
+    check book.estimateUsd("gemini","m",TokenUsage(isReported:true,
+      counterPresence:some({ucTotal}),totalTokens:120)).isNone
+    check book.estimateUsd("gemini","m",TokenUsage(isReported:true)).get == 0
+    expect ValueError: discard parsePrices(raw.replace("[0,2,4,1]","[0,-2,4,1]"))
+    let a = newAgent(modules = [memory()], offline = true)
+    a.trackPrices(book)
+    let attrs = %*{"priceFamily":"allmodels","model":"m","servedProvider":"red"}
+    a.priceSnapshot("allmodels","m","red",u,attrs)
+    let j = newExecutionJournal("rates")
+    let receipt = j.emitEvent(jekInferenceCompleted, usage=u, attributes=attrs)
+    discard j.emitEvent(jekRunCompleted,usage=u)
+    discard j.emitEvent(jekInferenceCompleted,usage=u)
+    let fresh = parsePrices(raw.replace("[99,4,8,2]","[99,18,19,3]"))
+    check fresh.usageEstimate(j).usd == 540.0/1e6
+    check fresh.usageEstimate(j).total == 240
+    check fresh.usageEstimate(j).unpriced == 1
+    let replayed = eventFromJson(eventToDiagnosticJson(receipt))
+    check replayed.attributes["priceDate"].getStr == "2026-02-01"
+    check replayed.attributes["estimatedUsd"].getFloat == 540.0/1e6
+    check replayed.attributes["servedProvider"].getStr == "red"
+    check bundledPrices().date.len == 10
+
+  when NimAgentWithOpenAI:
+    test "AllModels uses the actual endpoint, preserves price provenance and excludes keys":
+      let a = newAgent(modules = [memory()],offline = true)
+      let book = parsePrices("""{"schema":1,"unit":"USD/1M","date":"2026-03-10",
+        "aliases":{"red":"red","blue":"blue"},"models":{"allmodels/red":{"m":["allmodels",[0,10,20,null]]},
+        "allmodels/blue":{"m":["allmodels",[0,1,2,null]]}}}""")
+      a.trackPrices(book)
+      let p = newAllModelsProvider("m",apiKey="provider-canary")
+      var reply = assistantMsg("visible",usage=TokenUsage(isReported:true,promptTokens:10,completionTokens:5))
+      for actual in ["red","blue",""]:
+        reply.servedProvider = actual
+        let attrs = a.withPriceIdentity(p, reply, nil)
+        let ev = a.journal.emitEvent(jekInferenceCompleted, usage=reply.usage, attributes=attrs)
+        check attrs{"model"}.getStr == "m"
+        check attrs{"servedProvider"}.getStr == actual
+        check "provider-canary" notin $eventToJson(ev)
+        check attrs{"priceStatus"}.getStr == (if actual.len > 0: "estimated" else: "unknown")
+      let estimate = book.usageEstimate(a.journal)
+      check estimate.priced == 2 and estimate.unpriced == 1
+      check abs(estimate.usd - 0.00022) < 1e-12
+      check newOpenAIProvider(model="m",baseUrl="http://127.0.0.1:8080/v1").publicPriceFamily.len == 0
+
+  test "native views read existing receipts without disclosing raw text in metadata mode":
+    let a = newAgent(model = newScriptedProvider([assistantMsg("private-response")]),
+      modules = [memory()])
+    discard waitFor a.runResult("private-question")
+    let count = a.journal.events.len
+    var page = 0
+    let metadata = a.tracePage(page,false).text
+    check "private-question" notin metadata
+    check "private-question" in a.tracePage(page,true).text
+    check "Entrée estimée" in a.contextText()
+    check "private-question" notin a.contextText()
+    check "indisponible" in a.telemetryText(bundledPrices())
+    check a.journal.events.len == count
+    a.setLocalPreference("operator.recording","anonymous")
+    check "private-question" notin a.tracePage(page,true).text
+
+  test "embedded TUI uses the same typed settings, secure reader, session and agent":
+    var captured = ""
+    var received = false
+    var turns = @["/menu","/secret demo","hello","/quit"]
+    var selections = @["1","3","0"]
+    let input = TuiPort()
+    input.write = proc(text:string) = captured.add(text)
+    input.clear = proc() = captured = ""
+    input.poll = proc():string = ""
+    input.ask = proc(label:string,secret:bool,value:var string):bool =
+      if secret: value = "secret-canary"
+      else:
+        if selections.len == 0: return false
+        value = selections[0]
+        selections.delete(0)
+      true
+    input.read = proc(label:string, suggestions:Completion):Future[TerminalLine] {.async.} =
+      check "/menu" in suggestions("/men")
+      if turns.len == 0: return (false,"")
+      let line = turns[0]
+      turns.delete(0)
+      return (true,line)
+    let secret = operatorModule(proc():ModuleInstance =
+      result.commands = @[declareSecureControl("secret","Local secret",@["demo"],
+        proc(a:Agent,name,value:string):bool =
+          received = value == "secret-canary"
+          received)])
+    proc run(a: Agent): Future[void] {.async.} =
+      await a.embeddedTerminal()(a,input)
+    let p = newScriptedProvider([assistantMsg("same-session")])
+    let a = newAgent(model = p,modules = [localWindowInterface(true,dlSimple,run),
+      tui(stream=false),memory(),secret])
+    let session = a.session
+    check a.start() == 0
+    check p.calls == 1 and a.session == session and a.session.entries.len == 2
+    check a.detailLevel == dlExpert
+    check received and "secret-canary" notin captured
+    check "same-session" in captured
+    for ev in a.journal.events:
+      check "secret-canary" notin $eventToJson(ev)

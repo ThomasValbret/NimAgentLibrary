@@ -4,6 +4,7 @@
 
 | Section | Purpose |
 |---|---|
+| [Local GUI and embedded terminal](guides/gui.fr.md) | Open an agent, inspect its actual context, follow token use and estimate text costs |
 | [Remote operators and telemetry](architecture/remote-composition.md) · [Français](guides/remote.fr.md) | Build one fleet console or separate HTTP and TCP clients, configure keys and choose an agent |
 | [Compose a terminal agent](guides/tui.md) · [Français](guides/composition.fr.md) | Choose modules, change settings between turns, inspect receipts and replay traces |
 | [SDK user manual](guides/sdk.md) · [Français](guides/sdk.fr.md) | Start without a model, test a tool, compose capabilities and migrate |

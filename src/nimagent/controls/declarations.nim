@@ -26,7 +26,7 @@ proc declareSecureControl*(id, description: string, names: seq[string],
     channels: {cmInteractive}, secureInput: true,
     binding: SecureControlBinding(names: approved, sink: sink))
 
-const operatorChannels* = {cmInteractive, cmArguments}
+const operatorChannels* = {cmInteractive, cmArguments, cmGraphical}
 
 type
   ModuleInstance* = object

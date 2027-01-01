@@ -83,6 +83,7 @@ proc runDirectResult*(
       attributes = %*{
         "mode": "emDirect",
         "model": agent.config.model,
+        "provider": agent.provider.providerKind(),
         "transmission": (if streaming: "progressive" else: "complete")
       }
     )
@@ -222,12 +223,12 @@ proc runDirectResult*(
       usage = response.usage,
       manifestId = built.manifest.manifestId,
       message = response.content,
-      attributes = mergeEstimatorUsageGap(
+      attributes = agent.withPriceIdentity(agent.provider, response, mergeEstimatorUsageGap(
         newJObject(),
         est.id,
         built.manifest.estimatedPromptTokens,
         response.usage
-      )
+      ))
     )
 
   if agent.hooks.afterInference != nil:
@@ -376,6 +377,7 @@ proc runReActLoopResult*(
       attributes = %*{
         "mode": "emReAct",
         "model": agent.config.model,
+        "provider": agent.provider.providerKind(),
         "transmission": (if streaming: "progressive" else: "complete"),
         "form": (if forceJson: "structured" else: "text"),
         "legacyAlias": (if streaming: "emStream" else: "")
@@ -683,12 +685,12 @@ proc runReActLoopResult*(
         usage = response.usage,
         manifestId = built.manifest.manifestId,
         message = traceSummary,
-        attributes = mergeEstimatorUsageGap(
+        attributes = agent.withPriceIdentity(agent.provider, response, mergeEstimatorUsageGap(
           %*{"finishReason": response.finishReason},
           est.id,
           built.manifest.estimatedPromptTokens,
           response.usage
-        )
+        ))
       )
 
     if agent.hooks.afterInference != nil:

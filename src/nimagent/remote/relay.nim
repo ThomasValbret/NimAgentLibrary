@@ -10,7 +10,7 @@ import ./transport
 
 type RelayModel* = ref object of LLMProvider
   peer: RemotePeer
-  model, identity, profile, family: string
+  model, identity, profile, family, pricedFamily: string
   capacity: int
 
 proc adapter(model, id, host: string, port: int, tokenEnv: string, transport: Transport,
@@ -55,9 +55,13 @@ proc consoleInference*(id = "agent", host = "127.0.0.1", port = -1,
     let family = data{"family"}.getStr
     if data{"name"}.getStr != profile or family.len notin 1..48 or not family.allCharsInSet(IdentChars):
       raise newException(ValueError, "Unexpected inference profile")
-    return adapter(data{"model"}.getStr, id, host, port, tokenEnv, transport, crypto,
+    let selected = adapter(data{"model"}.getStr, id, host, port, tokenEnv, transport, crypto,
       data{"contextTokens"}.getInt, data{"maxTokens"}.getInt, profile, family)
+    if data{"publicRates"}.getBool() and family in ["openai","allmodels","anthropic","gemini"]:
+      selected.pricedFamily = family
+    return selected
 
+method relayPriceFamily*(p: RelayModel): string = p.pricedFamily
 method providerKind*(p: RelayModel): string = "ConsoleRelay"
 method resolvedModel*(p: RelayModel): string = p.model
 method knownContextTokens*(p: RelayModel): int = p.capacity

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 Development main after v0.5.1 (baseline #144, `c8d8b77f`); no new package version or tag implied.
 
+- Added an optional [in-process agent window](docs/guides/gui.fr.md) with the existing TUI, local session copies, context and pricing. Model selections now distinguish the initial, prepared, applied and reopened states. AllModels receipts use the responding provider. Extend exhaustive `ControlMode` switches with `cmGraphical`.
 - Added [NimAgent Desktop](packages/desktop/README.md), an optional Nimble application for Linux and Windows with a native fleet picker, masked channel credentials and separate desktop preferences. Pass `--desktop` to build a matching graphical companion.
 - Added a remote fleet terminal in the companion. `--tui` starts it or attaches to a running Web console. Each interface saves its own per-agent display and calibration defaults. `--gui-only` omits the terminal.
 - The [relay console](docs/guides/remote.fr.md#ajouter-un-profil-en-direct) now accepts new named provider profiles and keys during operation. Profiles can stay in memory or persist in the operator’s vault. Activation remains explicit.

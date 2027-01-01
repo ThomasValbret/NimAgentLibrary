@@ -171,7 +171,7 @@ proc decideResearch*(c:ResearchCognition,a:Agent,store:ContextFragmentStore,
       discard a.journal.emitEvent(jekInferenceCompleted,
         runId=activeParentRunId,actionId=actionId,
         manifestId=built.manifest.manifestId,usage=reply.usage,
-        attributes= %*{"purpose":"research","auxiliaryToolInference":true})
+        attributes=a.withPriceIdentity(p,reply, %*{"purpose":"research","auxiliaryToolInference":true}))
     if reply.finishReason.strip().toLowerAscii() in ["length","max_tokens","model_context_window_exceeded"]:
       result.failure="research_output_truncated"
       return

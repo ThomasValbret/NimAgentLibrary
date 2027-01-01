@@ -131,7 +131,7 @@ negative outcomes. The host independently qualifies every candidate."""
   completed["finishReason"]= %reply.finishReason
   if reply.servedProvider.len>0: completed["servedProvider"]= %reply.servedProvider
   discard a.journal.emitEvent(jekInferenceCompleted,runId=runId,actionId=actionId,
-    manifestId=result.manifestId,usage=reply.usage,attributes=completed)
+    manifestId=result.manifestId,usage=reply.usage,attributes=a.withPriceIdentity(provider,reply,completed))
   a.runCancellation.raiseIfCancelled()
   if provider!=a.provider or provider.modelSelectionId()!=identity or reply.toolCalls.len>0 or
       reply.content.len notin 1..8192 or reply.finishReason.strip().toLowerAscii() in

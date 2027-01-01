@@ -2,6 +2,7 @@
 ## Parts are resolved per construction. Settings never contain agent instances.
 import std/[algorithm, json, options, strutils, tables]
 import ./agent
+import "./interface/tui_port"
 import ./controls/declarations
 import ./utils/async_compat
 export DetailLevel, SettingInfo, settingList, asSetting, detailLevel
@@ -11,6 +12,8 @@ type
   Strategy* = enum
     answerOnly = "direct", actWithTools = "react", planFirst = "plan"
   LocalTerminal* = proc(a: Agent, stream, autoRun: bool): Future[void] {.closure.}
+  EmbeddedTerminal* = proc(a: Agent, port: TuiPort): Future[void] {.closure.}
+  LocalWindow* = proc(a: Agent): Future[void] {.closure.}
   LocalArguments* = proc(a: Agent, terminal: LocalTerminal): int {.closure.}
   RemoteExtension* = ref object of ControlBinding
     ## Explicit, trusted remote commands supplied by the host.
@@ -29,7 +32,10 @@ type
     settings: bool
     level: DetailLevel
     terminal: LocalTerminal
+    embedded: EmbeddedTerminal
     arguments: LocalArguments
+    window: LocalWindow
+    attachWindow: proc(a: Agent) {.closure.}
   Assembly = object
     options: AgentOptions
     policy: ControlPolicy
@@ -45,39 +51,71 @@ type
 
 method install(binding: LocalInterface, a: Agent): seq[ControlDeclaration] =
   a.requireControl(binding.channel)
+  if binding.attachWindow != nil: binding.attachWindow(a)
   @[]
 
 method install(binding: Part, a: Agent): seq[ControlDeclaration] =
   raise newException(ValueError, "Use newAgent(modules = [...]) for " & binding.key)
 
 proc localInterface*(settings: bool, level: DetailLevel,
-    terminal: LocalTerminal = nil, arguments: LocalArguments = nil): ControlModule =
+    terminal: LocalTerminal = nil, arguments: LocalArguments = nil,
+    embedded: EmbeddedTerminal = nil): ControlModule =
   ## Entry point for trusted terminal adapters. Registration never reads argv or stdin.
   if (terminal == nil) == (arguments == nil):
     raise newException(ValueError, "Choose one local interface")
   let channel = if terminal == nil: cmArguments else: cmInteractive
-  ControlModule(binding: LocalInterface(channel: channel, terminal: terminal,
+  ControlModule(binding: LocalInterface(channel: channel, terminal: terminal, embedded: embedded,
     arguments: arguments, settings: settings, level: level))
 
-proc start*(a: Agent): int {.discardable.} =
-  ## Start only a declared local interface. The arguments adapter routes dual builds.
+proc localWindowInterface*(settings: bool, level: DetailLevel, window: LocalWindow,
+    attach: proc(a: Agent) {.closure.} = nil, embedded: EmbeddedTerminal = nil): ControlModule =
+  ## The optional native adapter owns its toolkit. Construction opens no window.
+  if window == nil: raise newException(ValueError, "Missing local window")
+  ControlModule(binding: LocalInterface(channel: cmGraphical, window: window, attachWindow: attach, embedded: embedded,
+    settings: settings, level: level))
+
+proc embeddedTerminal*(a: Agent): EmbeddedTerminal =
+  if not a.allowsControl(cmGraphical) or not a.allowsControl(cmInteractive) or
+      a.config.control.isNone or not a.hasConstructionControl(a.config.control.get): return
+  for m in a.config.control.get.modules:
+    if m.binding of LocalInterface:
+      let local = LocalInterface(m.binding)
+      if local.channel == cmInteractive: return local.embedded
+      if local.channel == cmGraphical: result = local.embedded
+
+proc startLocal(a: Agent, graphical: bool): int =
   a.requireModuleIdle()
   if a.config.control.isNone or not a.hasConstructionControl(a.config.control.get):
     raise newException(ValueError, "Missing or modified interface declaration")
   var terminal: LocalTerminal
   var arguments: LocalArguments
+  var window: LocalWindow
   for m in a.config.control.get.modules:
     if m.binding of LocalInterface:
       let entry = LocalInterface(m.binding)
       if entry.channel == cmArguments: arguments = entry.arguments
+      elif entry.channel == cmGraphical: window = entry.window
       else: terminal = entry.terminal
   let release = a.claimOperator()
   defer: release()
+  if graphical or (window != nil and arguments == nil):
+    if window == nil: raise newException(ValueError, "Declare gui() before starting a window")
+    a.requireControl(cmGraphical)
+    waitFor window(a)
+    return 0
   if arguments != nil: return arguments(a, terminal)
   if terminal != nil:
     waitFor terminal(a, false, false)
     return 0
-  raise newException(ValueError, "Declare cli() or tui() to start a local interface")
+  raise newException(ValueError, "Declare cli(), tui() or gui() to start a local interface")
+
+proc start*(a: Agent): int {.discardable.} =
+  ## An explicit CLI owns argv. Otherwise a graphical agent opens its own panel.
+  a.startLocal(false)
+
+proc startGui*(a: Agent): int {.discardable.} =
+  ## Explicit selection for a mixed host. Never reads command-line arguments.
+  a.startLocal(true)
 
 proc part(key: string, prepare: proc(plan: var Assembly) {.closure.}, prerequisite = false): ControlModule =
   ControlModule(binding: Part(key: key, prepare: prepare, prerequisite: prerequisite))
@@ -307,16 +345,18 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       let entry = LocalInterface(m.binding)
       if entry.channel in plan.policy.modes: raise newException(ValueError, "Duplicate interface")
       plan.policy.modes.incl entry.channel
-      plan.policy.localConfirmation = true
+      if entry.channel != cmGraphical: plan.policy.localConfirmation = true
       if entry.channel == cmInteractive:
         plan.options.runtimeMode = rtInteractive
         plan.policy.terminalInterrupt = true
         plan.labels.add "TUI"
+      elif entry.channel == cmGraphical: plan.labels.add "GUI"
       else: plan.labels.add "CLI"
       if not entry.settings: plan.policy.fixedSelectionModes.incl entry.channel
       if entry.settings:
         plan.adjustable.incl entry.channel
-        if entry.channel == cmInteractive or cmInteractive notin plan.adjustable:
+        if entry.channel == cmInteractive or (cmInteractive notin plan.adjustable and
+            (entry.channel == cmGraphical or cmGraphical notin plan.adjustable)):
           level = entry.level
     elif m.binding of RemoteInterface:
       let entry = RemoteInterface(m.binding)
@@ -335,8 +375,22 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       let key = Part(m.binding).key
       if key in keys: raise newException(ValueError, "Duplicate module " & key)
       keys.add(key)
+  if cmInteractive notin plan.policy.modes:
+    # A bundled TUI has the same typed settings, lifecycle and guards as tui().
+    # An explicitly declared tui() keeps its own policy and takes precedence.
+    for m in modules:
+      if m.binding of LocalInterface:
+        let entry = LocalInterface(m.binding)
+        if entry.channel == cmGraphical and entry.embedded != nil:
+          plan.policy.modes.incl cmInteractive
+          plan.policy.localConfirmation = true
+          plan.policy.terminalInterrupt = true
+          plan.options.runtimeMode = rtInteractive
+          plan.labels.add "TUI"
+          if entry.settings: plan.adjustable.incl cmInteractive
+          else: plan.policy.fixedSelectionModes.incl cmInteractive
   if not offline and model != nil and providers.len == 0 and availableProviders().len > 0 and
-      plan.adjustable * {cmInteractive, cmArguments} != {}:
+      plan.adjustable * operatorChannels != {}:
     plan.policy.allowCompiledProviderSelection = true
     plan.policy.features.incl cfgProvider
     plan.policy.features.incl cfgModel
@@ -391,6 +445,7 @@ proc assemble(modules: openArray[ControlModule], name: string, model: LLMProvide
       result.setLocalPreference("composition.modules", $(%plan.labels))
     if level != dlSimple: result.setLocalPreference("composition.level", $level)
     for check in plan.finish: check(result)
+    if plan.policy.modes * (operatorChannels + {cmRemote}) != {}: result.traceInitialModel()
   except:
     if plan.options.storage != nil: plan.options.storage.close()
     raise

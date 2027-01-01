@@ -882,17 +882,20 @@ proc prepareBudgetedInferenceContext(
         runId = runId,
         usage = compOutcome.usage,
         message = "Summary v" & $s.version & " covering " & $s.coveredMessageIds.len & " messages",
-        attributes = %*{
+        attributes = agent.withPriceIdentity(agent.provider, Message(usage: compOutcome.usage,
+            servedProvider: compOutcome.servedProvider), %*{
           "summaryId": s.summaryId,
           "version": s.version,
           "coveredTurnIds": s.coveredTurnIds
-        }
+        })
       )
     elif compOutcome.fallbackUsed:
       discard agent.journal.emitEvent(
         kind = jekCompactionFallback, actionId = compId,
         runId = runId,
         usage = compOutcome.usage,
+        attributes = agent.withPriceIdentity(agent.provider, Message(usage: compOutcome.usage,
+            servedProvider: compOutcome.servedProvider), nil),
         message = "Compaction fallback used: " & compOutcome.error
       )
 

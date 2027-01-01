@@ -234,6 +234,9 @@ proc acceptsEvent*(sink: JournalSink, kind: JournalEventKind): bool {.inline.} =
 # ── Diagnostic metadata projection (export-only; does not mutate events) ──
 
 const DiagnosticSafeAttrKeys* = [
+  "fromModel", "fromProvider", "toProvider", "servedProvider", "priceFamily",
+  "priceStatus", "priceSource", "priceDate", "inputUsdPerMillion", "outputUsdPerMillion",
+  "cacheUsdPerMillion", "estimatedUsd",
   "mode", "model", "provider", "code", "outcome", "finishReason",
   "providerSend", "checkpointId", "step", "summaryVersion",
   "toolName", "toolCallId", "decisionSource", "errorKind",

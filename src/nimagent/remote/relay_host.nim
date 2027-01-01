@@ -245,7 +245,12 @@ proc inference(r: Relay, action: string, payload: JsonNode): Future[JsonNode] {.
   if action == "profile":
     let p = r.profile(payload{"name"}.getStr)
     if p.name != r.active and (p.name != r.proposed or getMonoTime() > r.deadline): refuse()
-    return %*{"name": p.name, "family": p.family, "model": p.model,
+    var publicRates = false
+    for target in r.destinations:
+      if target.origin == "sdk" and target.family == p.family and
+          target.url.replace("{model}", p.model) == p.scope.destination:
+        publicRates = true
+    return %*{"name": p.name, "family": p.family, "model": p.model, "publicRates": publicRates,
       "maxTokens": p.cap, "contextTokens": p.context}
   if action != "generate" or r.active.len == 0: refuse()
   let p = r.profile(r.active)

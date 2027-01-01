@@ -1,5 +1,7 @@
 # NimAgent SDK user manual
 
+[Local window, terminal, usage and prices (FR)](gui.fr.md)
+
 [Remote control and telemetry](../architecture/remote-composition.md) · [Guide en français](remote.fr.md)
 
 [Choose modules and change settings between requests](tui.md) · [French operator manual](composition.fr.md) · [Standalone examples](../../examples/agents/)

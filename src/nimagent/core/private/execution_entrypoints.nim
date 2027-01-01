@@ -79,6 +79,7 @@ proc runPlanAndExecuteResult*(
       attributes = %*{
         "mode": "emPlanAndExecute",
         "model": agent.config.model,
+        "provider": agent.provider.providerKind(),
         "transmission": (if streaming: "progressive" else: "complete"),
         "phase": "planning"
       }
@@ -175,12 +176,12 @@ proc runPlanAndExecuteResult*(
         durationMs = max(0'i64, nowUnixMs() - planStartMs),
         usage = planMsg.usage,
         manifestId = built.manifest.manifestId,
-        attributes = mergeEstimatorUsageGap(
+        attributes = agent.withPriceIdentity(agent.provider, planMsg, mergeEstimatorUsageGap(
           %*{"phase": "planning", "finishReason": planMsg.finishReason},
           est.id,
           built.manifest.estimatedPromptTokens,
           planMsg.usage
-        )
+        ))
       )
       discard agent.journal.emitEvent(
         kind = jekPlanGenerated,

@@ -248,7 +248,7 @@ proc phase(a:Agent,s:DeliberationRun,member:Participant,stage,instruction:string
   completed["finishReason"]= %reply.finishReason
   if reply.servedProvider.len>0: completed["servedProvider"]= %reply.servedProvider
   discard a.journal.emitEvent(jekInferenceCompleted,runId=s.runId,actionId=actionId,
-    manifestId=built.manifest.manifestId,usage=reply.usage,attributes=completed)
+    manifestId=built.manifest.manifestId,usage=reply.usage,attributes=a.withPriceIdentity(p,reply,completed))
   receipt["replyReceived"]= %true
   receipt["usageReported"]= %reply.usage.isReported
   if reply.servedProvider.len>0: receipt["servedProvider"]= %reply.servedProvider

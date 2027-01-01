@@ -37,6 +37,7 @@ UNITS = {
     "agent": ["agent_construction_contract", "sdk_paths", "sdk_simple_api"],
     "recipes": ["assistant_recipes", "sdk_paths"], "testing": ["sdk_paths"],
     "adaptation": ["adaptation"], "cli": ["core_and_cli", "declared_controls"],
+    "interface": ["progressive_composition"], "diagnostics": ["progressive_composition"],
     "composition": ["progressive_composition", "journal_and_trace", "mission_trace_replay"],
     "context": ["context_roles", "context_selection_api"], "controls": ["declared_controls"],
     "core": ["runtime_invariants", "sdk_simple_api", "sdk_paths"],
@@ -140,6 +141,11 @@ def commands(paths):
         for target in ("linux", "windows"):
             yield ["nim", "check", "--path:src", "--os:" + target, "--cpu:amd64",
                    "packages/desktop/src/nimagent_desktop.nim"]
+    if "interface" in domains or "diagnostics" in domains or any(
+            p.name in {"window.nim", "update_model_prices.py"} for p in paths):
+        for target in ("linux", "windows"):
+            yield ["nim", "check", "--path:src", "--os:" + target, "--cpu:amd64",
+                   "-d:nimagentProfile=offline", "-d:withSkills", "examples/agents/window.nim"]
     if "composition" in domains or any(
             p.name in {"sdk_composition_acceptance.py", "test_progressive_composition.nim",
                        "agentcli.nim", "tui_view.nim", "terminal.nim"} for p in paths):

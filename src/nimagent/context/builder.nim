@@ -488,6 +488,12 @@ proc buildContextView*(
   let manId = nextManifestId()
   let ts = nowUnixMs()
 
+  var toolNames: seq[string]
+  if budgetFailure.len == 0 and toolsSchema != nil and toolsSchema.kind == JArray:
+    for spec in toolsSchema:
+      let name = spec{"function","name"}.getStr(spec{"name"}.getStr)
+      if name.len > 0 and name notin toolNames: toolNames.add(name)
+
   let manifest = ContextManifest(
     manifestId: manId,
     sessionId: (if session != nil: session.sessionId else: ""),
@@ -500,6 +506,7 @@ proc buildContextView*(
     fixedOverheadTokens: baseFixedTokens,
     indispensableTokens: indispensableTokens,
     toolsSchemaTokens: toolsTokens,
+    selectedToolNames: toolNames,
     estimatedPromptTokens: finalEstimatedTokens,
     budgetFailureCode: budgetFailure,
     selectedMessageIds: selectedMsgIds,

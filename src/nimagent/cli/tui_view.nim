@@ -7,17 +7,22 @@ import ../runtime/journal
 import ../messages
 import ../controls/declarations
 import ./tool_preview
+import "../interface/tui_port"
 
 type TuiOptions* = object
+  port*: TuiPort
   enabled*:bool
   color*:bool = true
   compact*: bool
 
 proc tuiColor*(options:TuiOptions):bool =
-  options.enabled and options.color and stdout.isatty() and
+  options.port == nil and options.enabled and options.color and stdout.isatty() and
     getEnv("TERM") notin ["","dumb"] and not existsEnv("NO_COLOR")
 
 proc tuiLine*(options:TuiOptions,label,body:string) =
+  if options.port != nil:
+    options.port.write(printableOutput(label & " " & body & "\n"))
+    return
   if options.tuiColor(): stdout.write("\e[1;36m" & label & "\e[0m ")
   else: stdout.write(label & " ")
   writeCommandOutput(stdout,body)
@@ -72,6 +77,9 @@ proc tuiPrompt*(options:TuiOptions):string =
   else: "User: "
 
 proc tuiClear*(options:TuiOptions) =
+  if options.port != nil:
+    options.port.clear()
+    return
   if options.tuiColor(): stdout.write("\e[2J\e[H")
   else: stdout.writeLine("[display cleared; session unchanged]")
   stdout.flushFile()

@@ -1,8 +1,10 @@
 # Manuel d’utilisation du SDK NimAgent
 
+[Ouvrir l’agent dans sa propre fenêtre avec son terminal](gui.fr.md)
+
 [Piloter ou observer une flotte par HTTP et TCP](remote.fr.md)
 
-**Vous avez un agent compilé ?** Ouvrez [le guide du terminal](composition.fr.md) pour modifier son comportement entre deux demandes. Les [quatre programmes d’exemple](../../examples/agents/) restent séparés de la bibliothèque.
+**Vous avez un agent compilé ?** Ouvrez [le guide du terminal](composition.fr.md) pour modifier son comportement entre deux demandes. Les [programmes d’exemple](../../examples/agents/) restent séparés de la bibliothèque.
 
 [English](sdk.md) · [Détail des paramètres](agent_construction.fr.md) · [Carte de l’API](../reference/api.md)
 

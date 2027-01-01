@@ -46,6 +46,7 @@ type
     triggered*: bool
     succeeded*: bool
     fallbackUsed*: bool
+    servedProvider*: string
     usage*: TokenUsage
     summary*: Option[SummaryRecord]
     error*: string
@@ -534,7 +535,7 @@ proc maybeCompactSession*(
         triggered: true,
         succeeded: false,
         fallbackUsed: true,
-        usage: resp.usage,
+        usage: resp.usage, servedProvider: resp.servedProvider,
         summary: none(SummaryRecord),
         error: "Summarizer returned empty content"
       )
@@ -550,7 +551,7 @@ proc maybeCompactSession*(
         triggered: true,
         succeeded: true,
         fallbackUsed: false,
-        usage: resp.usage,
+        usage: resp.usage, servedProvider: resp.servedProvider,
         summary: some(rec),
         error: ""
       )

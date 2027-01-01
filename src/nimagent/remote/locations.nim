@@ -1,9 +1,10 @@
 ## Host-owned directories. The wire carries only aliases, never filesystem paths.
-import std/[asyncdispatch, json, os, options, strutils, sysrand]
+import std/[asyncdispatch, json, os, strutils]
 import ../agent
 import ../core/features
 import ../controls/declarations
 import ../storage/posix_perms
+import ../storage/session_copy
 import ./recording
 export recording
 
@@ -13,16 +14,6 @@ type
     directory, file: string
     failed: bool
 
-proc uniqueName(): string =
-  var salt: array[16, byte]
-  if not urandom(salt): raise newException(IOError, "Cannot allocate a destination")
-  for b in salt: result.add(toHex(b, 2))
-
-proc verified(path: string): string =
-  if not dirExists(path) or symlinkExists(path) or path != expandFilename(path):
-    raise newException(ValueError, "Pre-create and protect directories on the agent host")
-  path
-
 proc destinations(paths: seq[RemoteFolder]): seq[RemoteFolder] =
   var names: seq[string]
   for entry in paths:
@@ -30,53 +21,18 @@ proc destinations(paths: seq[RemoteFolder]): seq[RemoteFolder] =
         entry.name in names or entry.name in [".", ".."]:
       raise newException(ValueError, "Choose unique public directory aliases")
     names.add(entry.name)
-    result.add((entry.name, verified(absolutePath(entry.path).normalizedPath)))
+    result.add((entry.name, verifiedDirectory(absolutePath(entry.path).normalizedPath)))
 
 method writeEvent(sink: OperatorLog, ev: JournalEvent) =
   if sink.file.len == 0 or sink.failed or not sink.level.records(ev.kind): return
   try:
-    discard verified(sink.directory)
+    discard verifiedDirectory(sink.directory)
     if symlinkExists(sink.file): raise newException(IOError, "Refusing symbolic link")
     let f = openDurable(sink.file, true, sspFlush)
     defer: f.close()
     f.writeLine($eventToDiagnosticJson(ev, demMetadata))
   except CatchableError:
     sink.failed = true
-
-proc backup(a: Agent, directory: string): string =
-  ## Native metadata records absolute paths. Write at the final location
-  ## and mark the copy complete only after closing the single writer.
-  let folder = "session-" & uniqueName()
-  let target = verified(directory) / folder
-  if symlinkExists(target) or dirExists(target) or fileExists(target):
-    raise newException(ValueError, "Destination already exists")
-  let records = a.storage.listRecords()
-  if records.len > 50000: raise newException(ValueError, "Use a host-managed archive")
-  var artifacts = a.session.artifactIds
-  for record in records:
-    let id = record.payload{"artifactId"}.getStr()
-    if id.len > 0 and id notin artifacts: artifacts.add(id)
-  var size = 0'i64
-  for id in artifacts:
-    let info = a.storage.getArtifactMeta(id)
-    if info.isNone: raise newException(ValueError, "Missing session artifact")
-    size += info.get.byteSize
-    if size > 64 * 1024 * 1024: raise newException(ValueError, "Use a host-managed archive")
-  createDurableDir(target)
-  let copy = newFileStorageBackend(target, a.session.sessionId, sspFlush)
-  try:
-    for id in artifacts:
-      let meta = a.storage.getArtifactMeta(id).get
-      discard copy.putArtifact(meta.sessionId, meta.runId, meta.actionId, meta.toolName,
-        a.storage.getArtifactRaw(id), meta.status, meta.exitCode, id)
-    for record in records:
-      discard copy.appendRecord(record.kind, record.recordId, record.payload, record.timestampMs)
-  finally:
-    copy.close()
-  let marker = openDurable(target / "COMPLETE", false, sspFlush)
-  defer: marker.close()
-  marker.writeLine(a.session.sessionId)
-  folder
 
 proc remoteFolders*(workspaces: seq[RemoteFolder] = @[], traces: seq[RemoteFolder] = @[],
     backups: seq[RemoteFolder] = @[]): ControlModule =
@@ -89,7 +45,7 @@ proc remoteFolders*(workspaces: seq[RemoteFolder] = @[], traces: seq[RemoteFolde
     let key = "operator." & id
     var item = declareControl[string](id, label, {cmRemote},
       proc(a: Agent, name: string, channel: ControlMode): Future[string] {.async.} =
-        let path = verified(folders[names.find(name)].path)
+        let path = verifiedDirectory(folders[names.find(name)].path)
         a.prepareSetting(channel, id, a.localPreference(key), name)
         case id
         of "workspace-folder":
@@ -99,7 +55,7 @@ proc remoteFolders*(workspaces: seq[RemoteFolder] = @[], traces: seq[RemoteFolde
             if sink of OperatorLog:
               let log = OperatorLog(sink)
               log.directory = path
-              log.file = path / ("trace-" & uniqueName() & ".jsonl")
+              log.file = path / ("trace-" & uniqueCopyName() & ".jsonl")
               log.failed = false
         else: discard
         a.setLocalPreference(key, name)
@@ -132,7 +88,7 @@ proc remoteFolders*(workspaces: seq[RemoteFolder] = @[], traces: seq[RemoteFolde
         for folder in copies:
           if name == folder.name:
             a.prepareSetting(channel, "backup-now", "", name)
-            return "Sauvegarde · " & name & "/" & a.backup(folder.path)
+            return "Sauvegarde · " & name & "/" & a.saveSessionCopy(folder.path)
         raise newException(ValueError, "Select a backup destination first")))
   if binding.declarations.len == 0: raise newException(ValueError, "Choose at least one folder")
   ControlModule(binding: binding, commands: binding.declarations)

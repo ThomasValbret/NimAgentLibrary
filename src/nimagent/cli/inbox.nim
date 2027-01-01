@@ -5,6 +5,7 @@ import ../core/runtime
 import ../runtime/errors
 import ../utils/platform
 import ./windows_console_input
+import "../interface/tui_port"
 when NimAgentPlatformPosix:
   import std/posix
   import posix/termios
@@ -12,6 +13,7 @@ when NimAgentPlatformPosix:
 const InterruptCommand* = "/interrupt"
 
 type TerminalInbox* = ref object
+  port*: TuiPort
   lines: Deque[string]
   active, paused: bool
   intervention: string
@@ -42,31 +44,40 @@ proc submitIntervention*(q:TerminalInbox,text:string):bool =
 proc hasMessage*(q: TerminalInbox): bool = q.lines.len > 0
 proc takeMessage*(q: TerminalInbox): string = q.lines.popFirst()
 
+proc note(q: TerminalInbox, text: string) =
+  if q.port != nil: q.port.write(text & "\n")
+  else: stderr.writeLine(text)
+
 proc acceptLine(q:TerminalInbox,input:string) =
   var line = input.strip()
   if line==InterruptCommand or line.startsWith(InterruptCommand & " "):
     let update=line[InterruptCommand.len..<line.len].strip
     if q.submitIntervention(update):
-      stderr.writeLine("[intervention accepted; cancellation requested; awaiting actual stop]")
+      q.note("[intervention accepted; cancellation requested; awaiting actual stop]")
     else:
-      stderr.writeLine("[intervention refused; use /interrupt TEXT during an interruptible run]")
-    stderr.flushFile()
+      q.note("[intervention refused; use /interrupt TEXT during an interruptible run]")
+    if q.port == nil: stderr.flushFile()
     return
   if line == "/queue":
-    stderr.writeLine("[queued: ", q.lines.len, "]")
+    q.note("[queued: " & $q.lines.len & "]")
     return
   if line.startsWith("/queue "): line = line[7..^1].strip()
   if line.len == 0: return
   if line.startsWith("/") or line in ["quit","exit"]:
-    stderr.writeLine("[enter operator commands at the idle prompt]")
+    q.note("[enter operator commands at the idle prompt]")
   elif q.lines.len >= 16:
-    stderr.writeLine("[queue full; line refused]")
+    q.note("[queue full; line refused]")
   else:
     q.lines.addLast(line)
-    stderr.writeLine("[queued ", q.lines.len, "; next user turn]")
-  stderr.flushFile()
+    q.note("[queued " & $q.lines.len & "; next user turn]")
+  if q.port == nil: stderr.flushFile()
 
 proc drain(q: TerminalInbox) =
+  if q.port != nil:
+    if q.active and not q.paused:
+      let line = q.port.poll()
+      if line.len > 0: q.acceptLine(line)
+    return
   when NimAgentPlatformPosix:
     if not q.active or q.paused: return
     var fd = TPollfd(fd: STDIN_FILENO, events: POLLIN)
@@ -106,6 +117,7 @@ proc handOff(q: TerminalInbox) =
   q.drain()
   q.allowIntervention=allowed
   q.paused = true
+  if q.port != nil: return
   # A partial pre-approval line must never answer the approval prompt.
   when NimAgentPlatformPosix: discard tcFlush(STDIN_FILENO, TCIFLUSH)
   elif NimAgentPlatformWindows:
@@ -117,9 +129,11 @@ proc withInbox*[T](q: TerminalInbox, a: Agent, start: proc(): Future[T] {.closur
     allowIntervention=false): Future[T] {.async.} =
   when NimAgentPlatformPosix or NimAgentPlatformWindows:
     when NimAgentPlatformWindows:
-      q.windowsInput=openWindowsConsoleInput()
-      if not q.windowsInput.available(): return await start()
-      defer: q.windowsInput.closeConsoleInput()
+      if q.port == nil:
+        q.windowsInput=openWindowsConsoleInput()
+        if not q.windowsInput.available(): return await start()
+      defer:
+        if q.port == nil: q.windowsInput.closeConsoleInput()
     let confirm = a.confirmationHandler
     let approve = a.approvalHandler
     if confirm != nil:
@@ -141,7 +155,7 @@ proc withInbox*[T](q: TerminalInbox, a: Agent, start: proc(): Future[T] {.closur
       q.allowIntervention=false
       q.drain()
       when NimAgentPlatformWindows:
-        if q.windowsInput.hasPartialConsoleLine():
+        if q.port == nil and q.windowsInput.hasPartialConsoleLine():
           stderr.writeLine("[unfinished input discarded; resend at the prompt]")
           discard q.windowsInput.discardConsoleInput()
       q.active = false

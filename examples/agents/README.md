@@ -4,6 +4,7 @@ Ces fichiers sont des points de départ indépendants. Aucun de ces programmes n
 
 | Fichier | Dossiers à fournir | Usage |
 |---|---|---|
+| [window.nim](window.nim) | Aucun | [Fenêtre locale et terminal](../../docs/guides/gui.fr.md) avec réponses et compteurs simulés |
 | [documents.nim](documents.nim) | `documents/` | Lire un corpus texte |
 | [code_review.nim](code_review.nim) | `project/` | Examiner un projet en lecture seule |
 | [deep.nim](deep.nim) | `project/` | Planifier et déléguer une question bornée |
