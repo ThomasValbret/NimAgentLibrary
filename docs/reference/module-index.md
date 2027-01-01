@@ -1,5 +1,39 @@
 # Source module inventory
 
+The current tree contains **294 Nim source files** under `src/`. Use the [API map](api.md) to choose supported imports and the [SDK manual](../guides/sdk.md) to assemble an agent. Internal files, including those in `private/`, are listed for maintainers. Listing a file does not enable its capabilities.
+
+## Files added since the comparison below
+
+These paths supplement the pinned inventory. The release comparison below remains specific to its original revision.
+
+| Source directory | Additional files |
+|---|---|
+| `src/nimagent` | [`cognition.nim`](../../src/nimagent/cognition.nim) · [`diagnostics.nim`](../../src/nimagent/diagnostics.nim) · [`interface.nim`](../../src/nimagent/interface.nim) · [`state_machine.nim`](../../src/nimagent/state_machine.nim) · [`testing.nim`](../../src/nimagent/testing.nim) |
+| `src/nimagent/cli` | [`secure_terminal.nim`](../../src/nimagent/cli/secure_terminal.nim) · [`tui.nim`](../../src/nimagent/cli/tui.nim) · [`tui_completion.nim`](../../src/nimagent/cli/tui_completion.nim) · [`tui_view.nim`](../../src/nimagent/cli/tui_view.nim) · [`windows_console_input.nim`](../../src/nimagent/cli/windows_console_input.nim) |
+| `src/nimagent/cognition` | [`catalog.nim`](../../src/nimagent/cognition/catalog.nim) · [`compute_tool.nim`](../../src/nimagent/cognition/compute_tool.nim) · [`deliberation.nim`](../../src/nimagent/cognition/deliberation.nim) · [`metacognition.nim`](../../src/nimagent/cognition/metacognition.nim) · [`postures.nim`](../../src/nimagent/cognition/postures.nim) · [`procedures.nim`](../../src/nimagent/cognition/procedures.nim) · [`semantic.nim`](../../src/nimagent/cognition/semantic.nim) |
+| `src/nimagent/compat` | [`constructors.nim`](../../src/nimagent/compat/constructors.nim) |
+| `src/nimagent/context` | [`catalogue_forecast.nim`](../../src/nimagent/context/catalogue_forecast.nim) · [`catalogue_forecast_binding.nim`](../../src/nimagent/context/catalogue_forecast_binding.nim) · [`catalogue_observations.nim`](../../src/nimagent/context/catalogue_observations.nim) · [`catalogue_refs.nim`](../../src/nimagent/context/catalogue_refs.nim) · [`documentary_catalogue.nim`](../../src/nimagent/context/documentary_catalogue.nim) · [`documentary_module.nim`](../../src/nimagent/context/documentary_module.nim) · [`read_recall.nim`](../../src/nimagent/context/read_recall.nim) |
+| `src/nimagent/controls` | [`core_catalog.nim`](../../src/nimagent/controls/core_catalog.nim) |
+| `src/nimagent/diagnostics` | [`harness_graph.nim`](../../src/nimagent/diagnostics/harness_graph.nim) · [`metacognition_observer.nim`](../../src/nimagent/diagnostics/metacognition_observer.nim) · [`neural_catalogue.nim`](../../src/nimagent/diagnostics/neural_catalogue.nim) · [`react_observer.nim`](../../src/nimagent/diagnostics/react_observer.nim) |
+| `src/nimagent/discovery` | [`catalogue_relations.nim`](../../src/nimagent/discovery/catalogue_relations.nim) · [`research_cognition.nim`](../../src/nimagent/discovery/research_cognition.nim) · [`web_research.nim`](../../src/nimagent/discovery/web_research.nim) |
+| `src/nimagent/experimental` | [`asymmetric_transfer.nim`](../../src/nimagent/experimental/asymmetric_transfer.nim) · [`browser_console.nim`](../../src/nimagent/experimental/browser_console.nim) · [`console_contract.nim`](../../src/nimagent/experimental/console_contract.nim) · [`console_control.nim`](../../src/nimagent/experimental/console_control.nim) · [`console_trace.nim`](../../src/nimagent/experimental/console_trace.nim) · [`operator_link.nim`](../../src/nimagent/experimental/operator_link.nim) |
+| `src/nimagent/interface` | [`terminal.nim`](../../src/nimagent/interface/terminal.nim) |
+| `src/nimagent/lab` | [`agent_models.nim`](../../src/nimagent/lab/agent_models.nim) |
+| `src/nimagent/memory` | [`plasticity.nim`](../../src/nimagent/memory/plasticity.nim) · [`procedural.nim`](../../src/nimagent/memory/procedural.nim) · [`procedural_compiler.nim`](../../src/nimagent/memory/procedural_compiler.nim) · [`procedural_events.nim`](../../src/nimagent/memory/procedural_events.nim) |
+| `src/nimagent/memory/private` | [`procedural_control_flow.nim`](../../src/nimagent/memory/private/procedural_control_flow.nim) · [`procedural_feedback.nim`](../../src/nimagent/memory/private/procedural_feedback.nim) · [`procedural_qualification_store.nim`](../../src/nimagent/memory/private/procedural_qualification_store.nim) · [`procedural_resume.nim`](../../src/nimagent/memory/private/procedural_resume.nim) · [`procedural_semantic.nim`](../../src/nimagent/memory/private/procedural_semantic.nim) |
+| `src/nimagent/normalization` | [`final_output.nim`](../../src/nimagent/normalization/final_output.nim) |
+| `src/nimagent/optional_tools` | [`workspace_ocr.nim`](../../src/nimagent/optional_tools/workspace_ocr.nim) |
+| `src/nimagent/providers` | [`ollama_metadata.nim`](../../src/nimagent/providers/ollama_metadata.nim) · [`scoped_native.nim`](../../src/nimagent/providers/scoped_native.nim) · [`scoped_openai.nim`](../../src/nimagent/providers/scoped_openai.nim) |
+| `src/nimagent/runtime` | [`intent_priority.nim`](../../src/nimagent/runtime/intent_priority.nim) · [`trace_feed.nim`](../../src/nimagent/runtime/trace_feed.nim) |
+| `src/nimagent/secrets` | [`broker.nim`](../../src/nimagent/secrets/broker.nim) · [`crypto_gcm.nim`](../../src/nimagent/secrets/crypto_gcm.nim) · [`encrypted_enrollment.nim`](../../src/nimagent/secrets/encrypted_enrollment.nim) · [`enrollment.nim`](../../src/nimagent/secrets/enrollment.nim) · [`envelope.nim`](../../src/nimagent/secrets/envelope.nim) · [`scoped_http.nim`](../../src/nimagent/secrets/scoped_http.nim) |
+| `src/nimagent/state_machine` | [`agent_events.nim`](../../src/nimagent/state_machine/agent_events.nim) · [`induction.nim`](../../src/nimagent/state_machine/induction.nim) · [`plasticity_events.nim`](../../src/nimagent/state_machine/plasticity_events.nim) · [`procedural_traces.nim`](../../src/nimagent/state_machine/procedural_traces.nim) · [`session_binding.nim`](../../src/nimagent/state_machine/session_binding.nim) |
+| `src/nimagent/testing` | [`scripted_provider.nim`](../../src/nimagent/testing/scripted_provider.nim) |
+| `src/nimagent/tools` | [`result_observation.nim`](../../src/nimagent/tools/result_observation.nim) |
+| `src/nimagent/utils` | [`secret_redaction.nim`](../../src/nimagent/utils/secret_redaction.nim) |
+| `src/nimagent/workspace` | [`goal_verifier.nim`](../../src/nimagent/workspace/goal_verifier.nim) · [`markdown_goal.nim`](../../src/nimagent/workspace/markdown_goal.nim) · [`modules.nim`](../../src/nimagent/workspace/modules.nim) |
+
+## Historical comparison with the release
+
 Exact inventory at [`c8d8b77f`](https://github.com/ThomasValbret/NimAgentLibrary/commit/c8d8b77fdd780eebfc0602bf0c2736f2fc9257ba): **220 Nim source files** under src/. Release comparison by Git blob against [v0.5.1](https://github.com/ThomasValbret/NimAgentLibrary/commit/6d840e9838d1bd319f025e2a3ec00f06f9390648); identical, changed or new. This is a source inventory, not a promise that every module is public or stable. For curated entry points see [API map](api.md) and [module descriptions (FR)](../agent_modules.fr.md).
 
 ## `src`

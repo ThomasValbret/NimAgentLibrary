@@ -40,6 +40,12 @@ def main():
             local = link.split("#", 1)[0]
             if local and not (path.parent / local).exists():
                 raise AssertionError(f"Broken local documentation link: {path.relative_to(ROOT)} -> {link}")
+    index = (ROOT / "docs/reference/module-index.md").read_text(encoding="utf-8")
+    indexed = {link.removeprefix("../../") for link in LINK.findall(index)
+               if link.startswith("../../src/") and link.endswith(".nim")}
+    sources = {p.relative_to(ROOT).as_posix() for p in (ROOT / "src").rglob("*.nim")}
+    assert indexed == sources, ("update module-index.md", sorted(sources ^ indexed))
+    assert f"**{len(sources)} Nim source files**" in index, "update source file count"
     guide = (ROOT / "docs/getting_started.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for example in ("first_run", "first_tool", "checked_tool"):
