@@ -12,11 +12,11 @@ import ./[live_documentary, catalogue_forecast, store_contract]
 export catalogue_forecast, live_documentary
 
 proc attachDocumentary(agent: Agent, view: LiveDocumentaryStore, catalogue: bool,
-    ranking: CatalogueRanking, automaticRetrieval: bool) =
+    ranking: CatalogueRanking, automaticRetrieval: bool, searchName = RetrievalToolName) =
   agent.requireModuleIdle()
   if view == nil or agent.tools.hasTool(ContextPaginationToolName):
     raise newException(ValueError, "Documentary module needs a dedicated context reader")
-  if not automaticRetrieval and agent.tools.hasTool(RetrievalToolName):
+  if not automaticRetrieval and agent.tools.hasTool(searchName):
     raise newException(ValueError, "Documentary navigation requires a free passage search tool")
   if (catalogue or not automaticRetrieval) and agent.provider != nil and not agent.provider.supportsTools():
     raise newException(ValueError, "Document catalogue requires a tool-capable provider")
@@ -50,7 +50,7 @@ proc attachDocumentary(agent: Agent, view: LiveDocumentaryStore, catalogue: bool
           "totalLines":meta.range.totalLines})
       return $(%*{"status":"ok","effectiveMode":"lexical",
         "corpusComplete":view.complete,"hits":hits})
-    agent.tools.register(Tool(name:RetrievalToolName, owner:"documentary",
+    agent.tools.register(Tool(name:searchName, owner:"documentary",
       securityLevel:secStandard, permissions:{tpSafe,tpNoNetwork,tpReadOnly,tpWorkspaceOnly},
       authorizeArgs:authorize, action:search,
       description:"Find up to eight current documents in the authorized corpus. Search by meaningful words. Returns exact references and recommended absolute lines, not passage text. Use read_context_fragment with fragmentId, revision and startLine to inspect the actual source. An empty result is not proof of absence.",
@@ -67,7 +67,7 @@ proc documentaryModule*(view: LiveDocumentaryStore, catalogue = true,
 proc documentaryModule*(root, stateDir: string, catalogue = true,
     catalogueRanking = CatalogueRanking(), maxFiles = DefaultMaxFiles,
     maxSourceBytes = 1_048_576, clock: DocumentaryClockProc = nil,
-    automaticRetrieval = true): ControlModule =
+    automaticRetrieval = true, separateSearch = false): ControlModule =
   ## Standard text corpus composition. Explicit paths are authority boundaries;
   ## stateDir must be separate from the source corpus. Fresh view per agent.
   if root.strip().len == 0 or stateDir.strip().len == 0 or
@@ -99,7 +99,8 @@ proc documentaryModule*(root, stateDir: string, catalogue = true,
         sourceClock, maxFiles = maxFiles, maxSourceBytes = maxSourceBytes)
       let view = newLiveDocumentaryStore(ingestion, maxEntries = maxFiles)
       try:
-        agent.attachDocumentary(view, catalogue, catalogueRanking, automaticRetrieval)
+        agent.attachDocumentary(view, catalogue, catalogueRanking, automaticRetrieval,
+          if separateSearch: "searchDocuments" else: RetrievalToolName)
       except:
         view.close()
         raise)

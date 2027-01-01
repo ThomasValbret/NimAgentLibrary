@@ -2,12 +2,16 @@
 import std/[strutils, terminal, os]
 import ../core/[config,runtime]
 import ../memory/session
+import ../utils/provider_send_registry
+import ../runtime/journal
+import ../messages
 import ../controls/declarations
 import ./tool_preview
 
 type TuiOptions* = object
   enabled*:bool
   color*:bool = true
+  compact*: bool
 
 proc tuiColor*(options:TuiOptions):bool =
   options.enabled and options.color and stdout.isatty() and
@@ -21,12 +25,50 @@ proc tuiLine*(options:TuiOptions,label,body:string) =
 
 proc tuiHeader*(options:TuiOptions,agent:Agent) =
   if not options.enabled: return
+  if options.compact:
+    options.tuiLine("◆", agent.name & "  ·  session " & agent.session.sessionId)
+    return
   options.tuiLine("NIMAGENT",agent.name)
   options.tuiLine("SESSION",agent.session.sessionId & " | model " & agent.config.model)
   options.tuiLine("MODE",$agent.executionMode)
 
+proc tuiStatus*(options: TuiOptions, a: Agent) =
+  ## Render from the active agent on every return to idle. No probes or I/O
+  ## outside the terminal, no estimates of missing usage.
+  if not options.compact:
+    options.tuiHeader(a)
+    return
+  let mode = case a.executionMode
+    of emDirect: "direct"
+    of emPlanAndExecute: "plan"
+    of emReAct: "react"
+    of emStructured: "structured"
+    of emStream: "stream"
+  var fields: seq[string]
+  let role = a.activeRoleId
+  if role.len > 0: fields.add(role)
+  if a.config.model.len > 0: fields.add(a.config.model)
+  fields.add(mode)
+  fields.add($a.detailLevel)
+  if a.config.maxProviderSends > 0:
+    fields.add("inférences " & $a.session.providerSends.reservedCount & "/" & $a.config.maxProviderSends)
+  if a.totalUsage.hasCounter(ucTotal):
+    fields.add($a.totalUsage.totalTokens & " tokens")
+  let pending = a.journal.unresolvedActions.len
+  if pending > 0: options.tuiLine("!", $pending & " action(s) à vérifier avant de poursuivre")
+  let width = if options.tuiColor: max(20, min(100, terminalWidth())) else: 78
+  var line = ""
+  for part in fields:
+    if line.len > 0 and line.len + part.len + 7 >= width:
+      options.tuiLine("─", line)
+      line = ""
+    if line.len > 0: line.add("  ·  ")
+    line.add(part)
+  options.tuiLine("─", line)
+
 proc tuiPrompt*(options:TuiOptions):string =
-  if options.tuiColor(): "\e[1;36mUser: \e[0m"
+  if options.compact and options.tuiColor(): "> "
+  elif options.tuiColor(): "\e[1;36mUser: \e[0m"
   else: "User: "
 
 proc tuiClear*(options:TuiOptions) =

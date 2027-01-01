@@ -463,6 +463,62 @@ proc terminalGoal(agent:Agent,args:seq[string],automatic,pause:bool):Future[Json
 
 type SessionSelector = proc(id: string) {.closure.}
 
+proc editSettings(a: Agent,
+    readInput: proc(prompt: string, value: var string): bool {.closure.}) {.async.} =
+  ## Own stdin only at an idle TUI prompt, never during a run or an approval.
+  ## The numbered menu dispatches the same typed declaration as a direct command.
+  while true:
+    a.requireModuleIdle()
+    let items = a.settingList(cmInteractive, a.detailLevel)
+    var page = "\nRéglages · " & $a.detailLevel
+    for i, item in items:
+      page.add("\n  " & $(i+1) & "  " & item.label & "  [" & item.value & "]")
+    writeCommandOutput(stdout, page & "\n  0  Retour\n")
+    var input = ""
+    if not readInput("Choix > ", input): return
+    input = input.strip()
+    if input in ["", "0", "/quit"]: return
+    var index: int
+    try: index = parseInt(input)
+    except ValueError: index = 0
+    if index < 1 or index > items.len:
+      echo "Choisissez un numéro de la liste."
+      continue
+    let item = items[index-1]
+    var help = item.label & "  /" & item.id & "  " & item.hint & "\n"
+    for i, choice in item.choices:
+      let meaning = case choice
+        of "direct": "Réponse sans boucle d’outils"
+        of "react": "Agir avec les outils autorisés"
+        of "plan": "Planifier puis exécuter"
+        of "simple": "Choix essentiels"
+        of "detailed": "Mémoire et outils"
+        of "expert": "Limites et session"
+        of "true": "Oui"
+        of "false": "Non"
+        of "coder": "Code"
+        of "documentalist": "Documents"
+        of "researcher": "Recherche"
+        else: ""
+      help.add("  " & $(i+1) & "  " & choice & "  " & meaning & "\n")
+    writeCommandOutput(stdout, help)
+    if not readInput("Valeur (Entrée pour annuler) > ", input): return
+    input = input.strip()
+    if input.len == 0: continue
+    if item.choices.len > 0 and input notin item.choices:
+      var choice: int
+      try: choice = parseInt(input)
+      except ValueError: choice = 0
+      if choice < 1 or choice > item.choices.len:
+        echo "Choix indisponible."
+        continue
+      input = item.choices[choice-1]
+    try:
+      let receipt = await a.invokeControl(item.id, input, cmInteractive)
+      writeCommandOutput(stdout, receipt & "\n")
+    except ValueError as err:
+      writeCommandOutput(stdout, "Réglage refusé · " & err.msg.splitLines()[0] & "\n")
+
 proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: SessionSelector = nil,
     tui=TuiOptions()) {.async.} =
   agent.requireControl(cmInteractive)
@@ -518,10 +574,22 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
       (not agent.hasControlPolicy() and automatic))
   if tui.enabled:
     tui.tuiHeader(agent)
-    echo "/  command palette | /clear  display only"
-    if supportsTuiCompletion(): echo "Tab: complete installed controls and declared choices"
-    if canInterrupt(): echo "/interrupt TEXT during a run: request stop and prioritize an operator update"
-  echo agent.interactiveHelp(selectSession != nil)
+    if tui.compact:
+      echo "  /  Commandes   /clear  Effacer l’écran" &
+        (if supportsTuiCompletion(): "   Tab  Compléter" else: "")
+      if canInterrupt(): echo "  /interrupt texte  Demander l’arrêt et donner une consigne"
+    else:
+      echo "/  command palette | /clear  display only"
+      if supportsTuiCompletion(): echo "Tab: complete installed controls and declared choices"
+      if canInterrupt(): echo "/interrupt TEXT during a run: request stop and prioritize an operator update"
+  var guided = false
+  if tui.enabled:
+    for item in agent.controlSurface(cmInteractive):
+      if item.isSettingsMenu: guided = true
+  if guided:
+    echo "  /menu  Réglages   /settings  État   /activity  Journal   /quit  Quitter"
+  else:
+    echo agent.interactiveHelp(selectSession != nil)
   proc advanceTerminalGoal(args:seq[string]):Future[void] {.async.} =
     let pause=tui.enabled and canInterrupt() and args.len==2 and args[0]=="advance"
     try:
@@ -564,7 +632,7 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     else:
       if inbox.hasIntervention():
         echo "[operator intervention held: reconcile indeterminate actions, goal state or host cancellation before continuation]"
-      if tui.enabled: tui.tuiHeader(agent)
+      if tui.enabled: tui.tuiStatus(agent)
       if not readInput("\n" & tui.tuiPrompt(),input): break
     while not queued and input.endsWith("\\"):
       var continuation:string
@@ -683,6 +751,14 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
           if index>=0:
             let item=controls[index]
             var value=operatorArgument(item,input)
+            if tui.enabled and item.isSettingsMenu:
+              if queued or inbox.hasIntervention() or value.len > 0:
+                raise newException(ValueError, "Ouvrez /menu directement entre deux tours.")
+              let previous = agent.executionMode
+              await agent.editSettings(readInput)
+              if agent.executionMode != previous:
+                automatic = agent.executionMode in {emReAct, emStream}
+              continue
             if item.secureInput:
               if inbox.hasIntervention(): raise newException(ValueError, "Resolve pending intervention first")
               display(agent.invokeSecureControl(item.id, value, readSecureTerminal))
@@ -692,13 +768,16 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
               writeCommandOutput(stdout,item.promptForValue)
               if not stdin.readLine(value): raise newException(ValueError,"No value supplied")
             let id=item.id
+            let previous = agent.executionMode
             display(await inbox.withInbox(agent, proc(): Future[string] =
               agent.terminalCommand(id,value,cmInteractive,automatic)))
+            if agent.executionMode != previous:
+              automatic = agent.executionMode in {emReAct, emStream}
           else:
             let group=paletteMatches(controls,input & " ")
             if group.len == 0: raise newException(ValueError,"Unknown command. Use /help.")
             display(group.join("\n"))
-        except SecureInputUnsafeError: raise
+        except SecureInputUnsafeError, StorageError: raise
         except CatchableError as err: echo "Configuration refused: " & err.msg
       continue
     if line.len == 0: continue
@@ -708,17 +787,27 @@ proc chatLoop*(agent: Agent, stream = false, autoRun = false, selectSession: Ses
     try:
       let reply = await inbox.withInbox(agent, proc(): Future[RunResult] = agent.cliRun(input, stream, automatic),
         allowIntervention=tui.enabled and canInterrupt())
-      display("\n" & agent.name & ": " & reply.presentedText)
+      if tui.compact:
+        tui.tuiLine("◆", agent.name)
+        display(reply.presentedText)
+      else:
+        display("\n" & agent.name & ": " & reply.presentedText)
       if reply.finalObjectRefused:
         echo "Final object refused: " & reply.finalObject.code & " (raw reply above, not validated)"
       elif reply.finalObject.status != fosNotRequested:
         echo "Final object: " & $reply.finalObject.status
-      echo "Status: " & $reply.status & " " & reply.code
+      if tui.compact:
+        tui.tuiLine(if reply.status == rsCompleted and not reply.finalObjectRefused: "·" else: "!",
+          $reply.status & "  " & reply.code & "  [" & reply.runId & "]")
+      else:
+        echo "Status: " & $reply.status & " " & reply.code
       if reply.message.len > 0 and reply.message != reply.text:
         writeCommandOutput(stdout,reply.message)
         echo ""
       for action in agent.toolActions(reply):
-        echo "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
+        let receipt = action.toolName & " · " & $action.state & " [" & action.actionId & "]"
+        if tui.compact: tui.tuiLine("↳", receipt)
+        else: echo "Tool " & action.toolName & ": " & $action.state & " [" & action.actionId & "]"
     except RunCancelledError:
       echo "[run cancelled; cancellation request has returned]"
 
@@ -730,8 +819,14 @@ proc setCliConsoleTracing(agent: Agent, enabled: bool) =
     for sink in agent.journal.sinks:
       if sink of ConsoleJournalSink: ConsoleJournalSink(sink).enabled = enabled
 
+type InteractiveEntry* = proc(a: Agent, stream, autoRun: bool): Future[void] {.closure.}
+
+proc interactiveEntryFor(tui: TuiOptions, selectSession: SessionSelector = nil): InteractiveEntry =
+  result = proc(a: Agent, stream, autoRun: bool): Future[void] =
+    a.chatLoop(stream, autoRun, selectSession, tui)
+
 proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
-                typedOutput: bool, selectSession: SessionSelector = nil,tui=TuiOptions()): Future[RunResult] {.async.} =
+                typedOutput: bool, enter: InteractiveEntry): Future[RunResult] {.async.} =
   let opts = parseCliOptions(args, declarations=agent.terminalSurface(cmArguments))
   if opts.showHelp:
     echo cliHelpText(agent)
@@ -755,6 +850,7 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
   let interactive = opts.interactive or opts.prompt.len == 0
   agent.requireControl(if interactive: cmInteractive else: cmArguments)
   if opts.hasStartupChanges(): agent.requireControl(cmArguments)
+  if interactive and enter == nil: raise newException(ValueError, "No interactive interface")
   if interactive and not stdin.isatty():
     raise newException(IOError, "Interactive CLI requires a terminal; use --prompt for one-shot execution")
   let tracing = agent.config.enableTracing
@@ -768,7 +864,7 @@ proc executeCli(agent: Agent, args: seq[string], respectLocks: bool,
   if opts.autoRun and agent.hasControlPolicy and agent.executionMode.workOrganization != emReAct and not agent.canConfigure(cfgExecution):
     raise newException(ValueError, "Execution mode is fixed by the host")
   if interactive:
-    await agent.chatLoop(opts.stream, opts.autoRun, selectSession,tui)
+    await enter(agent, opts.stream, opts.autoRun)
     return completedRun("", runId = "")
 
   let attachConfirmation = agent.confirmationHandler == nil and
@@ -811,12 +907,9 @@ proc cliExitCode*(reply: RunResult): int =
   ## 65: protocol completed, but host-declared output contract refused.
   if reply.finalObjectRefused: 65 else: cliExitCode(reply.status)
 
-proc runCliMain*(
-  agent: Agent,
-  args: seq[string] = commandLineParams(),
-  respectLocks: bool = true,
-  tui = TuiOptions()
-): Future[int] {.async.} =
+proc runCliEntry*(agent: Agent, args: seq[string], enter: InteractiveEntry,
+    respectLocks = true): Future[int] {.async.} =
+  ## The argument-only path passes nil. It never references the terminal loop.
   ## Recommended process entry: quit(waitFor agent.runCliMain()). No quit in
   ## the SDK engine. Answer/partial text on stdout; status/actions/diagnostics
   ## on stderr. Configuration errors return 64, I/O and other exceptions 1.
@@ -837,7 +930,7 @@ proc runCliMain*(
         return 0
       finally:
         agent.setCliConsoleTracing(tracing)
-    let reply = await executeCli(agent, args, respectLocks, typedOutput = true, tui = tui)
+    let reply = await executeCli(agent, args, respectLocks, typedOutput = true, enter = enter)
     return cliExitCode(reply)
   except ValueError as error:
     stderr.writeLine("CLI configuration: " & error.msg)
@@ -849,6 +942,10 @@ proc runCliMain*(
     stderr.writeLine("CLI failed: " & error.msg)
     return 1
 
+proc runCliMain*(agent: Agent, args: seq[string] = commandLineParams(),
+    respectLocks = true, tui = TuiOptions()): Future[int] =
+  agent.runCliEntry(args, interactiveEntryFor(tui), respectLocks)
+
 proc runCli*(
   agent: Agent,
   args: seq[string] = commandLineParams(),
@@ -856,7 +953,7 @@ proc runCli*(
 ): Future[string] {.async.} =
   ## Compatibility text entry. It does not set the process exit status. Migrate
   ## discard waitFor agent.runCli() to quit(waitFor agent.runCliMain()).
-  let reply = await executeCli(agent, args, respectLocks, typedOutput = false)
+  let reply = await executeCli(agent, args, respectLocks, typedOutput = false, enter = interactiveEntryFor(TuiOptions()))
   return runResultToLegacyString(reply)
 
 type CliSessionHost* = object
@@ -951,7 +1048,8 @@ proc runCliMain*(name: string, provider: LLMProvider, config: AgentConfig,
         next.close()
         raise
     while true:
-      let reply = await executeCli(current, rest, true, typedOutput=true, selectSession=(if host.allowResumeInTerminal: selectSession else: nil),tui=tui)
+      let reply = await executeCli(current, rest, true, typedOutput=true,
+        enter = interactiveEntryFor(tui, if host.allowResumeInTerminal: selectSession else: nil))
       if selected == nil: return cliExitCode(reply)
       if current.storage == storage: initialOpen = false
       current.storage.close()

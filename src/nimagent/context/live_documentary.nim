@@ -32,7 +32,7 @@ proc attachLiveDocumentary*(agent: Agent, view: LiveDocumentaryStore,
         maxTokens: maxAdmissionTokens, preparation: (if view.complete: "ready" else: "partial"))
       # Keep refresh, read recall and the bound catalogue. Do not select new
       # full passages before the model makes an explicit navigation decision.
-      if not automaticRetrieval: return
+      if not automaticRetrieval or a.localPreference("documents.pauseRecall") == "true": return
       var query = ""
       for i in countdown(a.session.entries.high, 0):
         let m = a.session.entries[i].message

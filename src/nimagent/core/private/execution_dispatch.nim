@@ -98,6 +98,9 @@ proc dispatchInner(agent: Agent, tc: ToolCall, userPrompt, runId, parentActionId
       toolMessage: toolMsg(errMsg, tc.id, tc.name)
     )
 
+  if agent.toolPaused(tc.name):
+    return denyTool("Tool paused by the operator", ekSecurity,
+      diagnosticCode = "tool_forbidden", denialStage = "operator_pause")
   if agent.presentation != nil and path.fromModel:
     let owner = agent.presentationOwner(tc.name)
     if not agent.presentation.allows(owner,tc.name):

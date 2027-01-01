@@ -37,6 +37,7 @@ UNITS = {
     "agent": ["agent_construction_contract", "sdk_paths", "sdk_simple_api"],
     "recipes": ["assistant_recipes", "sdk_paths"], "testing": ["sdk_paths"],
     "adaptation": ["adaptation"], "cli": ["core_and_cli", "declared_controls"],
+    "composition": ["progressive_composition", "journal_and_trace", "mission_trace_replay"],
     "context": ["context_roles", "context_selection_api"], "controls": ["declared_controls"],
     "core": ["runtime_invariants", "sdk_simple_api", "sdk_paths"],
     "delegation": ["bounded_delegation"],
@@ -123,6 +124,10 @@ def commands(paths):
                   ["-d:release"], run=False)
         yield nim("src/nimagent/workspace/namespace_lock.nim", "namespace-lock",
                   ["-d:release"], run=False)
+    if "composition" in domains or any(
+            p.name in {"sdk_composition_acceptance.py", "test_progressive_composition.nim",
+                       "agentcli.nim", "tui_view.nim", "terminal.nim"} for p in paths):
+        yield ["nimble", "sdk_composition_acceptance"]
     # This consumer installs the package outside the checkout.
     yield ["nimble", "sdk_acceptance"]
     # Full CI already executes these independently on main pushes. On PRs,

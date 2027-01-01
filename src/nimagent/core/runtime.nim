@@ -791,6 +791,27 @@ proc attachRoleControl*(agent: Agent, source: ContextContributor,
   agent.attachContributor(source)
   agent.roleHandler = handler
 
+proc acquireControl(agent: Agent): string =
+  result = newProviderSendId("config")
+  if not agent.session.tryAcquireSessionRun(result):
+    raise newException(ValueError, "Session is busy; change configuration after the current run.")
+  if agent.session.advancingGoal or agent.journal.unresolvedActions.len > 0:
+    agent.session.releaseSessionRun(result)
+    raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
+
+proc prepareSetting*(agent: Agent, channel: ControlMode, id, previous, next: string,
+    tool = "") =
+  ## Synchronous write-ahead receipt for canonical public settings only. Do not
+  ## send command text, credentials, paths or arbitrary custom values here.
+  agent.requireControl(channel)
+  agent.requireModuleIdle()
+  let owner = agent.acquireControl()
+  defer: agent.session.releaseSessionRun(owner)
+  var attrs = %*{"event": "setting.v1", "phase": "prepared", "channel": $channel,
+    "control": id, "from": previous, "to": next}
+  if tool.len > 0: attrs["tool"] = %tool
+  agent.journal.emitEvent(jekConfigUpdated, message = "Operator setting prepared", attributes = attrs)
+
 proc controlRole*(agent: Agent, verb: string, key = "", value = "", channel = cmEmbedded): string =
   agent.requireControl(channel)
   let rules = agent.roleControls
@@ -803,6 +824,8 @@ proc controlRole*(agent: Agent, verb: string, key = "", value = "", channel = cm
   if not permitted or agent.roleHandler == nil:
     raise newException(ValueError, "Role control denied by host")
   if verb notin ["list", "show"]: agent.requireModuleIdle()
+  if verb == "select":
+    agent.prepareSetting(channel, "persona", agent.activeRoleId, key)
   agent.roleHandler(verb, key, value)
 
 proc allowsGoalControl*(agent: Agent): bool =
@@ -867,14 +890,6 @@ proc admittedSelection(agent: Agent, kind, model: string): LLMProvider =
       return candidate
   raise newException(ValueError, "Provider/model choice is outside the host selection")
 
-proc acquireControl(agent: Agent): string =
-  result = newProviderSendId("config")
-  if not agent.session.tryAcquireSessionRun(result):
-    raise newException(ValueError, "Session is busy; change configuration after the current run.")
-  if agent.session.advancingGoal or agent.journal.unresolvedActions.len > 0:
-    agent.session.releaseSessionRun(result)
-    raise newException(ValueError, "Session has an unresolved action or active goal advance; reconcile before changing configuration.")
-
 proc boundedContextWindow*(provider: LLMProvider, requested: int,
     useDeclared = false): int =
   ## Zero means unknown locally. Declared capacity is a host attestation,
@@ -887,6 +902,13 @@ proc boundedContextWindow*(provider: LLMProvider, requested: int,
   if requested <= 0: return known
   if known <= 0: return requested
   min(known, requested)
+
+proc toolPauseKey*(name: string): string = "_nimagent.pausedTool." & name
+
+proc toolPaused*(agent: Agent, name: string): bool =
+  ## Session facts are authoritative. A prepared journal event, including one
+  ## refused by a strict sink, is never permission to reactivate an operation.
+  agent.session != nil and agent.session.getFact(toolPauseKey(name)) notin ["", "false"]
 
 proc registeredToolsSchema*(agent: Agent): JsonNode =
   ## The host registry stays shareable across agent configurations.

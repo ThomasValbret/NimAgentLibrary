@@ -344,7 +344,7 @@ proc makeChild(h: DelegationHandle, index: int, spec: DelegationChildSpec): Agen
     if parent.security and parent.tools.security:
       child.tools.setToolSecurity(name, parent.getToolSecurity(name))
   child.mandateCheck = proc(active: Agent, name: string, args: JsonNode): MandateCheckResult =
-    if name notin allowed:
+    if name notin allowed or parent.toolPaused(name):
       return denyMandate(msTool, "delegation_tool_denied", name, "Tool is outside the delegated allowlist")
     if parentCheck != nil:
       let checked = parentCheck(parent, name, args)
@@ -356,6 +356,11 @@ proc makeChild(h: DelegationHandle, index: int, spec: DelegationChildSpec): Agen
   discard child.journal.emitEvent(jekPolicyDecision,
     attributes = %*{"event": ChildOriginEvent, "parentSessionId": parent.session.sessionId, "delegationId": h.state.id})
   return child
+
+proc canDelegateRead*(tool: Tool): bool =
+  ## Shared preflight and launch check. Never infer absence of network access.
+  tool.securityLevel != secCognitif and {tpReadOnly, tpNoNetwork} <= tool.permissions and
+    tool.permissions * {tpWriteOnly, tpShell, tpNetwork, tpDangerous} == {}
 
 proc startDelegation*(controller: Delegator, id: string,
     children: openArray[DelegationChildSpec]): DelegationHandle =
@@ -383,13 +388,12 @@ proc startDelegation*(controller: Delegator, id: string,
     if spec.toolNames.len > 0 and spec.maxToolCalls == 0:
       raise newException(ValueError, "A child with tools requires a finite positive tool allocation")
     for name in spec.toolNames:
-      if parent.tools == nil or not parent.tools.hasTool(name):
+      if parent.tools == nil or not parent.tools.hasTool(name) or parent.toolPaused(name):
         raise newException(ValueError, "Child requested an unavailable parent tool: " & name)
       let tool = parent.tools.getTool(name)
       if tool.securityLevel == secCognitif or parent.getToolSecurity(name) == secCognitif:
         raise newException(ValueError, "Delegation v1 does not substitute a child provider for parent cognitive approval")
-      if tpReadOnly notin tool.permissions or tpNoNetwork notin tool.permissions or
-          tool.permissions * {tpWriteOnly, tpShell, tpNetwork, tpDangerous} != {}:
+      if not tool.canDelegateRead:
         raise newException(ValueError, "Delegation v1 accepts only explicit local read-only tools: " & name)
   result = DelegationHandle(controller: controller,
     state: DelegationResult(id: id, parentSessionId: parent.session.sessionId, status: rsSuspended))
