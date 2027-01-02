@@ -1,0 +1,8 @@
+agent,appels,fin,motif,événements,actions,refus,artefacts,captures,validité
+direct_court,3,suspended,max_steps_reached,28,2,1,2,3,trdValid
+limite,3,suspended,max_steps_reached,30,3,0,4,3,trdValid
+direct,24,suspended,max_steps_reached,219,23,1,6,24,trdValid
+etendu,26,suspended,max_steps_reached,239,26,0,8,26,trdValid
+profil,26,suspended,max_steps_reached,239,26,0,8,26,trdValid
+veille,28,completed,,254,27,0,8,28,trdValid
+luna,26,suspended,max_steps_reached,237,26,0,4,26,trdValid

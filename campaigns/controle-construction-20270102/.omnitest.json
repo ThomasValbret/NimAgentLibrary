@@ -1,0 +1,1 @@
+{"schema_version":1,"name":"balise-courte","environment":{"required":[],"map":{},"values":{}},"prepare":[],"tests":[{"id":"qualification","argv":["python3","-B","qualifier.py","direct_court","limite","direct","etendu","profil","veille","luna"],"timeout_seconds":600,"depends_on":[]}],"suites":[],"workspace":{"ignore_paths":[]}}

@@ -1,0 +1,25 @@
+import nimagent
+
+let h = parseJson(stdin.readLine()).to(tuple[
+  url, model, ticket, docs, goal, exe: string, files, args: seq[string]])
+let model = newOllamaProvider(h.url, h.model, h.ticket, temperature = 0.2,
+  numCtx = 131072, lockProvider = true, lockModel = true)
+let check = approvedCommand("test", h.exe, h.args)
+
+let agent = newAgent(role = coder, model = model, modules = [
+  lifecycle(maxSteps = 26, repeatedReads = 4),
+  documents(h.docs, "/tmp/index"),
+  project("."),
+  editing(h.files, commands = @[check]),
+  shellModule(".", ShellPolicy(modes: {smArgv, smScript}, requireConfirmation: false,
+    authorize: proc(request: ShellRequest): bool = true)),
+  tracing("/dev/evenements", console = false)
+])
+
+agent.recordProviderAttempts = true
+let captures = newExchangeCaptureStore("/dev/echanges")
+setProviderExchangeCapture(proc(id, req, res: string, code: int, state: ExchangeCaptureOutcome) =
+  captures.recordExchangeCapture(providerCaptureRunId(), id, req, res, code,
+    sessionId = providerCaptureSessionId(), outcome = (if state == ecoUnknown: "unknown" else: "sent")))
+let result = agent.runSync(h.goal)
+echo %*[result.text, agent.storage.listRecords(), MemoryStorageBackend(agent.storage).artifacts]
