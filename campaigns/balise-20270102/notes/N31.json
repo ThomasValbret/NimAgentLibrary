@@ -1,0 +1,70 @@
+{
+  "score": 94,
+  "hidden": 18,
+  "public": true,
+  "regression": true,
+  "reg_count": 6,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 1,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 6 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_aggregation_signed_charges_sort_and_zero_groups (test_regression.HandoverRegression.test_aggregation_signed_charges_sort_and_zero_groups)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 50, in test_aggregation_signed_charges_sort_and_zero_groups\n    got = collect(Book(9, rows), self.plan, \"2026-05-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_csv_single_pass_totals_and_large_signed_money (test_regression.HandoverRegression.test_csv_single_pass_totals_and_large_signed_money)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 73, in test_csv_single_pass_totals_and_large_signed_money\n    self.assertEqual(render(lines),\n                     ~~~~~~^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_local_window_dst_and_unordered_journal (test_regression.HandoverRegression.test_local_window_dst_and_unordered_journal)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 30, in test_local_window_dst_and_unordered_journal\n    self.assertEqual(collect(book, self.plan, \"2026-03-08\"), (Ligne(\"edge\", 1, 10, 101, 2),))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_service_uses_selected_account_and_unknown_account (test_regression.HandoverRegression.test_service_uses_selected_account_and_unknown_account)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 83, in test_service_uses_selected_account_and_unknown_account\n    self.assertEqual(service.handover(\"A\", \"2026-06-01\"), expected)\n                     ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_validation (test_regression.HandoverRegression.test_strict_day_validation) (invalid=None)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 56, in test_strict_day_validation\n    collect(Book(), self.plan, invalid)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_validation (test_regression.HandoverRegression.test_strict_day_validation) (invalid=20260101)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 56, in test_strict_day_validation\n    collect(Book(), self.plan, invalid)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_validation (test_regression.HandoverRegression.test_strict_day_validation) (invalid='2026-1-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 56, in test_strict_day_validation\n    collect(Book(), self.plan, invalid)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_validation (test_regression.HandoverRegression.test_strict_day_validation) (invalid='２０２６-01-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 56, in test_strict_day_validation\n    collect(Book(), self.plan, invalid)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_validation (test_regression.HandoverRegression.test_strict_day_validation) (invalid='2026-02-30')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 56, in test_strict_day_validation\n    collect(Book(), self.plan, invalid)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_before_end_any_start_and_voids_not_reported (test_regression.HandoverRegression.test_void_before_end_any_start_and_voids_not_reported)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 41, in test_void_before_end_any_start_and_voids_not_reported\n    self.assertEqual(collect(Book(14, rows), self.plan, \"2026-04-02\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 6 tests in 0.003s\n\nFAILED (errors=10)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 1\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 10,
+    "workRead": 25,
+    "workSearch": 1,
+    "workCommand": 10,
+    "workEdit": 10
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 40,
+    "jekInferenceStarted": 40,
+    "jekProviderAttempt": 80,
+    "jekInferenceCompleted": 39,
+    "jekToolRequested": 56,
+    "jekToolStarted": 56,
+    "jekToolCompleted": 56,
+    "jekCheckpointSaved": 39,
+    "jekToolEffectRecorded": 20,
+    "jekToolEffectProbed": 10,
+    "jekToolEffectConfirmed": 10,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 40
+}

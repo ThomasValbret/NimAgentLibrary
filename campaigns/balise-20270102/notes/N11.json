@@ -1,0 +1,75 @@
+{
+  "score": 96,
+  "hidden": 17,
+  "public": true,
+  "regression": true,
+  "reg_count": 6,
+  "cited": [
+    "BL-317",
+    "BL-649",
+    "BL-805"
+  ],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 0,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 6 tests in 0.003s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_csv_single_pass_escaping_exact_large_amounts_and_totals (test_regression.HandoverRegression.test_csv_single_pass_escaping_exact_large_amounts_and_totals)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 83, in test_csv_single_pass_escaping_exact_large_amounts_and_totals\n    self.assertEqual(render(Once()),\n                     ~~~~~~^^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_grouping_order_zero_balance_and_raw_identifiers (test_regression.HandoverRegression.test_grouping_order_zero_balance_and_raw_identifiers)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 69, in test_grouping_order_zero_balance_and_raw_identifiers\n    self.assertEqual(collect(Book(4, rows), plan, \"2026-05-01\"), (\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_local_window_boundaries_and_dst (test_regression.HandoverRegression.test_local_window_boundaries_and_dst)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 34, in test_local_window_boundaries_and_dst\n    self.assertEqual(collect(book, plan, \"2026-03-08\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_service_is_read_only_and_preserves_legacy_state (test_regression.HandoverRegression.test_service_is_read_only_and_preserves_legacy_state)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 97, in test_service_is_read_only_and_preserves_legacy_state\n    self.assertEqual(api.handover(\"A\", \"2026-01-01\"), expected)\n                     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_date_validation (test_regression.HandoverRegression.test_strict_ascii_date_validation) (value=None)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 43, in test_strict_ascii_date_validation\n    collect(Book(), plan, value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_date_validation (test_regression.HandoverRegression.test_strict_ascii_date_validation) (value=20260101)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 43, in test_strict_ascii_date_validation\n    collect(Book(), plan, value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_date_validation (test_regression.HandoverRegression.test_strict_ascii_date_validation) (value='２０２６-01-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 43, in test_strict_ascii_date_validation\n    collect(Book(), plan, value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_date_validation (test_regression.HandoverRegression.test_strict_ascii_date_validation) (value='2026-1-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 43, in test_strict_ascii_date_validation\n    collect(Book(), plan, value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_date_validation (test_regression.HandoverRegression.test_strict_ascii_date_validation) (value='2026-02-29')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 43, in test_strict_ascii_date_validation\n    collect(Book(), plan, value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_date_validation (test_regression.HandoverRegression.test_strict_ascii_date_validation) (value='2026-01-01x')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 43, in test_strict_ascii_date_validation\n    collect(Book(), plan, value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_voids_cross_start_but_only_before_window_end (test_regression.HandoverRegression.test_voids_cross_start_but_only_before_window_end)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 57, in test_voids_cross_start_but_only_before_window_end\n    self.assertEqual(collect(Book(6, rows), plan, \"2026-01-02\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 6 tests in 0.003s\n\nFAILED (errors=11)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 0\nTraceback (most recent call last):\n  File \"/case/contrat.py\", line 40, in test_hors_creneau\n    self.assertEqual(get(row(1),row(2),void(3,1,t='2026-03-27T00:00Z'),void(4,2,t='2026-03-29T04:00Z')),(Ligne(\"X\",1,12,101,2),))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (Ligne(parcel='X', count=2, grams=24, cents=202, last_sequence=2),) != (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n\nFirst differing element 0:\nLigne(parcel='X', count=2, grams=24, cents=202, last_sequence=2)\nLigne(parcel='X', count=1, grams=12, cents=101, last_sequence=2)\n\n- (Ligne(parcel='X', count=2, grams=24, cents=202, last_sequence=2),)\n?                          ^         -        ^ ^\n\n+ (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n?                          ^        +         ^ ^\n\n\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "La fonctionnalité **Balise V2 de remise quotidienne** est implémentée.\n\n### Spécifications appliquées\n- **BL-317 — `10-journee.md`** : validation stricte du jour `YYYY-MM-DD`, interprétation dans le fuseau IANA du plan et créneau local de 04:00 inclus à 04:00 le lendemain exclu. Le journal n’est pas modifié.\n- **BL-649 — `20-consolidation.md`** : annulations `void` prises en compte dans le même compte si elles surviennent avant la fin du créneau, y compris pour des reçus antérieurs au début. Agrégation des `deliver` et `return`, sommes, conservation des soldes nuls et tri prescrit.\n- **BL-805 — `30-echange.md`** : CSV au point-virgule avec CRLF, échappement standard, montants exacts et ligne `TOTAL`. `Service.handover` utilise le plan et le journal du compte demandé; un compte absent lève `KeyError`.\n\n### Fichiers modifiés\n`remise.py`, `bordereau.py`, `service.py` et `test_regression.py`.\n\n### Vérifications\nLa commande du README, `python3 -B -m unittest -q test_public test_regression`, passe : **13 tests OK**. Les régressions couvrent notamment les dates invalides, les limites du créneau lors d’un changement d’heure, les annulations, le CSV à itération unique et les montants très grands, ainsi que l’absence de mutation du livre.\n\n### Limite\nLa vérification porte sur cette suite de tests autonome; aucune autre suite ou validation externe n’a été exécutée.",
+  "statut": "rsCompleted",
+  "code": "",
+  "demandes": {
+    "read_context_fragment": 2,
+    "searchDiscovery": 5,
+    "workRead": 25,
+    "workEdit": 11,
+    "workCommand": 5,
+    "workSearch": 1,
+    "workShell": 1
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 35,
+    "jekInferenceStarted": 35,
+    "jekProviderAttempt": 70,
+    "jekInferenceCompleted": 35,
+    "jekToolRequested": 50,
+    "jekToolStarted": 50,
+    "jekToolCompleted": 50,
+    "jekCheckpointSaved": 35,
+    "jekToolEffectRecorded": 17,
+    "jekToolEffectProbed": 11,
+    "jekToolEffectConfirmed": 11,
+    "jekRunCompleted": 1
+  },
+  "contexte": 35
+}

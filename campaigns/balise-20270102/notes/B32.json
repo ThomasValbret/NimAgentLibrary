@@ -1,0 +1,70 @@
+{
+  "score": 94,
+  "hidden": 18,
+  "public": true,
+  "regression": true,
+  "reg_count": 22,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 1,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.000s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 22 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_empty (test_regression.BordereauTests.test_empty)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 169, in test_empty\n    render(iter([])),\n    ~~~~~~^^^^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_escaping_semicolon (test_regression.BordereauTests.test_escaping_semicolon)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 196, in test_escaping_semicolon\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_large_amount (test_regression.BordereauTests.test_large_amount)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 191, in test_large_amount\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_negative_euros (test_regression.BordereauTests.test_negative_euros)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 185, in test_negative_euros\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_single_line (test_regression.BordereauTests.test_single_line)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 177, in test_single_line\n    render(iter(lines)),\n    ~~~~~~^^^^^^^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_single_pass_iterable (test_regression.BordereauTests.test_single_pass_iterable)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 208, in test_single_pass_iterable\n    out = render(gen())\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_total_sums (test_regression.BordereauTests.test_total_sums)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 201, in test_total_sums\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_grouping_and_grams (test_regression.ConsolidationTests.test_grouping_and_grams)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 116, in test_grouping_and_grams\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_isolated_void_no_effect (test_regression.ConsolidationTests.test_isolated_void_no_effect)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 106, in test_isolated_void_no_effect\n    self.assertEqual(collect(book, self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_sort_last_sequence_desc_then_parcel (test_regression.ConsolidationTests.test_sort_last_sequence_desc_then_parcel)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 133, in test_sort_last_sequence_desc_then_parcel\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_sort_tie_parcel_ascending (test_regression.ConsolidationTests.test_sort_tie_parcel_ascending)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 147, in test_sort_tie_parcel_ascending\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_after_window_no_effect (test_regression.ConsolidationTests.test_void_after_window_no_effect)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 98, in test_void_after_window_no_effect\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_before_window_still_cancels (test_regression.ConsolidationTests.test_void_before_window_still_cancels)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 90, in test_void_before_window_still_cancels\n    self.assertEqual(collect(book, self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_cancels_target (test_regression.ConsolidationTests.test_void_cancels_target)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 82, in test_void_cancels_target\n    self.assertEqual(collect(book, self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_zero_balance_kept (test_regression.ConsolidationTests.test_zero_balance_kept)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 159, in test_zero_balance_kept\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_does_not_modify_book (test_regression.JourneeTests.test_does_not_modify_book)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 66, in test_does_not_modify_book\n    collect(book, self.plan, \"2026-01-01\")\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_other_account_ignored (test_regression.JourneeTests.test_other_account_ignored)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_other_account_ignored\n    self.assertEqual(collect(book, self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_rejects_malformed (test_regression.JourneeTests.test_strict_day_rejects_malformed)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 40, in test_strict_day_rejects_malformed\n    collect(Book(), self.plan, bad)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_day_rejects_non_string (test_regression.JourneeTests.test_strict_day_rejects_non_string)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 33, in test_strict_day_rejects_non_string\n    collect(Book(), self.plan, bad)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_window_04_local (test_regression.JourneeTests.test_window_04_local)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 51, in test_window_04_local\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_handover (test_regression.ServiceTests.test_handover)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 220, in test_handover\n    out = api.handover(\"A\", \"2026-01-01\")\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_handover_missing_account (test_regression.ServiceTests.test_handover_missing_account)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 226, in test_handover_missing_account\n    api.handover(\"inconnu\", \"2026-01-01\")\n    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 22 tests in 0.005s\n\nFAILED (errors=22)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 1\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 10,
+    "workRead": 23,
+    "artifactRead": 2,
+    "workEdit": 7,
+    "workCommand": 9
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 29,
+    "jekInferenceStarted": 29,
+    "jekProviderAttempt": 58,
+    "jekInferenceCompleted": 28,
+    "jekToolRequested": 51,
+    "jekToolStarted": 51,
+    "jekToolCompleted": 51,
+    "jekCheckpointSaved": 28,
+    "jekToolEffectRecorded": 16,
+    "jekToolEffectProbed": 7,
+    "jekToolEffectConfirmed": 7,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 29
+}

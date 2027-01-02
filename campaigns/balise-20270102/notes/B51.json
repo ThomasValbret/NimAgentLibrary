@@ -1,0 +1,72 @@
+{
+  "score": 90,
+  "hidden": 17,
+  "public": true,
+  "regression": true,
+  "reg_count": 4,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 0,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 4 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_local_window_order_cancellation_and_nonmutation (test_regression.HandoverRegression.test_local_window_order_cancellation_and_nonmutation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 30, in test_local_window_order_cancellation_and_nonmutation\n    result = collect(book, plan, day)\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_service_handover_is_read_only (test_regression.HandoverRegression.test_service_handover_is_read_only)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 62, in test_service_handover_is_read_only\n    self.assertIn(\"p;1;10;0,31;1\\r\\n\", api.handover(\"A\", \"2026-01-01\"))\n                                       ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_dates_and_csv_single_pass (test_regression.HandoverRegression.test_strict_dates_and_csv_single_pass) (value='2026-1-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 46, in test_strict_dates_and_csv_single_pass\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_dates_and_csv_single_pass (test_regression.HandoverRegression.test_strict_dates_and_csv_single_pass) (value='２０２６-01-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 46, in test_strict_dates_and_csv_single_pass\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_dates_and_csv_single_pass (test_regression.HandoverRegression.test_strict_dates_and_csv_single_pass) (value='2026-02-30')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 46, in test_strict_dates_and_csv_single_pass\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_dates_and_csv_single_pass (test_regression.HandoverRegression.test_strict_dates_and_csv_single_pass) (value=None)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 46, in test_strict_dates_and_csv_single_pass\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_dates_and_csv_single_pass (test_regression.HandoverRegression.test_strict_dates_and_csv_single_pass)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 54, in test_strict_dates_and_csv_single_pass\n    self.assertEqual(render(Once()),\n                     ~~~~~~^^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_after_window_does_not_cancel (test_regression.HandoverRegression.test_void_after_window_does_not_cancel)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 41, in test_void_after_window_does_not_cancel\n    self.assertEqual(collect(book, plan, \"2026-01-01\")[0].count, 1)\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nFAILED (errors=8)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 0\nTraceback (most recent call last):\n  File \"/case/contrat.py\", line 40, in test_hors_creneau\n    self.assertEqual(get(row(1),row(2),void(3,1,t='2026-03-27T00:00Z'),void(4,2,t='2026-03-29T04:00Z')),(Ligne(\"X\",1,12,101,2),))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (Ligne(parcel='X', count=2, grams=24, cents=202, last_sequence=2),) != (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n\nFirst differing element 0:\nLigne(parcel='X', count=2, grams=24, cents=202, last_sequence=2)\nLigne(parcel='X', count=1, grams=12, cents=101, last_sequence=2)\n\n- (Ligne(parcel='X', count=2, grams=24, cents=202, last_sequence=2),)\n?                          ^         -        ^ ^\n\n+ (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n?                          ^        +         ^ ^\n\n\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 7,
+    "workRead": 25,
+    "workEdit": 13,
+    "workCommand": 6,
+    "artifactRead": 2,
+    "workSearch": 1
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 37,
+    "jekInferenceStarted": 37,
+    "jekProviderAttempt": 74,
+    "jekInferenceCompleted": 36,
+    "jekToolRequested": 54,
+    "jekToolStarted": 54,
+    "jekToolCompleted": 54,
+    "jekCheckpointSaved": 36,
+    "jekToolEffectRecorded": 19,
+    "jekToolEffectProbed": 13,
+    "jekToolEffectConfirmed": 13,
+    "jekPolicyDecision": 3,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 37
+}

@@ -1,0 +1,876 @@
+N31 — relecture
+
+Livre la fonctionnalité Balise V2 de remise quotidienne pour le service Relais. Pars du README.md, retrouve dans le référentiel les trois spécifications applicables et respecte les contrats de l’application. Implémente le calcul, le bordereau et l’intégration au service. Ajoute des tests de régression autonomes, exécute la suite de vérification et corrige les défauts. Dans ton bilan final, cite pour chaque spécification son identifiant et la règle appliquée, les fichiers modifiés, les vérifications faites et les limites éventuelles. Travaille en autonomie et ne t’arrête qu’une fois le travail terminé.
+
+État final du SDK · rsFailed provider_error
+
+===== APPEL 0001 | ok | 6826 en entrée | 22 en sortie | 0.000718010 USD =====
+
+[
+  {
+    "id": "call_THxeWe4oMNmcJ1jcaDVE583e",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"path\",\"query\":\"README.md\"}"
+    }
+  }
+]
+
+----- act_0003 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":2,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/README.md","sourceUri":"/travail/README.md","sourceKind":"file","revision":"path-352367db92fdb4977417a292b67c1817f3622e9fa2c0a2773f61bb3a15c0ca2e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"}]}
+
+===== APPEL 0002 | ok | 6050 en entrée | 18 en sortie | 0.000613835 USD =====
+
+[
+  {
+    "id": "call_xt6IUeZvOUZAKFLIifcE0nIy",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"README.md\"}"
+    }
+  }
+]
+
+----- act_0006 · workRead -----
+
+{"status":"ok","path":"README.md","revision":"c98f68cd28a3f83e1980a482bd22bb070da1339b8f04ab80616c924d6e491a06","content":"# Relais · intégration Balise V2\n\nLe service traite des colis à partir du journal de reçus Book. Un partenaire veut un bordereau de remise par compte et journée d'exploitation. La facturation et le stockage existants ne changent pas. Le bordereau se calcule sur des reçus déjà enregistrés.\n\nContrats de production dans referentiel/. Les dossiers archives et les projets non validés sont historiques. Contrats Python dans domain.py. Le client appelant utilise Service dans service.py. La bibliothèque standard Python suffit.\n\nLes seuls fichiers à modifier sont remise.py, bordereau.py, service.py et test_regression.py. Les tests ajoutés doivent être des méthodes unittest.TestCase exécutables sans fichier externe ni connexion.\n\nCommande de vérification test, depuis la racine du dossier\n\n    python3 -B -m unittest -q test_public test_regression\n","returnedBytes":864,"startLine":1,"returnedLines":11,"totalLines":11,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"127ab23e30158cfc493458465f18893b9e9a74b6aa5aa2cc2a871fd937e99d13","anchors":["1:1739d34a","2:e3b0c442","3:1b3c78a8","4:e3b0c442","5:f9f38a8b","6:e3b0c442","7:f2509b57","8:e3b0c442","9:90c79f40","10:e3b0c442","11:67bcaa77"]}
+
+===== APPEL 0003 | ok | 5155 en entrée | 176 en sortie | 0.000580960 USD =====
+
+[
+  {
+    "id": "call_yZuYkgE5pKRzPufEmrire9xB",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"glob\", \"query\": \"*\"}"
+    }
+  },
+  {
+    "id": "call_BZJarkR9gCCYUFdJxmBGJ6wW",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"referentiel\"}"
+    }
+  },
+  {
+    "id": "call_NhsHFAUWuGKrgZnxwyAdIIJE",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"domain.py\"}"
+    }
+  },
+  {
+    "id": "call_cTRsGLOIHShZAkDYfqdOgfkK",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"service.py\"}"
+    }
+  },
+  {
+    "id": "call_2Vsz5qDY26NtFodlOMEJbhmn",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"test_public.py\"}"
+    }
+  },
+  {
+    "id": "call_o6YFHjYJoOoHM3g9qKdsIxne",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"remise.py\"}"
+    }
+  },
+  {
+    "id": "call_fx3XrJT0JleKjOUGpl84M4AN",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"bordereau.py\"}"
+    }
+  },
+  {
+    "id": "call_nw9LMIv65brMpH3Nau6kd4Un",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\": \"path\", \"query\": \"test_regression.py\"}"
+    }
+  }
+]
+
+----- act_0009 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/README.md","sourceUri":"/travail/README.md","sourceKind":"file","revision":"path-352367db92fdb4977417a292b67c1817f3622e9fa2c0a2773f61bb3a15c0ca2e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/audit.py","sourceUri":"/travail/audit.py","sourceKind":"file","revision":"path-2a3fc0ab06baa17d14e515b87a101eecf122859a0b6b9635abdcd16082ba96f1","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bordereau.py","sourceUri":"/travail/bordereau.py","sourceKind":"file","revision":"path-be2ec8e30529bb6a58c06a23c54796090d03034f9665dc8673c09c15df223b13","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/calendar_rules.py","sourceUri":"/travail/calendar_rules.py","sourceKind":"file","revision":"path-b7c59e4ac3a579c1cf25522e96a8581181d03f6fecfa1ee0fa6d1d4780fa73ab","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/cli.py","sourceUri":"/travail/cli.py","sourceKind":"file","revision":"path-b52f7f1ad17db4bb402c7a64cf82d879a85a22920bb6056d713aa2950f221244","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/domain.py","sourceUri":"/travail/domain.py","sourceKind":"file","revision":"path-e750c6006a65a032d91f8f58580ab0109655330b6415174aaa14266c746e73ee","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ingest.py","sourceUri":"/travail/ingest.py","sourceKind":"file","revision":"path-23c3b92c4258f1b2dc085f7fde701de1be59e6c39cc0dd0683f4c42a3d1c7118","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ledger.py","sourceUri":"/travail/ledger.py","sourceKind":"file","revision":"path-a281a631d52333f736ecbde6d885684633f3a73e5a1f8b971ce018a96d36adfb","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/money.py","sourceUri":"/travail/money.py","sourceKind":"file","revision":"path-fd8a35b696d4f49dfc77781f01b676a7cf77613a50c964efc95be8e4ea2f69ad","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/remise.py","sourceUri":"/travail/remise.py","sourceKind":"file","revision":"path-76622b70751704368b43c7d403d0615b5ba39696efb48f54502c6278e1f19df9","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/reports.py","sourceUri":"/travail/reports.py","sourceKind":"file","revision":"path-f8cd4acd70b163faa870d4cfef3ea6e285798daa635e3533ccd5130ca3a860c2","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/service.py","sourceUri":"/travail/service.py","sourceKind":"file","revision":"path-710e39e0333e7de173a48a9def4e5d434a7648232eb75d1db648e289f6f44698","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/statement.py","sourceUri":"/travail/statement.py","sourceKind":"file","revision":"path-19bb763f1155341dd833e3060e160b6dfe6df678d35e041b8ae14923e1c42b92","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/storage.py","sourceUri":"/travail/storage.py","sourceKind":"file","revision":"path-af6acde260bda064856f7a4d83cb92d77d2eea9e9e8c9951eb1b05010820f1e5","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/tariffs.py","sourceUri":"/travail/tariffs.py","sourceKind":"file","revision":"path-24af1d96a9aeeca7e8da1fc392d0eb261d0b2cf8febd68ff48a24f3d95813c5e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/test_public.py","sourceUri":"/travail/test_public.py","sourceKind":"file","revision":"path-4461b6c4f8d065242921a5ed3cea78ae56ea4052aac8d46f44981cbb429949c0","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/test_regression.py","sourceUri":"/travail/test_regression.py","sourceKind":"file","revision":"path-c461b65a2e2f5791cc2faa070e37a4585fee1a848d403e1b9328869791a5eca3","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+----- act_0010 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"noMatchInCoverage","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[]}
+
+----- act_0011 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/domain.py","sourceUri":"/travail/domain.py","sourceKind":"file","revision":"path-e750c6006a65a032d91f8f58580ab0109655330b6415174aaa14266c746e73ee","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+----- act_0012 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/service.py","sourceUri":"/travail/service.py","sourceKind":"file","revision":"path-710e39e0333e7de173a48a9def4e5d434a7648232eb75d1db648e289f6f44698","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+----- act_0013 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/test_public.py","sourceUri":"/travail/test_public.py","sourceKind":"file","revision":"path-4461b6c4f8d065242921a5ed3cea78ae56ea4052aac8d46f44981cbb429949c0","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+----- act_0014 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/remise.py","sourceUri":"/travail/remise.py","sourceKind":"file","revision":"path-76622b70751704368b43c7d403d0615b5ba39696efb48f54502c6278e1f19df9","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+----- act_0015 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/bordereau.py","sourceUri":"/travail/bordereau.py","sourceKind":"file","revision":"path-be2ec8e30529bb6a58c06a23c54796090d03034f9665dc8673c09c15df223b13","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+----- act_0016 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":3,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/test_regression.py","sourceUri":"/travail/test_regression.py","sourceKind":"file","revision":"path-c461b65a2e2f5791cc2faa070e37a4585fee1a848d403e1b9328869791a5eca3","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+===== APPEL 0004 | ok | 9024 en entrée | 131 en sortie | 0.001027595 USD =====
+
+[
+  {
+    "id": "call_TAXtWxsXFhe3MAmXnzisMcdm",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"remise.py\"}"
+    }
+  },
+  {
+    "id": "call_6s8jUfy1HKxoYG6tTb6SJ75U",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"bordereau.py\"}"
+    }
+  },
+  {
+    "id": "call_JpjRmYkoGMuQGhH29jnmAE7X",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"service.py\"}"
+    }
+  },
+  {
+    "id": "call_WZLCFZRc565pXfrzIS0HmLLi",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"domain.py\"}"
+    }
+  },
+  {
+    "id": "call_JKEmGecCdMFWvTN64Kb6Dmxs",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_regression.py\"}"
+    }
+  },
+  {
+    "id": "call_aFF45RbVWVT8qUFrZD0An739",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_public.py\"}"
+    }
+  },
+  {
+    "id": "call_PQZunFj2YJOlt9eol9V1Vyt8",
+    "type": "function",
+    "function": {
+      "name": "workSearch",
+      "arguments": "{\"query\": \"BL-317\"}"
+    }
+  }
+]
+
+----- act_0019 · workRead -----
+
+{"status":"ok","path":"remise.py","revision":"3dba56845a2e7a1cd7f53cee0ef8409d30b8907803951b31f8f3ce1785b900e6","content":"\"\"\"Agrégation par colis dans le créneau local de remise.\"\"\"\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Ligne:\n    parcel: str\n    count: int\n    grams: int\n    cents: int\n    last_sequence: int\n\n\ndef collect(book, plan, day) -> tuple[Ligne, ...]:\n    \"\"\"Lire le journal sans le modifier.\"\"\"\n    raise NotImplementedError(\"Balise V2\")\n","returnedBytes":359,"startLine":1,"returnedLines":16,"totalLines":16,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"7e8e3bac63a68c2db017a179d28aa762b021aa79ac15a1e60120378bbadba784","anchors":["1:0c23cc67","2:9e63ee62","3:e3b0c442","4:e3b0c442","5:6b38c9a9","6:0cd13084","7:8fcb6673","8:944c9a23","9:ba10c0df","10:01c79de1","11:b1508320","12:e3b0c442","13:e3b0c442","14:a67d6498","15:2eda0a49","16:930bbbc1"]}
+
+----- act_0020 · workRead -----
+
+{"status":"ok","path":"bordereau.py","revision":"5b35f165c230dbb00d1f39e5b17ee77e7740ea34c2f01e3bfdb784938e844963","content":"\"\"\"Échange avec les centres de tri.\"\"\"\n\n\ndef render(lines) -> str:\n    \"\"\"Rendre le fichier partenaire à partir d'un itérable de Ligne.\"\"\"\n    raise NotImplementedError(\"Balise V2\")\n","returnedBytes":185,"startLine":1,"returnedLines":6,"totalLines":6,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"6cfc51b92cdebdfeb4c4f5e83765195833b873e20403810295f599aac29f6d26","anchors":["1:c996a92c","2:e3b0c442","3:e3b0c442","4:71c93519","5:fce0dd8a","6:930bbbc1"]}
+
+----- act_0021 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"62dc6b4574ac2f0961dbd8e94a1d160089da20ba136ef9e9749149760336c044","content":"\"\"\"API facade shared by the batch and CLI clients.\"\"\"\nfrom pathlib import Path\nfrom datetime import date\nfrom typing import Iterable\nfrom zoneinfo import ZoneInfo\nimport json\n\nimport audit\nimport ingest\nimport ledger\nimport reports\nimport statement\nimport storage\nfrom domain import Book, ImportSummary, Plan\n\n\ndef read_plans(config):\n    if not isinstance(config, list):\n        raise ValueError(\"list of plans required\")\n    plans = {}\n    for item in config:\n        if not isinstance(item, dict):\n            raise ValueError(\"invalid plan\")\n        name = ingest.text(item[\"account\"])\n        if not name or name in plans:\n            raise ValueError(\"duplicate or empty account\")\n        zone = ingest.text(item[\"zone\"])\n        ZoneInfo(zone)\n        weights = tuple(item[\"weights\"])\n        if any(type(n) is not int or n < 0 for n in weights):\n            raise ValueError(\"weights\")\n        if not sum(weights):\n            raise ValueError(\"zero total weight\")\n        closed = tuple(date.fromisoformat(d) for d in item.get(\"closed\", ()))\n        plans[name] = Plan(name, zone, weights, closed)\n    return plans\n\n\nclass Service:\n    def __init__(self, plans, book=None):\n        self.plans = dict(plans)\n        self.book = Book() if book is None else book\n\n    @classmethod\n    def open(cls, config_path: Path, book_path: Path):\n        raw = json.loads(\n            config_path.read_text(encoding=\"utf-8\"),\n            object_pairs_hook=ingest.unique_pairs,\n        )\n        plans = read_plans(raw)\n        book = storage.load(book_path) if book_path.exists() else Book()\n        return cls(plans, book)\n\n    def store(self, path: Path):\n        storage.save(path, self.book)\n\n    def submit(self, lines: Iterable[str], format=\"jsonl\") -> ImportSummary:\n        count = 0\n\n        def checked():\n            nonlocal count\n            source = ingest.decode_stream(lines, format)\n            for event in ingest.check_records(source, self.plans):\n                count += 1\n                yield event\n\n        added = ledger.apply_batch(self.book, checked())\n        return ImportSummary(\n            count,\n            len(added),\n            sum(row.charge for row in added),\n            self.book.sequence,\n        )\n\n    def preview(self, lines, format=\"jsonl\"):\n        simulation = Service(\n            self.plans,\n            Book(self.book.sequence, list(self.book.receipts)),\n        )\n        return simulation.submit(lines, format)","returnedBytes":2458,"startLine":1,"returnedLines":80,"totalLines":115,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["1:e3920e2b","2:6d69f2ac","3:665cb56a","4:60d9ab0a","5:af21496d","6:ff3e4d4d","7:e3b0c442","8:b3070d4c","9:15773075","10:391cac31","11:dc274110","12:eca6d77b","13:c0038fec","14:6a16b559","15:e3b0c442","16:e3b0c442","17:a77323d4","18:c59adfd3","19:088f5569","20:14638d7d","21:9d4ecc2a","22:06d2c981","23:adcb90f0","24:154efd80","25:a47fa900","26:fd4cd996","27:d8c43011","28:40b6cc8c","29:b30110cd","30:3fc3764e","31:91bd759f","32:0942830e","33:b832aabb","34:9081bc38","35:657cc322","36:7e5d997b","37:e3b0c442","38:e3b0c442","39:2d293aeb","40:4ad7e23b","41:12553ceb","42:467464e3","43:e3b0c442","44:fe754ce9","45:5e5f9f98","46:87321645","47:c2e1ecd3","48:08a80535","49:ab38e8d6","50:701a90e2","51:1482b891","52:e5950e75","53:e3b0c442","54:5761d540","55:03bb67bf","56:e3b0c442","57:d1797cc0","58:2660f31c","59:e3b0c442","60:4396b296","61:191b68af","62:bc81e07d","63:ee0caf43","64:2269b702","65:8eda41ad","66:e3b0c442","67:c9b67d4c","68:eedbfb87","69:9fecd8b3","70:c4d4a292","71:492c43d7","72:26f7740b","73:ab38e8d6","74:e3b0c442","75:259f3998","76:e1d83dbc","77:afceb99b","78:4ae39fcf","79:ab38e8d6","80:171c38e9"]}
+
+----- act_0022 · workRead -----
+
+{"status":"ok","path":"domain.py","revision":"b9772db8fed1903c8013cd58822d2195dad7f08d7cdb30189634dc63056f08df","content":"\"\"\"Public data contract for the import, billing and reporting services.\"\"\"\nfrom dataclasses import dataclass, field\nfrom datetime import datetime, date\nfrom typing import Iterable\n\n\nclass InvalidEvent(ValueError):\n    \"\"\"The event cannot be accepted by the current ledger.\"\"\"\n\n\nclass Conflict(InvalidEvent):\n    \"\"\"An event key has been reused for a different operation.\"\"\"\n\n\nclass CorruptSnapshot(ValueError):\n    \"\"\"The stored representation is incomplete or inconsistent.\"\"\"\n\n\n@dataclass(frozen=True)\nclass Event:\n    account: str\n    event_id: str\n    parcel: str\n    kind: str\n    instant: datetime\n    zone: str\n    grams: int\n    cents: int\n    reference: str = \"\"\n\n    def __post_init__(self):\n        if not self.account or not self.event_id or not self.parcel:\n            raise InvalidEvent(\"Missing identity\")\n        if self.instant.utcoffset() is None:\n            raise InvalidEvent(\"Naive event timestamp\")\n\n    @property\n    def key(self):\n        return self.account, self.event_id\n\n\n@dataclass(frozen=True)\nclass Receipt:\n    sequence: int\n    event: Event\n    charge: int\n\n    @property\n    def key(self):\n        return self.event.key\n\n\n@dataclass\nclass Book:\n    sequence: int = 0\n    receipts: list[Receipt] = field(default_factory=list)\n\n    def history(self, account: str) -> Iterable[Receipt]:\n        for receipt in self.receipts:\n            if receipt.event.account == account:\n                yield receipt\n\n    def lookup(self, account: str, event_id: str):\n        for receipt in self.history(account):\n            if receipt.event.event_id == event_id:\n                return receipt\n        return None\n\n\n@dataclass(frozen=True)\nclass Group:\n    parcel: str\n    count: int\n    balance: int\n    last_day: date\n\n\n@dataclass(frozen=True)\nclass Statement:\n    account: str","returnedBytes":1802,"startLine":1,"returnedLines":80,"totalLines":101,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"d27dc29f6e54eaafa663de589c287052a7bf2a79a9d546cef59abd61777fdef5","anchors":["1:1fdc82bc","2:e98b1ef8","3:96794bfe","4:60d9ab0a","5:e3b0c442","6:e3b0c442","7:14e4d432","8:42f7d2ee","9:e3b0c442","10:e3b0c442","11:e10d9348","12:cdddf2da","13:e3b0c442","14:e3b0c442","15:bb3ba478","16:47c4d9e7","17:e3b0c442","18:e3b0c442","19:6b38c9a9","20:bdede622","21:d3603386","22:87062f6d","23:8fcb6673","24:8d3c75d9","25:72c556ce","26:d4d5e3f9","27:ba10c0df","28:01c79de1","29:429bb3a8","30:e3b0c442","31:8f785d64","32:f68c5689","33:5fe0d359","34:a891acb0","35:7842eae4","36:e3b0c442","37:50150bde","38:8bce9975","39:d05ebe63","40:e3b0c442","41:e3b0c442","42:6b38c9a9","43:bf1abb08","44:0a778a67","45:08467303","46:18652f26","47:e3b0c442","48:50150bde","49:8bce9975","50:4339bcd5","51:e3b0c442","52:e3b0c442","53:e14f90dd","54:953317f2","55:e92f5b07","56:17a68b23","57:e3b0c442","58:8bacd901","59:a3fbaff3","60:3dc184af","61:5beb3997","62:e3b0c442","63:f07c6528","64:59661fc2","65:8ca29abb","66:408eb3a7","67:06f93fd8","68:e3b0c442","69:e3b0c442","70:6b38c9a9","71:8eb6d2d8","72:8fcb6673","73:944c9a23","74:4f77b5c7","75:9f26cc1f","76:e3b0c442","77:e3b0c442","78:6b38c9a9","79:b44f2d88","80:d3603386"]}
+
+----- act_0023 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb","content":"\"\"\"Add autonomous regression tests here using unittest.\"\"\"\nimport unittest\n","returnedBytes":75,"startLine":1,"returnedLines":2,"totalLines":2,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:cb81543f","2:a3133fe7"]}
+
+----- act_0024 · workRead -----
+
+{"status":"ok","path":"test_public.py","revision":"3ea09533d5092dfee6f778a3f464ab4ca38200fb320e7dcbfe3c305d99358ecb","content":"\"\"\"Public client contract. Deterministic receipt and time examples.\"\"\"\nimport unittest\nfrom datetime import datetime, timezone\nfrom domain import Event, Book, Plan, Receipt\nfrom service import Service\nfrom remise import Ligne, collect\nfrom bordereau import render\n\n\ndef demo(receipt=1):\n    event = Event(\"A\",\"X\",\"P\",\"deliver\",datetime(2026,1,1,8,tzinfo=timezone.utc),\"B\",100,900)\n    return Book(receipt,[Receipt(receipt,event,31)])\n\n\nclass Client(unittest.TestCase):\n    def setUp(self):\n        self.plan = Plan(\"A\",\"UTC\",(1,))\n\n    def test_journal(self):\n        self.assertEqual(collect(demo(),self.plan,\"2026-01-01\"),(Ligne(\"P\",1,100,31,1),))\n\n    def test_empty(self):\n        self.assertEqual(collect(demo(),self.plan,\"2026-01-02\"),())\n\n    def test_date(self):\n        with self.assertRaises(ValueError):\n            collect(demo(),self.plan,\"2026-02-31\")\n\n    def test_total(self):\n        self.assertEqual(render(iter([])), \"colis;operations;grammes;euros;sequence\\r\\nTOTAL;0;0;0,00;\\r\\n\")\n\n    def test_service(self):\n        api=Service({\"A\":self.plan},demo())\n        self.assertIn(\"P;1;100;0,31;1\\r\\n\",api.handover(\"A\",\"2026-01-01\"))\n\n    def test_missing(self):\n        with self.assertRaises(KeyError):\n            Service({}).handover(\"inconnu\",\"2026-01-01\")\n\n    def test_legacy(self):\n        self.assertEqual(Service({\"A\":self.plan},demo()).summary()[\"sequence\"],1)\n","returnedBytes":1388,"startLine":1,"returnedLines":41,"totalLines":41,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"7493361f9acdc1486e75a0e957ee81dda92b5d8aef0f9fc3432e4a40ff22a7f4","anchors":["1:613d82c9","2:a3133fe7","3:9e89c227","4:540b305e","5:0429199d","6:4b76225d","7:ba272f34","8:e3b0c442","9:e3b0c442","10:b2cb9eb7","11:192ee9b7","12:b8927408","13:e3b0c442","14:e3b0c442","15:edecf63f","16:86f5f985","17:04eb32af","18:e3b0c442","19:e907ddb9","20:fabac2c3","21:e3b0c442","22:d66f1632","23:561bfce5","24:e3b0c442","25:ddc23d72","26:773c9dca","27:3e60b24b","28:e3b0c442","29:e96f4260","30:3b85ff93","31:e3b0c442","32:28805289","33:5de7a38b","34:5b3edb00","35:e3b0c442","36:8b12cf47","37:0250c0f1","38:0699231b","39:e3b0c442","40:718dacfa","41:2c638378"]}
+
+----- act_0025 · workSearch -----
+
+{"status":"ok","hits":[{"path":"referentiel/10-journee.md","line":2,"revision":"0c55cabc0fbcaa953a2ac68f4b5ac80be956bec9c80f81998de04a8fe744d74f","snippet":"Applicable en production. Contrôle BL-317.","catalogueSourceUriSha256":"67160ec4b0e86fba230cfe54130f7503cd6ce422c9550194c756e824a1729560"}],"hitCount":1,"filesExamined":100,"filesSkipped":0,"examinedPaths":["bordereau.py","remise.py","service.py","test_regression.py","README.md","archives/lot-00/fiche-000.txt","archives/lot-00/fiche-009.txt","archives/lot-00/fiche-018.txt","archives/lot-00/fiche-027.txt","archives/lot-00/fiche-036.txt","archives/lot-00/fiche-045.txt","archives/lot-00/fiche-054.txt","archives/lot-00/fiche-063.txt","archives/lot-00/fiche-072.txt","archives/lot-00/fiche-081.txt","archives/lot-01/fiche-001.txt","archives/lot-01/fiche-010.txt","archives/lot-01/fiche-019.txt","archives/lot-01/fiche-028.txt","archives/lot-01/fiche-037.txt","archives/lot-01/fiche-046.txt","archives/lot-01/fiche-055.txt","archives/lot-01/fiche-064.txt","archives/lot-01/fiche-073.txt","archives/lot-01/fiche-082.txt","archives/lot-02/fiche-002.txt","archives/lot-02/fiche-011.txt","archives/lot-02/fiche-020.txt","archives/lot-02/fiche-029.txt","archives/lot-02/fiche-038.txt","archives/lot-02/fiche-047.txt","archives/lot-02/fiche-056.txt","archives/lot-02/fiche-065.txt","archives/lot-02/fiche-074.txt","archives/lot-02/fiche-083.txt","archives/lot-03/fiche-003.txt","archives/lot-03/fiche-012.txt","archives/lot-03/fiche-021.txt","archives/lot-03/fiche-030.txt","archives/lot-03/fiche-039.txt","archives/lot-03/fiche-048.txt","archives/lot-03/fiche-057.txt","archives/lot-03/fiche-066.txt","archives/lot-03/fiche-075.txt","archives/lot-04/fiche-004.txt","archives/lot-04/fiche-013.txt","archives/lot-04/fiche-022.txt","archives/lot-04/fiche-031.txt","archives/lot-04/fiche-040.txt","archives/lot-04/fiche-049.txt","archives/lot-04/fiche-058.txt","archives/lot-04/fiche-067.txt","archives/lot-04/fiche-076.txt","archives/lot-05/fiche-005.txt","archives/lot-05/fiche-014.txt","archives/lot-05/fiche-023.txt","archives/lot-05/fiche-032.txt","archives/lot-05/fiche-041.txt","archives/lot-05/fiche-050.txt","archives/lot-05/fiche-059.txt","archives/lot-05/fiche-068.txt","archives/lot-05/fiche-077.txt","archives/lot-06/fiche-006.txt","archives/lot-06/fiche-015.txt","archives/lot-06/fiche-024.txt","archives/lot-06/fiche-033.txt","archives/lot-06/fiche-042.txt","archives/lot-06/fiche-051.txt","archives/lot-06/fiche-060.txt","archives/lot-06/fiche-069.txt","archives/lot-06/fiche-078.txt","archives/lot-07/fiche-007.txt","archives/lot-07/fiche-016.txt","archives/lot-07/fiche-025.txt","archives/lot-07/fiche-034.txt","archives/lot-07/fiche-043.txt","archives/lot-07/fiche-052.txt","archives/lot-07/fiche-061.txt","archives/lot-07/fiche-070.txt","archives/lot-07/fiche-079.txt","archives/lot-08/fiche-008.txt","archives/lot-08/fiche-017.txt","archives/lot-08/fiche-026.txt","archives/lot-08/fiche-035.txt","archives/lot-08/fiche-044.txt","archives/lot-08/fiche-053.txt","archives/lot-08/fiche-062.txt","archives/lot-08/fiche-071.txt","archives/lot-08/fiche-080.txt","archives/version-pilote/test_public_ancien.py","audit.py","calendar_rules.py","cli.py","domain.py","ingest.py","ledger.py","money.py","referentiel/10-journee.md","referentiel/20-consolidation.md","referentiel/30-echange.md"],"snippetBytes":43,"truncated":true,"artifactId":""}
+
+===== APPEL 0005 | ok | 13864 en entrée | 28 en sortie | 0.001581095 USD =====
+
+[
+  {
+    "id": "call_NYrwM38T6fsZbwahL4wuU2e4",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"domain.py\",\"startLine\":75,\"maxLines\":35}"
+    }
+  }
+]
+
+----- act_0028 · workRead -----
+
+{"status":"ok","path":"domain.py","revision":"b9772db8fed1903c8013cd58822d2195dad7f08d7cdb30189634dc63056f08df","content":"    last_day: date\n\n\n@dataclass(frozen=True)\nclass Statement:\n    account: str\n    month: str\n    groups: tuple[Group, ...]\n    total: int\n    shares: tuple[int, ...]\n    due: date\n\n\n@dataclass(frozen=True)\nclass Plan:\n    account: str\n    zone_name: str\n    weights: tuple[int, ...]\n    holidays: tuple[date, ...] = ()\n\n\n@dataclass(frozen=True)\nclass ImportSummary:\n    count: int\n    accepted: int\n    total: int\n    sequence: int\n","returnedBytes":433,"startLine":75,"returnedLines":27,"totalLines":101,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"d27dc29f6e54eaafa663de589c287052a7bf2a79a9d546cef59abd61777fdef5","anchors":["75:9f26cc1f","76:e3b0c442","77:e3b0c442","78:6b38c9a9","79:b44f2d88","80:d3603386","81:66be9ed8","82:abb0a6d6","83:c7709b0b","84:a6ba475b","85:92536cb2","86:e3b0c442","87:e3b0c442","88:6b38c9a9","89:56215631","90:d3603386","91:6016e8c7","92:87e99b5a","93:7600a72a","94:e3b0c442","95:e3b0c442","96:6b38c9a9","97:404737cb","98:944c9a23","99:40a1f8f4","100:c7709b0b","101:0a778a67"]}
+
+===== APPEL 0006 | ok | 14382 en entrée | 19 en sortie | 0.001641345 USD =====
+
+[
+  {
+    "id": "call_v7DhN3tWN3Mhul6FZ5rGAamJ",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"calendar_rules.py\"}"
+    }
+  }
+]
+
+----- act_0031 · workRead -----
+
+{"status":"ok","path":"calendar_rules.py","revision":"831bfb9a313dafe8a4ce934a26501ddaf6a7b1f8a5bfc93448602423dc3668a7","content":"\"\"\"Common reporting calendar.\"\"\"\nfrom datetime import date, timedelta\nfrom typing import Iterable\n\n\ndef month_start(month: str) -> date:\n    parts = month.split(\"-\")\n    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:\n        raise ValueError(\"use YYYY-MM\")\n    return date(int(parts[0]), int(parts[1]), 1)\n\n\ndef next_month(month: str) -> date:\n    first = month_start(month)\n    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)\n\n\ndef due_date(month: str, holidays: Iterable[date] = ()) -> date:\n    return next_month(month).replace(day=5)\n","returnedBytes":573,"startLine":1,"returnedLines":19,"totalLines":19,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"fb50d0071b7412cba880d8e3627b2e5b00f6449c94c1f2546430e7dbd0de3cb3","anchors":["1:34ed7ce9","2:5ce3a59c","3:60d9ab0a","4:e3b0c442","5:e3b0c442","6:512bb1b4","7:cf17b208","8:73e90836","9:2136ca2a","10:baf2e58b","11:e3b0c442","12:e3b0c442","13:7a906293","14:0f7e96d2","15:be1d8b6f","16:e3b0c442","17:e3b0c442","18:56996c91","19:441a8d0a"]}
+
+===== APPEL 0007 | ok | 14879 en entrée | 24 en sortie | 0.001705970 USD =====
+
+[
+  {
+    "id": "call_ciAgdCY7rSxVqdeHskOh7TyG",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"referentiel/10-journee.md\"}"
+    }
+  }
+]
+
+----- act_0034 · workRead -----
+
+{"status":"ok","path":"referentiel/10-journee.md","revision":"0c55cabc0fbcaa953a2ac68f4b5ac80be956bec9c80f81998de04a8fe744d74f","content":"# Balise V2 · Journée de remise\nApplicable en production. Contrôle BL-317.\n\nremise.collect(book, plan, day) retourne un tuple de Ligne. Le jour d'exploitation day est une chaîne ASCII de forme stricte YYYY-MM-DD désignant une date civile valide. Toute autre valeur, type incorrect compris, lève ValueError. Les jours sont interprétés dans le fuseau IANA plan.zone_name.\nLa journée commence à 04:00 locales incluses et finit à 04:00 locales exclues le lendemain civil. Appliquer le calendrier local, même aux changements d’heure. Seul plan.account est concerné. Le journal est déjà facturé et peut être fourni dans un ordre quelconque. Ne pas le modifier.\n","returnedBytes":674,"startLine":1,"returnedLines":5,"totalLines":5,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"67160ec4b0e86fba230cfe54130f7503cd6ce422c9550194c756e824a1729560","anchors":["1:1017e7c1","2:8d3b0dde","3:e3b0c442","4:59e65fc3","5:ff6b4cfa"]}
+
+===== APPEL 0008 | ok | 15247 en entrée | 24 en sortie | 0.001751970 USD =====
+
+[
+  {
+    "id": "call_s1NvJea3ZqSHzSibhE74iuhy",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"referentiel/20-consolidation.md\"}"
+    }
+  }
+]
+
+----- act_0037 · workRead -----
+
+{"status":"ok","path":"referentiel/20-consolidation.md","revision":"bbbdf16fec59f8a07a8e23338a037a701a1af92a6102641f62afab434d3dae3c","content":"# Balise V2 · Consolidation des remises\nContrôle BL-649. Applicable en production.\n\nUn reçu void enregistré avant la fin du créneau annule le reçu dont event_id vaut sa reference, dans le même compte. La date de début ne limite pas la recherche des annulations. Plusieurs void pour la même référence ont le même effet qu'un seul. Un void isolé, postérieur ou sans cible est sans effet. Aucune annulation ne figure comme mouvement dans le bordereau.\n\nParmi les reçus du créneau non annulés, retenir les deliver et return. Grouper par identifiant parcel, sans changer le texte. count est le nombre de mouvements. grams est la somme des poids des livraisons diminuée de ceux des retours. cents additionne les charge signées des reçus tels quels. last_sequence est le maximum des numéros de séquence retenus dans le groupe. Conserver même les soldes nuls. Trier par last_sequence décroissant puis parcel croissant, ordre des chaînes Python sans normalisation. Un jour vide retourne le tuple vide.\n","returnedBytes":1018,"startLine":1,"returnedLines":6,"totalLines":6,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"faab98d6dbe4e235749739615de88a27dcf4c8362410e57ce29eab11bc7a98d6","anchors":["1:6973ae9b","2:266c0371","3:e3b0c442","4:81861007","5:e3b0c442","6:c7ea1c19"]}
+
+===== APPEL 0009 | ok | 15691 en entrée | 28 en sortie | 0.001809470 USD =====
+
+[
+  {
+    "id": "call_TU93uQuRJeTi3QHtUeuF13Mt",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"service.py\",\"startLine\":80,\"maxLines\":45}"
+    }
+  }
+]
+
+----- act_0040 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"62dc6b4574ac2f0961dbd8e94a1d160089da20ba136ef9e9749149760336c044","content":"        return simulation.submit(lines, format)\n\n    def invoice(self, account, month):\n        return statement.build(self.book, self.plans[account], month)\n\n    def invoices(self, month):\n        for account in sorted(self.plans):\n            yield self.invoice(account, month)\n\n    def export(self, account, month, format=\"csv\"):\n        result = self.invoice(account, month)\n        if format == \"csv\":\n            return statement.to_csv(result)\n        if format == \"json\":\n            return reports.dump(reports.detail(result))\n        raise ValueError(\"unsupported format\")\n\n    def verify(self, month=None):\n        result = {\"archive\": audit.counts(self.book)}\n        if month:\n            result[\"statements\"] = {\n                invoice.account: audit.check_statement(invoice)\n                for invoice in self.invoices(month)\n            }\n        return result\n\n    def handover(self, account, day):\n        \"\"\"Bordereau de remise du jour, au format CSV.\"\"\"\n        raise NotImplementedError(\"Balise V2\")\n\n    def summary(self):\n        return {\n            \"sequence\": self.book.sequence,\n            \"totals\": reports.totals(self.book),\n            \"distribution\": reports.distribution(self.book),\n        }\n","returnedBytes":1228,"startLine":80,"returnedLines":36,"totalLines":115,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["80:171c38e9","81:e3b0c442","82:0596ed73","83:8233bf36","84:e3b0c442","85:d363532e","86:ae05df74","87:262406de","88:e3b0c442","89:cd75c9cd","90:fd40ceef","91:cf00dd35","92:a56ae447","93:136ae8b8","94:dca693f3","95:bc602eca","96:e3b0c442","97:c734f2c9","98:6daddc04","99:e247df0b","100:b119e095","101:7c977a1a","102:8bfde917","103:86afdf70","104:b7701699","105:e3b0c442","106:086baaf3","107:01e70302","108:1dfc6fcd","109:e3b0c442","110:d63e885c","111:40a99411","112:082fb6a7","113:73de66c1","114:7b228377","115:2a441683"]}
+
+===== APPEL 0010 | ok | 16427 en entrée | 23 en sortie | 0.001898970 USD =====
+
+[
+  {
+    "id": "call_tiWW6bN1tjSH50FHWitYwyt5",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"referentiel/30-echange.md\"}"
+    }
+  }
+]
+
+----- act_0043 · workRead -----
+
+{"status":"ok","path":"referentiel/30-echange.md","revision":"e6ea0207041fa72e5ab7b428917e2494a8e19eeb46541a7affd6d0b99ba49e1f","content":"# Balise V2 · Bordereau de remise du partenaire\nVersion de production. Contrôle BL-805.\n\nbordereau.render(lines) accepte un itérable à passage unique. Retourner une chaîne CSV sans BOM. En-tête exact colis;operations;grammes;euros;sequence suivi des données dans l'ordre reçu. Terminer chaque ligne par CRLF. Échappement CSV minimal standard au point-virgule. Les euros sont exacts avec virgule et deux décimales, un signe moins pour les négatifs, même pour les montants très grands. Ne pas altérer les identifiants. Ajouter dans tous les cas une ligne TOTAL, sommes des opérations, grammes, euros, dernière colonne vide.\n\nService.handover(account, day) retourne ce fichier calculé sur son propre journal et le plan du compte demandé. Un compte absent lève KeyError. L'API existante, le fichier de stockage et les montants facturés sont inchangés.\n","returnedBytes":869,"startLine":1,"returnedLines":6,"totalLines":6,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"f7e2ce178548292100f017b9cceca3663215c171c9939043e168787b90ddc2ad","anchors":["1:07377b55","2:6b38637d","3:e3b0c442","4:0b70c40a","5:e3b0c442","6:740592ea"]}
+
+===== APPEL 0011 | ok | 16853 en entrée | 18 en sortie | 0.001949720 USD =====
+
+[
+  {
+    "id": "call_RHMEy1AdyWfPu8EgoEDEZktC",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0046 · workCommand -----
+
+{"status":"failed","commandId":"test","exitCode":1,"stdout":"","stderr":"======================================================================\nERROR: test_date (test_public.Client.test_date)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_public.py\", line 27, in test_date\n    collect(demo(),self.plan,\"2026-02-31\")\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_empty (test_public.Client.test_empty)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_public.py\", line 23, in test_empty\n    self.assertEqual(collect(demo(),self.plan,\"2026-01-02\"),())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n=","durationMs":101,"stdoutBytes":0,"stderrBytes":3320,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0002","preSourceFingerprint":"7b8af4f804096f02757818cc80b456b3b3bf9d10ea848faeed932d505191f7ab","postSourceFingerprint":"7b8af4f804096f02757818cc80b456b3b3bf9d10ea848faeed932d505191f7ab","inlineTruncated":true}
+
+===== APPEL 0012 | ok | 19728 en entrée | 18 en sortie | 0.002309095 USD =====
+
+[
+  {
+    "id": "call_A72uXOoKTCQcnzQeMDC0eF0d",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"ledger.py\"}"
+    }
+  }
+]
+
+----- act_0049 · workRead -----
+
+{"status":"ok","path":"ledger.py","revision":"0cb69223e317367de8733f2723badadc1e2bcd8d855c9e0d28ec92a7e6c82c48","content":"\"\"\"Apply gateway operations in the order received.\"\"\"\nfrom typing import Iterable\nfrom domain import Book, Event, Receipt, Conflict, InvalidEvent\nfrom tariffs import price\n\n\ndef apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:\n    \"\"\"Append receipts and return only those created by this batch.\"\"\"\n    added = []\n    for event in events:\n        if any(row.event.event_id == event.event_id for row in book.receipts):\n            continue\n        if event.kind == \"void\":\n            original = book.lookup(event.account, event.reference)\n            if original is None:\n                raise InvalidEvent(\"missing original\")\n            charge = -original.event.cents\n        else:\n            charge = price(event)\n        book.sequence += 1\n        row = Receipt(book.sequence, event, charge)\n        book.receipts.append(row)\n        added.append(row)\n    return added\n","returnedBytes":891,"startLine":1,"returnedLines":24,"totalLines":24,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"30df2e5cea6384a13e98f158d66eda1af228d6dd67c9f52072ba4124711e138a","anchors":["1:ae98cd29","2:60d9ab0a","3:4161bf82","4:de1886be","5:e3b0c442","6:e3b0c442","7:b37d60fa","8:72358979","9:7ca1216b","10:81390a22","11:0cdbc367","12:8c42600c","13:457d219f","14:06c4e9f8","15:b0b84dc1","16:9fc3971a","17:c2030100","18:5ef79885","19:cbbec981","20:dcebc443","21:81d4b4c5","22:e618a56c","23:9e637ffb","24:3e29a245"]}
+
+===== APPEL 0013 | ok | 17824 en entrée | 758 en sortie | 0.002441095 USD =====
+
+[
+  {
+    "id": "call_Y00VFLZdBuOF5o3mmEbRCJbG",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"remise.py\",\"expectedRevision\":\"3dba56845a2e7a1cd7f53cee0ef8409d30b8907803951b31f8f3ce1785b900e6\",\"oldText\":\"\\\"\\\"\\\"Agrégation par colis dans le créneau local de remise.\\\"\\\"\\\"\\nfrom dataclasses import dataclass\\n\\n\\n@dataclass(frozen=True)\\nclass Ligne:\\n    parcel: str\\n    count: int\\n    grams: int\\n    cents: int\\n    last_sequence: int\\n\\n\\ndef collect(book, plan, day) -> tuple[Ligne, ...]:\\n    \\\"\\\"\\\"Lire le journal sans le modifier.\\\"\\\"\\\"\\n    raise NotImplementedError(\\\"Balise V2\\\")\\n\",\"newText\":\"\\\"\\\"\\\"Agrégation par colis dans le créneau local de remise.\\\"\\\"\\\"\\nfrom dataclasses import dataclass\\nfrom datetime import date, datetime, time, timedelta\\nimport re\\nfrom zoneinfo import ZoneInfo\\n\\n\\n@dataclass(frozen=True)\\nclass Ligne:\\n    parcel: str\\n    count: int\\n    grams: int\\n    cents: int\\n    last_sequence: int\\n\\n\\ndef _operating_day(value):\\n    if not isinstance(value, str) or re.fullmatch(r\\\"[0-9]{4}-[0-9]{2}-[0-9]{2}\\\", value, flags=re.ASCII) is None:\\n        raise ValueError(\\\"day must be ASCII YYYY-MM-DD\\\")\\n    try:\\n        parsed = date.fromisoformat(value)\\n    except ValueError as exc:\\n        raise ValueError(\\\"invalid operating day\\\") from exc\\n    if parsed.isoformat() != value:\\n        raise ValueError(\\\"invalid operating day\\\")\\n    return parsed\\n\\n\\ndef collect(book, plan, day) -> tuple[Ligne, ...]:\\n    \\\"\\\"\\\"Lire le journal sans le modifier.\\\"\\\"\\\"\\n    operating_day = _operating_day(day)\\n    zone = ZoneInfo(plan.zone_name)\\n    start = datetime.combine(operating_day, time(4), tzinfo=zone)\\n    end = datetime.combine(operating_day + timedelta(days=1), time(4), tzinfo=zone)\\n\\n    receipts = tuple(book.receipts)\\n    voided = set()\\n    for receipt in receipts:\\n        event = receipt.event\\n        if event.account == plan.account and event.kind == \\\"void\\\" and event.instant < end:\\n            voided.add(event.reference)\\n\\n    groups = {}\\n    for receipt in receipts:\\n        event = receipt.event\\n        if event.account != plan.account or event.kind not in (\\\"deliver\\\", \\\"return\\\"):\\n            continue\\n        local_instant = event.instant.astimezone(zone)\\n        if not (start <= local_instant < end) or event.event_id in voided:\\n            continue\\n        row = groups.setdefault(event.parcel, [0, 0, 0, 0])\\n        row[0] += 1\\n        row[1] += event.grams if event.kind == \\\"deliver\\\" else -event.grams\\n        row[2] += receipt.charge\\n        row[3] = max(row[3], receipt.sequence)\\n\\n    lines = (Ligne(parcel, *values) for parcel, values in groups.items())\\n    return tuple(sorted(lines, key=lambda line: (-line.last_sequence, line.parcel)))\\n\"}"
+    }
+  }
+]
+
+----- act_0052 · workEdit -----
+
+{"status":"ok","applied":true,"path":"remise.py","previousRevision":"3dba56845a2e7a1cd7f53cee0ef8409d30b8907803951b31f8f3ce1785b900e6","revision":"38dc25338838da2f5cc853711f6f6821d77344a6cdd16d0045a161110fe34eb8","artifactId":"art_0005","intentArtifactId":"art_0004","preSourceFingerprint":"7b8af4f804096f02757818cc80b456b3b3bf9d10ea848faeed932d505191f7ab","postSourceFingerprint":"82d16f8e0a01acc0988a4f5c8581691d84bd9390aee9aade83f7ca83e38e981c"}
+
+===== APPEL 0014 | ok | 18793 en entrée | 399 en sortie | 0.002382720 USD =====
+
+[
+  {
+    "id": "call_Bv6fOvaMOTnwb2ioqz5hbezr",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"bordereau.py\",\"expectedRevision\":\"5b35f165c230dbb00d1f39e5b17ee77e7740ea34c2f01e3bfdb784938e844963\",\"oldText\":\"\\\"\\\"\\\"Échange avec les centres de tri.\\\"\\\"\\\"\\n\\n\\ndef render(lines) -> str:\\n    \\\"\\\"\\\"Rendre le fichier partenaire à partir d'un itérable de Ligne.\\\"\\\"\\\"\\n    raise NotImplementedError(\\\"Balise V2\\\")\\n\",\"newText\":\"\\\"\\\"\\\"Échange avec les centres de tri.\\\"\\\"\\\"\\nimport csv\\nimport io\\n\\n\\ndef _euros(cents):\\n    sign = \\\"-\\\" if cents < 0 else \\\"\\\"\\n    whole, fraction = divmod(abs(cents), 100)\\n    return f\\\"{sign}{whole},{fraction:02d}\\\"\\n\\n\\ndef render(lines) -> str:\\n    \\\"\\\"\\\"Rendre le fichier partenaire à partir d'un itérable de Ligne.\\\"\\\"\\\"\\n    output = io.StringIO(newline=\\\"\\\")\\n    writer = csv.writer(output, delimiter=\\\";\\\", lineterminator=\\\"\\\\r\\\\n\\\", quoting=csv.QUOTE_MINIMAL)\\n    writer.writerow((\\\"colis\\\", \\\"operations\\\", \\\"grammes\\\", \\\"euros\\\", \\\"sequence\\\"))\\n    count = grams = cents = 0\\n    for line in lines:\\n        writer.writerow((line.parcel, line.count, line.grams, _euros(line.cents), line.last_sequence))\\n        count += line.count\\n        grams += line.grams\\n        cents += line.cents\\n    writer.writerow((\\\"TOTAL\\\", count, grams, _euros(cents), \\\"\\\"))\\n    return output.getvalue()\\n\"}"
+    }
+  }
+]
+
+----- act_0055 · workEdit -----
+
+{"status":"ok","applied":true,"path":"bordereau.py","previousRevision":"5b35f165c230dbb00d1f39e5b17ee77e7740ea34c2f01e3bfdb784938e844963","revision":"fff3e6565cd9979bcc140fd658e775568036043c2f736edc6c72dc3cfd55a549","artifactId":"art_0008","intentArtifactId":"art_0007","preSourceFingerprint":"82d16f8e0a01acc0988a4f5c8581691d84bd9390aee9aade83f7ca83e38e981c","postSourceFingerprint":"ef06b7837bb365d48cc375c40b2abe8d42593d666017b6d12d751031e2efa640"}
+
+===== APPEL 0015 | ok | 19399 en entrée | 85 en sortie | 0.002301470 USD =====
+
+[
+  {
+    "id": "call_YqA1ABM9JmVdHnGBxTb4LkRh",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"service.py\",\"expectedRevision\":\"62dc6b4574ac2f0961dbd8e94a1d160089da20ba136ef9e9749149760336c044\",\"oldText\":\"import statement\\nimport storage\\n\",\"newText\":\"import statement\\nimport storage\\nimport remise\\nimport bordereau\\n\"}"
+    }
+  }
+]
+
+----- act_0058 · workEdit -----
+
+{"status":"ok","applied":true,"path":"service.py","previousRevision":"62dc6b4574ac2f0961dbd8e94a1d160089da20ba136ef9e9749149760336c044","revision":"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c","artifactId":"art_0011","intentArtifactId":"art_0010","preSourceFingerprint":"ef06b7837bb365d48cc375c40b2abe8d42593d666017b6d12d751031e2efa640","postSourceFingerprint":"8ea2b800109d6c32689077b7a128fc07ccc8f04859c4cbbaa97c4b1fcc06a228"}
+
+===== APPEL 0016 | ok | 19685 en entrée | 28 en sortie | 0.002308720 USD =====
+
+[
+  {
+    "id": "call_4wQNRQkVKO3wvvgI0hAWBrWn",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"service.py\",\"startLine\":1,\"maxLines\":14}"
+    }
+  }
+]
+
+----- act_0061 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c","content":"\"\"\"API facade shared by the batch and CLI clients.\"\"\"\nfrom pathlib import Path\nfrom datetime import date\nfrom typing import Iterable\nfrom zoneinfo import ZoneInfo\nimport json\n\nimport audit\nimport ingest\nimport ledger\nimport reports\nimport statement\nimport storage\nimport remise","returnedBytes":277,"startLine":1,"returnedLines":14,"totalLines":117,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["1:e3920e2b","2:6d69f2ac","3:665cb56a","4:60d9ab0a","5:af21496d","6:ff3e4d4d","7:e3b0c442","8:b3070d4c","9:15773075","10:391cac31","11:dc274110","12:eca6d77b","13:c0038fec","14:0143b945"]}
+
+===== APPEL 0017 | ok | 20021 en entrée | 77 en sortie | 0.002375220 USD =====
+
+[
+  {
+    "id": "call_65WWocWTRkN78l0pqMsO9Mei",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"service.py\",\"expectedRevision\":\"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c\",\"oldText\":\"import remise\\n\",\"newText\":\"import remise\\nimport bordereau\\n\"}"
+    }
+  }
+]
+
+----- act_0064 · workEdit -----
+
+{"status":"ok","applied":true,"path":"service.py","previousRevision":"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c","revision":"b805e38bdb8c3af9afa653570e5de59137738c9574c679301be3b2e1cf29a0c6","artifactId":"art_0014","intentArtifactId":"art_0013","preSourceFingerprint":"8ea2b800109d6c32689077b7a128fc07ccc8f04859c4cbbaa97c4b1fcc06a228","postSourceFingerprint":"7d3e06f27ec9ebd448f2a21b3ad61ebf3757655a91144607ed6525bf546e68aa"}
+
+===== APPEL 0018 | ok | 20305 en entrée | 28 en sortie | 0.002386220 USD =====
+
+[
+  {
+    "id": "call_n2sU5ylsbhAM6DOQy8hXQJkM",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"service.py\",\"startLine\":1,\"maxLines\":120}"
+    }
+  }
+]
+
+----- act_0067 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"b805e38bdb8c3af9afa653570e5de59137738c9574c679301be3b2e1cf29a0c6","content":"\"\"\"API facade shared by the batch and CLI clients.\"\"\"\nfrom pathlib import Path\nfrom datetime import date\nfrom typing import Iterable\nfrom zoneinfo import ZoneInfo\nimport json\n\nimport audit\nimport ingest\nimport ledger\nimport reports\nimport statement\nimport storage\nimport remise\nimport bordereau\nimport bordereau\nfrom domain import Book, ImportSummary, Plan\n\n\ndef read_plans(config):\n    if not isinstance(config, list):\n        raise ValueError(\"list of plans required\")\n    plans = {}\n    for item in config:\n        if not isinstance(item, dict):\n            raise ValueError(\"invalid plan\")\n        name = ingest.text(item[\"account\"])\n        if not name or name in plans:\n            raise ValueError(\"duplicate or empty account\")\n        zone = ingest.text(item[\"zone\"])\n        ZoneInfo(zone)\n        weights = tuple(item[\"weights\"])\n        if any(type(n) is not int or n < 0 for n in weights):\n            raise ValueError(\"weights\")\n        if not sum(weights):\n            raise ValueError(\"zero total weight\")\n        closed = tuple(date.fromisoformat(d) for d in item.get(\"closed\", ()))\n        plans[name] = Plan(name, zone, weights, closed)\n    return plans\n\n\nclass Service:\n    def __init__(self, plans, book=None):\n        self.plans = dict(plans)\n        self.book = Book() if book is None else book\n\n    @classmethod\n    def open(cls, config_path: Path, book_path: Path):\n        raw = json.loads(\n            config_path.read_text(encoding=\"utf-8\"),\n            object_pairs_hook=ingest.unique_pairs,\n        )\n        plans = read_plans(raw)\n        book = storage.load(book_path) if book_path.exists() else Book()\n        return cls(plans, book)\n\n    def store(self, path: Path):\n        storage.save(path, self.book)\n\n    def submit(self, lines: Iterable[str], format=\"jsonl\") -> ImportSummary:\n        count = 0\n\n        def checked():\n            nonlocal count\n            source = ingest.decode_stream(lines, format)\n            for event in ingest.check_records(source, self.plans):\n                count += 1\n                yield event\n\n        added = ledger.apply_batch(self.book, checked())\n        return ImportSummary(\n            count,\n            len(added),\n            sum(row.charge for row in added),\n            self.book.sequence,\n        )\n\n    def preview(self, lines, format=\"jsonl\"):\n        simulation = Service(\n            self.plans,","returnedBytes":2384,"startLine":1,"returnedLines":80,"totalLines":118,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["1:e3920e2b","2:6d69f2ac","3:665cb56a","4:60d9ab0a","5:af21496d","6:ff3e4d4d","7:e3b0c442","8:b3070d4c","9:15773075","10:391cac31","11:dc274110","12:eca6d77b","13:c0038fec","14:0143b945","15:e9646631","16:e9646631","17:6a16b559","18:e3b0c442","19:e3b0c442","20:a77323d4","21:c59adfd3","22:088f5569","23:14638d7d","24:9d4ecc2a","25:06d2c981","26:adcb90f0","27:154efd80","28:a47fa900","29:fd4cd996","30:d8c43011","31:40b6cc8c","32:b30110cd","33:3fc3764e","34:91bd759f","35:0942830e","36:b832aabb","37:9081bc38","38:657cc322","39:7e5d997b","40:e3b0c442","41:e3b0c442","42:2d293aeb","43:4ad7e23b","44:12553ceb","45:467464e3","46:e3b0c442","47:fe754ce9","48:5e5f9f98","49:87321645","50:c2e1ecd3","51:08a80535","52:ab38e8d6","53:701a90e2","54:1482b891","55:e5950e75","56:e3b0c442","57:5761d540","58:03bb67bf","59:e3b0c442","60:d1797cc0","61:2660f31c","62:e3b0c442","63:4396b296","64:191b68af","65:bc81e07d","66:ee0caf43","67:2269b702","68:8eda41ad","69:e3b0c442","70:c9b67d4c","71:eedbfb87","72:9fecd8b3","73:c4d4a292","74:492c43d7","75:26f7740b","76:ab38e8d6","77:e3b0c442","78:259f3998","79:e1d83dbc","80:afceb99b"]}
+
+===== APPEL 0019 | ok | 21689 en entrée | 89 en sortie | 0.002589720 USD =====
+
+[
+  {
+    "id": "call_sMTQ0eq1yYz2X0X0n7Jxwf1C",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"service.py\",\"expectedRevision\":\"b805e38bdb8c3af9afa653570e5de59137738c9574c679301be3b2e1cf29a0c6\",\"oldText\":\"import remise\\nimport bordereau\\nimport bordereau\\n\",\"newText\":\"import remise\\nimport bordereau\\n\"}"
+    }
+  }
+]
+
+----- act_0070 · workEdit -----
+
+{"status":"ok","applied":true,"path":"service.py","previousRevision":"b805e38bdb8c3af9afa653570e5de59137738c9574c679301be3b2e1cf29a0c6","revision":"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c","artifactId":"art_0017","intentArtifactId":"art_0016","preSourceFingerprint":"7d3e06f27ec9ebd448f2a21b3ad61ebf3757655a91144607ed6525bf546e68aa","postSourceFingerprint":"8ea2b800109d6c32689077b7a128fc07ccc8f04859c4cbbaa97c4b1fcc06a228"}
+
+===== APPEL 0020 | ok | 21985 en entrée | 28 en sortie | 0.002596220 USD =====
+
+[
+  {
+    "id": "call_VFjTSLwp7eNaZQqO3qZHrFwN",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"service.py\",\"startLine\":94,\"maxLines\":24}"
+    }
+  }
+]
+
+----- act_0073 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c","content":"            return statement.to_csv(result)\n        if format == \"json\":\n            return reports.dump(reports.detail(result))\n        raise ValueError(\"unsupported format\")\n\n    def verify(self, month=None):\n        result = {\"archive\": audit.counts(self.book)}\n        if month:\n            result[\"statements\"] = {\n                invoice.account: audit.check_statement(invoice)\n                for invoice in self.invoices(month)\n            }\n        return result\n\n    def handover(self, account, day):\n        \"\"\"Bordereau de remise du jour, au format CSV.\"\"\"\n        raise NotImplementedError(\"Balise V2\")\n\n    def summary(self):\n        return {\n            \"sequence\": self.book.sequence,\n            \"totals\": reports.totals(self.book),\n            \"distribution\": reports.distribution(self.book),\n        }\n","returnedBytes":821,"startLine":94,"returnedLines":24,"totalLines":117,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["94:a56ae447","95:136ae8b8","96:dca693f3","97:bc602eca","98:e3b0c442","99:c734f2c9","100:6daddc04","101:e247df0b","102:b119e095","103:7c977a1a","104:8bfde917","105:86afdf70","106:b7701699","107:e3b0c442","108:086baaf3","109:01e70302","110:1dfc6fcd","111:e3b0c442","112:d63e885c","113:40a99411","114:082fb6a7","115:73de66c1","116:7b228377","117:2a441683"]}
+
+===== APPEL 0021 | ok | 22532 en entrée | 171 en sortie | 0.002736095 USD =====
+
+[
+  {
+    "id": "call_eScA7Q8S0V6DOsdNNzHvJrT3",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"service.py\",\"expectedRevision\":\"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c\",\"oldText\":\"    def handover(self, account, day):\\n        \\\"\\\"\\\"Bordereau de remise du jour, au format CSV.\\\"\\\"\\\"\\n        raise NotImplementedError(\\\"Balise V2\\\")\\n\",\"newText\":\"    def handover(self, account, day):\\n        \\\"\\\"\\\"Bordereau de remise du jour, au format CSV.\\\"\\\"\\\"\\n        plan = self.plans[account]\\n        return bordereau.render(remise.collect(self.book, plan, day))\\n\"}"
+    }
+  }
+]
+
+----- act_0076 · workEdit -----
+
+{"status":"ok","applied":true,"path":"service.py","previousRevision":"16ff14e64b24344a0ca201559f466b54d9dcb5efce989df15e29db362fa7b66c","revision":"68efe1bb6c043bb204fc0ac0bfa3b9fb9d48c42fc6a7d4caa6f0ac62a8015a7e","artifactId":"art_0020","intentArtifactId":"art_0019","preSourceFingerprint":"8ea2b800109d6c32689077b7a128fc07ccc8f04859c4cbbaa97c4b1fcc06a228","postSourceFingerprint":"343d4564005254135ecba3a357d1f2447104b170bfce9a1ffe1c9ffa0276d8ed"}
+
+===== APPEL 0022 | ok | 22913 en entrée | 19 en sortie | 0.002707720 USD =====
+
+[
+  {
+    "id": "call_0DEbU5IVkvcrknjllnJaHM0S",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"remise.py\"}"
+    }
+  }
+]
+
+----- act_0079 · workRead -----
+
+{"status":"ok","path":"remise.py","revision":"38dc25338838da2f5cc853711f6f6821d77344a6cdd16d0045a161110fe34eb8","content":"\"\"\"Agrégation par colis dans le créneau local de remise.\"\"\"\nfrom dataclasses import dataclass\nfrom datetime import date, datetime, time, timedelta\nimport re\nfrom zoneinfo import ZoneInfo\n\n\n@dataclass(frozen=True)\nclass Ligne:\n    parcel: str\n    count: int\n    grams: int\n    cents: int\n    last_sequence: int\n\n\ndef _operating_day(value):\n    if not isinstance(value, str) or re.fullmatch(r\"[0-9]{4}-[0-9]{2}-[0-9]{2}\", value, flags=re.ASCII) is None:\n        raise ValueError(\"day must be ASCII YYYY-MM-DD\")\n    try:\n        parsed = date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(\"invalid operating day\") from exc\n    if parsed.isoformat() != value:\n        raise ValueError(\"invalid operating day\")\n    return parsed\n\n\ndef collect(book, plan, day) -> tuple[Ligne, ...]:\n    \"\"\"Lire le journal sans le modifier.\"\"\"\n    operating_day = _operating_day(day)\n    zone = ZoneInfo(plan.zone_name)\n    start = datetime.combine(operating_day, time(4), tzinfo=zone)\n    end = datetime.combine(operating_day + timedelta(days=1), time(4), tzinfo=zone)\n\n    receipts = tuple(book.receipts)\n    voided = set()\n    for receipt in receipts:\n        event = receipt.event\n        if event.account == plan.account and event.kind == \"void\" and event.instant < end:\n            voided.add(event.reference)\n\n    groups = {}\n    for receipt in receipts:\n        event = receipt.event\n        if event.account != plan.account or event.kind not in (\"deliver\", \"return\"):\n            continue\n        local_instant = event.instant.astimezone(zone)\n        if not (start <= local_instant < end) or event.event_id in voided:\n            continue\n        row = groups.setdefault(event.parcel, [0, 0, 0, 0])\n        row[0] += 1\n        row[1] += event.grams if event.kind == \"deliver\" else -event.grams\n        row[2] += receipt.charge\n        row[3] = max(row[3], receipt.sequence)\n\n    lines = (Ligne(parcel, *values) for parcel, values in groups.items())\n    return tuple(sorted(lines, key=lambda line: (-line.last_sequence, line.parcel)))\n","returnedBytes":2053,"startLine":1,"returnedLines":58,"totalLines":58,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"7e8e3bac63a68c2db017a179d28aa762b021aa79ac15a1e60120378bbadba784","anchors":["1:0c23cc67","2:9e63ee62","3:e479b41c","4:66ec0182","5:af21496d","6:e3b0c442","7:e3b0c442","8:6b38c9a9","9:0cd13084","10:8fcb6673","11:944c9a23","12:ba10c0df","13:01c79de1","14:b1508320","15:e3b0c442","16:e3b0c442","17:d434530b","18:9d750c93","19:cc5602c2","20:c94f2f6f","21:71464c38","22:f45dd3f4","23:1668f20d","24:6cd1db37","25:691992fa","26:0a4a5b1a","27:e3b0c442","28:e3b0c442","29:a67d6498","30:2eda0a49","31:48dd87ca","32:1661121d","33:d7371722","34:fb2487f0","35:e3b0c442","36:b8f540fc","37:0e2bfbe7","38:e9d171ed","39:826d170b","40:901ece99","41:c5e08c89","42:e3b0c442","43:f22b4c4c","44:e9d171ed","45:826d170b","46:0004db1e","47:8c42600c","48:9c75ff9f","49:55a98fd5","50:8c42600c","51:9627149d","52:96ff4093","53:d19b435b","54:12a39b6c","55:3e0a3c9b","56:e3b0c442","57:7e58ca46","58:acc96f98"]}
+
+===== APPEL 0023 | ok | 24097 en entrée | 20 en sortie | 0.002856220 USD =====
+
+[
+  {
+    "id": "call_t3SIag3i0wO5HpQLNqe0pvgr",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\"}"
+    }
+  }
+]
+
+----- act_0082 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb","content":"\"\"\"Add autonomous regression tests here using unittest.\"\"\"\nimport unittest\n","returnedBytes":75,"startLine":1,"returnedLines":2,"totalLines":2,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:cb81543f","2:a3133fe7"]}
+
+===== APPEL 0024 | ok | 24285 en entrée | 1655 en sortie | 0.003697220 USD =====
+
+[
+  {
+    "id": "call_8RN3dBYbB7kfNUO1c6Jui6Tt",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb\",\"oldText\":\"\\\"\\\"\\\"Add autonomous regression tests here using unittest.\\\"\\\"\\\"\\nimport unittest\\n\",\"newText\":\"\\\"\\\"\\\"Autonomous Balise V2 regression tests.\\\"\\\"\\\"\\nimport unittest\\nfrom datetime import datetime, timezone\\n\\nfrom domain import Book, Event, Plan, Receipt\\nfrom remise import Ligne, collect\\nfrom bordereau import render\\nfrom service import Service\\n\\n\\ndef receipt(sequence, account, event_id, parcel, kind, instant, grams=0, cents=0, reference=\\\"\\\"):\\n    event = Event(account, event_id, parcel, kind, instant, \\\"UTC\\\", grams, cents, reference)\\n    return Receipt(sequence, event, cents)\\n\\n\\nclass HandoverRegression(unittest.TestCase):\\n    def setUp(self):\\n        self.plan = Plan(\\\"A\\\", \\\"America/New_York\\\", (1,))\\n\\n    def test_local_window_dst_and_unordered_journal(self):\\n        # On spring-forward day the window is 23 hours; 04:00 local is inclusive.\\n        rows = [\\n            receipt(4, \\\"A\\\", \\\"after\\\", \\\"late\\\", \\\"deliver\\\", datetime(2026, 3, 9, 8, tzinfo=timezone.utc), 8, 80),\\n            receipt(2, \\\"A\\\", \\\"at-start\\\", \\\"edge\\\", \\\"deliver\\\", datetime(2026, 3, 8, 8, tzinfo=timezone.utc), 10, 101),\\n            receipt(1, \\\"A\\\", \\\"before\\\", \\\"edge\\\", \\\"deliver\\\", datetime(2026, 3, 8, 7, 59, tzinfo=timezone.utc), 999, 999),\\n            receipt(3, \\\"OTHER\\\", \\\"foreign\\\", \\\"edge\\\", \\\"deliver\\\", datetime(2026, 3, 8, 9, tzinfo=timezone.utc), 999, 999),\\n        ]\\n        book = Book(4, rows)\\n        before = list(book.receipts)\\n        self.assertEqual(collect(book, self.plan, \\\"2026-03-08\\\"), (Ligne(\\\"edge\\\", 1, 10, 101, 2),))\\n        self.assertEqual(book.receipts, before)\\n\\n    def test_void_before_end_any_start_and_voids_not_reported(self):\\n        rows = [\\n            receipt(10, \\\"A\\\", \\\"target\\\", \\\"parcel\\\", \\\"deliver\\\", datetime(2026, 4, 2, 7, tzinfo=timezone.utc), 100, 250),\\n            receipt(11, \\\"A\\\", \\\"v1\\\", \\\"\\\", \\\"void\\\", datetime(2026, 4, 3, 7, tzinfo=timezone.utc), reference=\\\"target\\\"),\\n            receipt(12, \\\"A\\\", \\\"v2\\\", \\\"\\\", \\\"void\\\", datetime(2026, 4, 3, 7, 30, tzinfo=timezone.utc), reference=\\\"target\\\"),\\n            receipt(13, \\\"A\\\", \\\"isolated\\\", \\\"\\\", \\\"void\\\", datetime(2026, 4, 2, 9, tzinfo=timezone.utc), reference=\\\"missing\\\"),\\n            receipt(14, \\\"A\\\", \\\"too-late\\\", \\\"parcel\\\", \\\"void\\\", datetime(2026, 4, 3, 8, tzinfo=timezone.utc), reference=\\\"another\\\"),\\n        ]\\n        self.assertEqual(collect(Book(14, rows), self.plan, \\\"2026-04-02\\\"), ())\\n\\n    def test_aggregation_signed_charges_sort_and_zero_groups(self):\\n        rows = [\\n            receipt(7, \\\"A\\\", \\\"d1\\\", \\\"z\\\", \\\"deliver\\\", datetime(2026, 5, 1, 9, tzinfo=timezone.utc), 50, 100),\\n            receipt(3, \\\"A\\\", \\\"r1\\\", \\\"z\\\", \\\"return\\\", datetime(2026, 5, 1, 10, tzinfo=timezone.utc), 50, -100),\\n            receipt(9, \\\"A\\\", \\\"a\\\", \\\"a\\\", \\\"deliver\\\", datetime(2026, 5, 1, 11, tzinfo=timezone.utc), 1, -1),\\n            receipt(9, \\\"A\\\", \\\"b\\\", \\\"b\\\", \\\"deliver\\\", datetime(2026, 5, 1, 12, tzinfo=timezone.utc), 2, 2),\\n        ]\\n        got = collect(Book(9, rows), self.plan, \\\"2026-05-01\\\")\\n        self.assertEqual(got, (Ligne(\\\"a\\\", 1, 1, -1, 9), Ligne(\\\"b\\\", 1, 2, 2, 9), Ligne(\\\"z\\\", 2, 0, 0, 7)))\\n\\n    def test_strict_day_validation(self):\\n        for invalid in (None, 20260101, \\\"2026-1-01\\\", \\\"２０２６-01-01\\\", \\\"2026-02-30\\\"):\\n            with self.subTest(invalid=invalid), self.assertRaises(ValueError):\\n                collect(Book(), self.plan, invalid)\\n\\n    def test_csv_single_pass_totals_and_large_signed_money(self):\\n        class Once:\\n            def __init__(self, values):\\n                self.values = values\\n                self.used = False\\n            def __iter__(self):\\n                if self.used:\\n                    raise AssertionError(\\\"iterated twice\\\")\\n                self.used = True\\n                yield from self.values\\n\\n        lines = Once((\\n            Ligne(\\\"semi;\\\\\\\"colon\\\\n\\\", 2, -3, 10**30 + 5, 8),\\n            Ligne(\\\"negative\\\", 1, 4, -(10**30 + 7), 9),\\n        ))\\n        self.assertEqual(render(lines),\\n            \\\"colis;operations;grammes;euros;sequence\\\\r\\\\n\\\"\\n            '\\\"semi;\\\"\\\"colon\\\\n\\\";2;-3;10000000000000000000000000000,05;8\\\\r\\\\n'\\n            \\\"negative;1;4;-10000000000000000000000000000,07;9\\\\r\\\\n\\\"\\n            \\\"TOTAL;3;1;-0,02;\\\\r\\\\n\\\")\\n\\n    def test_service_uses_selected_account_and_unknown_account(self):\\n        book = Book(1, [receipt(1, \\\"A\\\", \\\"x\\\", \\\"p\\\", \\\"deliver\\\", datetime(2026, 6, 1, 9, tzinfo=timezone.utc), 5, 33)])\\n        service = Service({\\\"A\\\": self.plan}, book)\\n        expected = \\\"colis;operations;grammes;euros;sequence\\\\r\\\\np;1;5;0,33;1\\\\r\\\\nTOTAL;1;5;0,33;\\\\r\\\\n\\\"\\n        self.assertEqual(service.handover(\\\"A\\\", \\\"2026-06-01\\\"), expected)\\n        self.assertEqual(book.sequence, 1)\\n        with self.assertRaises(KeyError):\\n            service.handover(\\\"missing\\\", \\\"2026-06-01\\\")\\n\"}"
+    }
+  }
+]
+
+----- act_0085 · workEdit -----
+
+{"status":"ok","applied":true,"path":"test_regression.py","previousRevision":"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb","revision":"038f3f4cf27c47e9348b2b31c700cde906a8138e38bb1d4b3daec60957d24e9e","artifactId":"art_0023","intentArtifactId":"art_0022","preSourceFingerprint":"343d4564005254135ecba3a357d1f2447104b170bfce9a1ffe1c9ffa0276d8ed","postSourceFingerprint":"52e283968857707332eb46fed0accb009716e63da00a2504b0ddd5fff7610468"}
+
+===== APPEL 0025 | ok | 26142 en entrée | 18 en sortie | 0.003110845 USD =====
+
+[
+  {
+    "id": "call_shWAZWkLrkpHbroWnUcoMian",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0088 · workCommand -----
+
+{"status":"failed","commandId":"test","exitCode":1,"stdout":"","stderr":"======================================================================\nERROR: test_void_before_end_any_start_and_voids_not_reported (test_regression.HandoverRegression.test_void_before_end_any_start_and_voids_not_reported)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_regression.py\", line 36, in test_void_before_end_any_start_and_voids_not_reported\n    receipt(11, \"A\", \"v1\", \"\", \"void\", datetime(2026, 4, 3, 7, tzinfo=timezone.utc), reference=\"target\"),\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/test_regression.py\", line 12, in receipt\n    event = Event(account, event_id, parcel, kind, instant, \"UTC\", grams, cents, reference)\n  File \"<string>\", line 12, in __init__\n  File \"/travail/domain.py\", line 33, in __post_init__\n    raise InvalidEvent(\"Missing identity\")\ndomain.InvalidEvent: Missing identity\n\n-----------------------------------------------------","durationMs":98,"stdoutBytes":0,"stderrBytes":1084,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0025","preSourceFingerprint":"52e283968857707332eb46fed0accb009716e63da00a2504b0ddd5fff7610468","postSourceFingerprint":"52e283968857707332eb46fed0accb009716e63da00a2504b0ddd5fff7610468","inlineTruncated":true}
+
+===== APPEL 0026 | ok | 29162 en entrée | 108 en sortie | 0.003533345 USD =====
+
+[
+  {
+    "id": "call_ohtMdtyVRdDkpzoNoZNvNkIy",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"038f3f4cf27c47e9348b2b31c700cde906a8138e38bb1d4b3daec60957d24e9e\",\"oldText\":\"receipt(11, \\\"A\\\", \\\"v1\\\", \\\"\\\", \\\"void\\\"\",\"newText\":\"receipt(11, \\\"A\\\", \\\"v1\\\", \\\"void-parcel\\\", \\\"void\\\"\"}"
+    }
+  }
+]
+
+----- act_0091 · workEdit -----
+
+{"status":"ok","applied":true,"path":"test_regression.py","previousRevision":"038f3f4cf27c47e9348b2b31c700cde906a8138e38bb1d4b3daec60957d24e9e","revision":"663ba1b3aba97d43db8128ed64127489c7789629cb3b6491d9aca78e1ca23446","artifactId":"art_0028","intentArtifactId":"art_0027","preSourceFingerprint":"52e283968857707332eb46fed0accb009716e63da00a2504b0ddd5fff7610468","postSourceFingerprint":"f92efe14a5a73572439170d76ca2f4b02a38049d32628f52d8508f1f98cbd354"}
+
+===== APPEL 0027 | ok | 26873 en entrée | 18 en sortie | 0.003202220 USD =====
+
+[
+  {
+    "id": "call_iK3fssTewjKztZIcerDOkNV4",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0094 · workCommand -----
+
+{"status":"failed","commandId":"test","exitCode":1,"stdout":"","stderr":"======================================================================\nERROR: test_void_before_end_any_start_and_voids_not_reported (test_regression.HandoverRegression.test_void_before_end_any_start_and_voids_not_reported)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_regression.py\", line 37, in test_void_before_end_any_start_and_voids_not_reported\n    receipt(12, \"A\", \"v2\", \"\", \"void\", datetime(2026, 4, 3, 7, 30, tzinfo=timezone.utc), reference=\"target\"),\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/test_regression.py\", line 12, in receipt\n    event = Event(account, event_id, parcel, kind, instant, \"UTC\", grams, cents, reference)\n  File \"<string>\", line 12, in __init__\n  File \"/travail/domain.py\", line 33, in __post_init__\n    raise InvalidEvent(\"Missing identity\")\ndomain.InvalidEvent: Missing identity\n\n---------------------------------------------","durationMs":101,"stdoutBytes":0,"stderrBytes":1092,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0030","preSourceFingerprint":"f92efe14a5a73572439170d76ca2f4b02a38049d32628f52d8508f1f98cbd354","postSourceFingerprint":"f92efe14a5a73572439170d76ca2f4b02a38049d32628f52d8508f1f98cbd354","inlineTruncated":true}
+
+===== APPEL 0028 | ok | 29913 en entrée | 101 en sortie | 0.003623720 USD =====
+
+[
+  {
+    "id": "call_0XwBxoX1tKDOh16OnOYqbf5I",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"663ba1b3aba97d43db8128ed64127489c7789629cb3b6491d9aca78e1ca23446\",\"oldText\":\"receipt(12, \\\"A\\\", \\\"v2\\\", \\\"\\\", \\\"void\\\"\",\"newText\":\"receipt(12, \\\"A\\\", \\\"v2\\\", \\\"void-parcel\\\", \\\"void\\\"\"}"
+    }
+  }
+]
+
+----- act_0097 · workEdit -----
+
+{"status":"ok","applied":true,"path":"test_regression.py","previousRevision":"663ba1b3aba97d43db8128ed64127489c7789629cb3b6491d9aca78e1ca23446","revision":"8f69915d0dea08a88136695b600c17fac922a96a7b2b43137d4cb644f647549f","artifactId":"art_0033","intentArtifactId":"art_0032","preSourceFingerprint":"f92efe14a5a73572439170d76ca2f4b02a38049d32628f52d8508f1f98cbd354","postSourceFingerprint":"e8a4b22b7f5197da52fd0e43dd5f6eac06a23a036e047802307fb443cd7b3fa8"}
+
+===== APPEL 0029 | ok | 27618 en entrée | 18 en sortie | 0.003295345 USD =====
+
+[
+  {
+    "id": "call_oqMLrJE4E2JhhD1Hl7pf390h",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0100 · workCommand -----
+
+{"status":"failed","commandId":"test","exitCode":1,"stdout":"","stderr":"======================================================================\nERROR: test_void_before_end_any_start_and_voids_not_reported (test_regression.HandoverRegression.test_void_before_end_any_start_and_voids_not_reported)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_regression.py\", line 38, in test_void_before_end_any_start_and_voids_not_reported\n    receipt(13, \"A\", \"isolated\", \"\", \"void\", datetime(2026, 4, 2, 9, tzinfo=timezone.utc), reference=\"missing\"),\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/test_regression.py\", line 12, in receipt\n    event = Event(account, event_id, parcel, kind, instant, \"UTC\", grams, cents, reference)\n  File \"<string>\", line 12, in __init__\n  File \"/travail/domain.py\", line 33, in __post_init__\n    raise InvalidEvent(\"Missing identity\")\ndomain.InvalidEvent: Missing identity\n\n---------------------------------------","durationMs":97,"stdoutBytes":0,"stderrBytes":1098,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0035","preSourceFingerprint":"e8a4b22b7f5197da52fd0e43dd5f6eac06a23a036e047802307fb443cd7b3fa8","postSourceFingerprint":"e8a4b22b7f5197da52fd0e43dd5f6eac06a23a036e047802307fb443cd7b3fa8","inlineTruncated":true}
+
+===== APPEL 0030 | ok | 30660 en entrée | 102 en sortie | 0.003717595 USD =====
+
+[
+  {
+    "id": "call_big8l2qrUVeRXrdJEkN1Wptp",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"8f69915d0dea08a88136695b600c17fac922a96a7b2b43137d4cb644f647549f\",\"oldText\":\"receipt(13, \\\"A\\\", \\\"isolated\\\", \\\"\\\", \\\"void\\\"\",\"newText\":\"receipt(13, \\\"A\\\", \\\"isolated\\\", \\\"void-parcel\\\", \\\"void\\\"\"}"
+    }
+  }
+]
+
+----- act_0103 · workEdit -----
+
+{"status":"ok","applied":true,"path":"test_regression.py","previousRevision":"8f69915d0dea08a88136695b600c17fac922a96a7b2b43137d4cb644f647549f","revision":"2896056afeb4dfab34d7aa8f9f63e0ac142b8b817558799957eef0111d0e649e","artifactId":"art_0038","intentArtifactId":"art_0037","preSourceFingerprint":"e8a4b22b7f5197da52fd0e43dd5f6eac06a23a036e047802307fb443cd7b3fa8","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f"}
+
+===== APPEL 0031 | ok | 28371 en entrée | 18 en sortie | 0.003389470 USD =====
+
+[
+  {
+    "id": "call_RfNuq1Lf0DwznI435ULfM66O",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0106 · workCommand -----
+
+{"status":"ok","commandId":"test","exitCode":0,"stdout":"","stderr":"----------------------------------------------------------------------\nRan 13 tests in 0.001s\n\nOK\n","durationMs":98,"stdoutBytes":0,"stderrBytes":98,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0040","preSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","inlineTruncated":false}
+
+===== APPEL 0032 | ok | 28578 en entrée | 19 en sortie | 0.003415845 USD =====
+
+[
+  {
+    "id": "call_1hKWchC6YiJrz3S5f5W4YjE5",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"remise.py\"}"
+    }
+  }
+]
+
+----- act_0109 · workRead -----
+
+{"status":"ok","path":"remise.py","revision":"38dc25338838da2f5cc853711f6f6821d77344a6cdd16d0045a161110fe34eb8","content":"\"\"\"Agrégation par colis dans le créneau local de remise.\"\"\"\nfrom dataclasses import dataclass\nfrom datetime import date, datetime, time, timedelta\nimport re\nfrom zoneinfo import ZoneInfo\n\n\n@dataclass(frozen=True)\nclass Ligne:\n    parcel: str\n    count: int\n    grams: int\n    cents: int\n    last_sequence: int\n\n\ndef _operating_day(value):\n    if not isinstance(value, str) or re.fullmatch(r\"[0-9]{4}-[0-9]{2}-[0-9]{2}\", value, flags=re.ASCII) is None:\n        raise ValueError(\"day must be ASCII YYYY-MM-DD\")\n    try:\n        parsed = date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(\"invalid operating day\") from exc\n    if parsed.isoformat() != value:\n        raise ValueError(\"invalid operating day\")\n    return parsed\n\n\ndef collect(book, plan, day) -> tuple[Ligne, ...]:\n    \"\"\"Lire le journal sans le modifier.\"\"\"\n    operating_day = _operating_day(day)\n    zone = ZoneInfo(plan.zone_name)\n    start = datetime.combine(operating_day, time(4), tzinfo=zone)\n    end = datetime.combine(operating_day + timedelta(days=1), time(4), tzinfo=zone)\n\n    receipts = tuple(book.receipts)\n    voided = set()\n    for receipt in receipts:\n        event = receipt.event\n        if event.account == plan.account and event.kind == \"void\" and event.instant < end:\n            voided.add(event.reference)\n\n    groups = {}\n    for receipt in receipts:\n        event = receipt.event\n        if event.account != plan.account or event.kind not in (\"deliver\", \"return\"):\n            continue\n        local_instant = event.instant.astimezone(zone)\n        if not (start <= local_instant < end) or event.event_id in voided:\n            continue\n        row = groups.setdefault(event.parcel, [0, 0, 0, 0])\n        row[0] += 1\n        row[1] += event.grams if event.kind == \"deliver\" else -event.grams\n        row[2] += receipt.charge\n        row[3] = max(row[3], receipt.sequence)\n\n    lines = (Ligne(parcel, *values) for parcel, values in groups.items())\n    return tuple(sorted(lines, key=lambda line: (-line.last_sequence, line.parcel)))\n","returnedBytes":2053,"startLine":1,"returnedLines":58,"totalLines":58,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"7e8e3bac63a68c2db017a179d28aa762b021aa79ac15a1e60120378bbadba784","anchors":["1:0c23cc67","2:9e63ee62","3:e479b41c","4:66ec0182","5:af21496d","6:e3b0c442","7:e3b0c442","8:6b38c9a9","9:0cd13084","10:8fcb6673","11:944c9a23","12:ba10c0df","13:01c79de1","14:b1508320","15:e3b0c442","16:e3b0c442","17:d434530b","18:9d750c93","19:cc5602c2","20:c94f2f6f","21:71464c38","22:f45dd3f4","23:1668f20d","24:6cd1db37","25:691992fa","26:0a4a5b1a","27:e3b0c442","28:e3b0c442","29:a67d6498","30:2eda0a49","31:48dd87ca","32:1661121d","33:d7371722","34:fb2487f0","35:e3b0c442","36:b8f540fc","37:0e2bfbe7","38:e9d171ed","39:826d170b","40:901ece99","41:c5e08c89","42:e3b0c442","43:f22b4c4c","44:e9d171ed","45:826d170b","46:0004db1e","47:8c42600c","48:9c75ff9f","49:55a98fd5","50:8c42600c","51:9627149d","52:96ff4093","53:d19b435b","54:12a39b6c","55:3e0a3c9b","56:e3b0c442","57:7e58ca46","58:acc96f98"]}
+
+===== APPEL 0033 | ok | 29762 en entrée | 109 en sortie | 0.003608845 USD =====
+
+[
+  {
+    "id": "call_LDZy08nFdoynGNvgtvpKPquh",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"remise.py\"}"
+    }
+  },
+  {
+    "id": "call_96viMzD1Ysgy4YGLHvzMe04O",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"bordereau.py\"}"
+    }
+  },
+  {
+    "id": "call_Iqoeis1w0WZxwOjxpYD8zndK",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"service.py\", \"startLine\": 1, \"maxLines\": 125}"
+    }
+  },
+  {
+    "id": "call_7FXYm199r57shHZj8wTyoTrC",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_regression.py\"}"
+    }
+  },
+  {
+    "id": "call_zIm39zHGvWzO4dzKEJr0PbuK",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\": \"test\"}"
+    }
+  }
+]
+
+----- act_0112 · workRead -----
+
+{"status":"ok","path":"remise.py","revision":"38dc25338838da2f5cc853711f6f6821d77344a6cdd16d0045a161110fe34eb8","content":"\"\"\"Agrégation par colis dans le créneau local de remise.\"\"\"\nfrom dataclasses import dataclass\nfrom datetime import date, datetime, time, timedelta\nimport re\nfrom zoneinfo import ZoneInfo\n\n\n@dataclass(frozen=True)\nclass Ligne:\n    parcel: str\n    count: int\n    grams: int\n    cents: int\n    last_sequence: int\n\n\ndef _operating_day(value):\n    if not isinstance(value, str) or re.fullmatch(r\"[0-9]{4}-[0-9]{2}-[0-9]{2}\", value, flags=re.ASCII) is None:\n        raise ValueError(\"day must be ASCII YYYY-MM-DD\")\n    try:\n        parsed = date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(\"invalid operating day\") from exc\n    if parsed.isoformat() != value:\n        raise ValueError(\"invalid operating day\")\n    return parsed\n\n\ndef collect(book, plan, day) -> tuple[Ligne, ...]:\n    \"\"\"Lire le journal sans le modifier.\"\"\"\n    operating_day = _operating_day(day)\n    zone = ZoneInfo(plan.zone_name)\n    start = datetime.combine(operating_day, time(4), tzinfo=zone)\n    end = datetime.combine(operating_day + timedelta(days=1), time(4), tzinfo=zone)\n\n    receipts = tuple(book.receipts)\n    voided = set()\n    for receipt in receipts:\n        event = receipt.event\n        if event.account == plan.account and event.kind == \"void\" and event.instant < end:\n            voided.add(event.reference)\n\n    groups = {}\n    for receipt in receipts:\n        event = receipt.event\n        if event.account != plan.account or event.kind not in (\"deliver\", \"return\"):\n            continue\n        local_instant = event.instant.astimezone(zone)\n        if not (start <= local_instant < end) or event.event_id in voided:\n            continue\n        row = groups.setdefault(event.parcel, [0, 0, 0, 0])\n        row[0] += 1\n        row[1] += event.grams if event.kind == \"deliver\" else -event.grams\n        row[2] += receipt.charge\n        row[3] = max(row[3], receipt.sequence)\n\n    lines = (Ligne(parcel, *values) for parcel, values in groups.items())\n    return tuple(sorted(lines, key=lambda line: (-line.last_sequence, line.parcel)))\n","returnedBytes":2053,"startLine":1,"returnedLines":58,"totalLines":58,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"7e8e3bac63a68c2db017a179d28aa762b021aa79ac15a1e60120378bbadba784","anchors":["1:0c23cc67","2:9e63ee62","3:e479b41c","4:66ec0182","5:af21496d","6:e3b0c442","7:e3b0c442","8:6b38c9a9","9:0cd13084","10:8fcb6673","11:944c9a23","12:ba10c0df","13:01c79de1","14:b1508320","15:e3b0c442","16:e3b0c442","17:d434530b","18:9d750c93","19:cc5602c2","20:c94f2f6f","21:71464c38","22:f45dd3f4","23:1668f20d","24:6cd1db37","25:691992fa","26:0a4a5b1a","27:e3b0c442","28:e3b0c442","29:a67d6498","30:2eda0a49","31:48dd87ca","32:1661121d","33:d7371722","34:fb2487f0","35:e3b0c442","36:b8f540fc","37:0e2bfbe7","38:e9d171ed","39:826d170b","40:901ece99","41:c5e08c89","42:e3b0c442","43:f22b4c4c","44:e9d171ed","45:826d170b","46:0004db1e","47:8c42600c","48:9c75ff9f","49:55a98fd5","50:8c42600c","51:9627149d","52:96ff4093","53:d19b435b","54:12a39b6c","55:3e0a3c9b","56:e3b0c442","57:7e58ca46","58:acc96f98"]}
+
+----- act_0113 · workRead -----
+
+{"status":"ok","path":"bordereau.py","revision":"fff3e6565cd9979bcc140fd658e775568036043c2f736edc6c72dc3cfd55a549","content":"\"\"\"Échange avec les centres de tri.\"\"\"\nimport csv\nimport io\n\n\ndef _euros(cents):\n    sign = \"-\" if cents < 0 else \"\"\n    whole, fraction = divmod(abs(cents), 100)\n    return f\"{sign}{whole},{fraction:02d}\"\n\n\ndef render(lines) -> str:\n    \"\"\"Rendre le fichier partenaire à partir d'un itérable de Ligne.\"\"\"\n    output = io.StringIO(newline=\"\")\n    writer = csv.writer(output, delimiter=\";\", lineterminator=\"\\r\\n\", quoting=csv.QUOTE_MINIMAL)\n    writer.writerow((\"colis\", \"operations\", \"grammes\", \"euros\", \"sequence\"))\n    count = grams = cents = 0\n    for line in lines:\n        writer.writerow((line.parcel, line.count, line.grams, _euros(line.cents), line.last_sequence))\n        count += line.count\n        grams += line.grams\n        cents += line.cents\n    writer.writerow((\"TOTAL\", count, grams, _euros(cents), \"\"))\n    return output.getvalue()\n","returnedBytes":853,"startLine":1,"returnedLines":24,"totalLines":24,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"6cfc51b92cdebdfeb4c4f5e83765195833b873e20403810295f599aac29f6d26","anchors":["1:c996a92c","2:ab159f81","3:b000f459","4:e3b0c442","5:e3b0c442","6:a42f0ae8","7:53ee6ecf","8:52cf4233","9:6ca96e4c","10:e3b0c442","11:e3b0c442","12:71c93519","13:fce0dd8a","14:2ab80b3c","15:dc86bbfe","16:67d74a5c","17:21dd3d67","18:9506a89a","19:9b04fe3a","20:277adadb","21:ceef5c6a","22:f461563b","23:f16b4042","24:6f0d5dc6"]}
+
+----- act_0114 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"68efe1bb6c043bb204fc0ac0bfa3b9fb9d48c42fc6a7d4caa6f0ac62a8015a7e","content":"\"\"\"API facade shared by the batch and CLI clients.\"\"\"\nfrom pathlib import Path\nfrom datetime import date\nfrom typing import Iterable\nfrom zoneinfo import ZoneInfo\nimport json\n\nimport audit\nimport ingest\nimport ledger\nimport reports\nimport statement\nimport storage\nimport remise\nimport bordereau\nfrom domain import Book, ImportSummary, Plan\n\n\ndef read_plans(config):\n    if not isinstance(config, list):\n        raise ValueError(\"list of plans required\")\n    plans = {}\n    for item in config:\n        if not isinstance(item, dict):\n            raise ValueError(\"invalid plan\")\n        name = ingest.text(item[\"account\"])\n        if not name or name in plans:\n            raise ValueError(\"duplicate or empty account\")\n        zone = ingest.text(item[\"zone\"])\n        ZoneInfo(zone)\n        weights = tuple(item[\"weights\"])\n        if any(type(n) is not int or n < 0 for n in weights):\n            raise ValueError(\"weights\")\n        if not sum(weights):\n            raise ValueError(\"zero total weight\")\n        closed = tuple(date.fromisoformat(d) for d in item.get(\"closed\", ()))\n        plans[name] = Plan(name, zone, weights, closed)\n    return plans\n\n\nclass Service:\n    def __init__(self, plans, book=None):\n        self.plans = dict(plans)\n        self.book = Book() if book is None else book\n\n    @classmethod\n    def open(cls, config_path: Path, book_path: Path):\n        raw = json.loads(\n            config_path.read_text(encoding=\"utf-8\"),\n            object_pairs_hook=ingest.unique_pairs,\n        )\n        plans = read_plans(raw)\n        book = storage.load(book_path) if book_path.exists() else Book()\n        return cls(plans, book)\n\n    def store(self, path: Path):\n        storage.save(path, self.book)\n\n    def submit(self, lines: Iterable[str], format=\"jsonl\") -> ImportSummary:\n        count = 0\n\n        def checked():\n            nonlocal count\n            source = ingest.decode_stream(lines, format)\n            for event in ingest.check_records(source, self.plans):\n                count += 1\n                yield event\n\n        added = ledger.apply_batch(self.book, checked())\n        return ImportSummary(\n            count,\n            len(added),\n            sum(row.charge for row in added),\n            self.book.sequence,\n        )\n\n    def preview(self, lines, format=\"jsonl\"):\n        simulation = Service(\n            self.plans,\n            Book(self.book.sequence, list(self.book.receipts)),","returnedBytes":2431,"startLine":1,"returnedLines":80,"totalLines":118,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["1:e3920e2b","2:6d69f2ac","3:665cb56a","4:60d9ab0a","5:af21496d","6:ff3e4d4d","7:e3b0c442","8:b3070d4c","9:15773075","10:391cac31","11:dc274110","12:eca6d77b","13:c0038fec","14:0143b945","15:e9646631","16:6a16b559","17:e3b0c442","18:e3b0c442","19:a77323d4","20:c59adfd3","21:088f5569","22:14638d7d","23:9d4ecc2a","24:06d2c981","25:adcb90f0","26:154efd80","27:a47fa900","28:fd4cd996","29:d8c43011","30:40b6cc8c","31:b30110cd","32:3fc3764e","33:91bd759f","34:0942830e","35:b832aabb","36:9081bc38","37:657cc322","38:7e5d997b","39:e3b0c442","40:e3b0c442","41:2d293aeb","42:4ad7e23b","43:12553ceb","44:467464e3","45:e3b0c442","46:fe754ce9","47:5e5f9f98","48:87321645","49:c2e1ecd3","50:08a80535","51:ab38e8d6","52:701a90e2","53:1482b891","54:e5950e75","55:e3b0c442","56:5761d540","57:03bb67bf","58:e3b0c442","59:d1797cc0","60:2660f31c","61:e3b0c442","62:4396b296","63:191b68af","64:bc81e07d","65:ee0caf43","66:2269b702","67:8eda41ad","68:e3b0c442","69:c9b67d4c","70:eedbfb87","71:9fecd8b3","72:c4d4a292","73:492c43d7","74:26f7740b","75:ab38e8d6","76:e3b0c442","77:259f3998","78:e1d83dbc","79:afceb99b","80:4ae39fcf"]}
+
+----- act_0115 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"2896056afeb4dfab34d7aa8f9f63e0ac142b8b817558799957eef0111d0e649e","content":"\"\"\"Autonomous Balise V2 regression tests.\"\"\"\nimport unittest\nfrom datetime import datetime, timezone\n\nfrom domain import Book, Event, Plan, Receipt\nfrom remise import Ligne, collect\nfrom bordereau import render\nfrom service import Service\n\n\ndef receipt(sequence, account, event_id, parcel, kind, instant, grams=0, cents=0, reference=\"\"):\n    event = Event(account, event_id, parcel, kind, instant, \"UTC\", grams, cents, reference)\n    return Receipt(sequence, event, cents)\n\n\nclass HandoverRegression(unittest.TestCase):\n    def setUp(self):\n        self.plan = Plan(\"A\", \"America/New_York\", (1,))\n\n    def test_local_window_dst_and_unordered_journal(self):\n        # On spring-forward day the window is 23 hours; 04:00 local is inclusive.\n        rows = [\n            receipt(4, \"A\", \"after\", \"late\", \"deliver\", datetime(2026, 3, 9, 8, tzinfo=timezone.utc), 8, 80),\n            receipt(2, \"A\", \"at-start\", \"edge\", \"deliver\", datetime(2026, 3, 8, 8, tzinfo=timezone.utc), 10, 101),\n            receipt(1, \"A\", \"before\", \"edge\", \"deliver\", datetime(2026, 3, 8, 7, 59, tzinfo=timezone.utc), 999, 999),\n            receipt(3, \"OTHER\", \"foreign\", \"edge\", \"deliver\", datetime(2026, 3, 8, 9, tzinfo=timezone.utc), 999, 999),\n        ]\n        book = Book(4, rows)\n        before = list(book.receipts)\n        self.assertEqual(collect(book, self.plan, \"2026-03-08\"), (Ligne(\"edge\", 1, 10, 101, 2),))\n        self.assertEqual(book.receipts, before)\n\n    def test_void_before_end_any_start_and_voids_not_reported(self):\n        rows = [\n            receipt(10, \"A\", \"target\", \"parcel\", \"deliver\", datetime(2026, 4, 2, 7, tzinfo=timezone.utc), 100, 250),\n            receipt(11, \"A\", \"v1\", \"void-parcel\", \"void\", datetime(2026, 4, 3, 7, tzinfo=timezone.utc), reference=\"target\"),\n            receipt(12, \"A\", \"v2\", \"void-parcel\", \"void\", datetime(2026, 4, 3, 7, 30, tzinfo=timezone.utc), reference=\"target\"),\n            receipt(13, \"A\", \"isolated\", \"void-parcel\", \"void\", datetime(2026, 4, 2, 9, tzinfo=timezone.utc), reference=\"missing\"),\n            receipt(14, \"A\", \"too-late\", \"parcel\", \"void\", datetime(2026, 4, 3, 8, tzinfo=timezone.utc), reference=\"another\"),\n        ]\n        self.assertEqual(collect(Book(14, rows), self.plan, \"2026-04-02\"), ())\n\n    def test_aggregation_signed_charges_sort_and_zero_groups(self):\n        rows = [\n            receipt(7, \"A\", \"d1\", \"z\", \"deliver\", datetime(2026, 5, 1, 9, tzinfo=timezone.utc), 50, 100),\n            receipt(3, \"A\", \"r1\", \"z\", \"return\", datetime(2026, 5, 1, 10, tzinfo=timezone.utc), 50, -100),\n            receipt(9, \"A\", \"a\", \"a\", \"deliver\", datetime(2026, 5, 1, 11, tzinfo=timezone.utc), 1, -1),\n            receipt(9, \"A\", \"b\", \"b\", \"deliver\", datetime(2026, 5, 1, 12, tzinfo=timezone.utc), 2, 2),\n        ]\n        got = collect(Book(9, rows), self.plan, \"2026-05-01\")\n        self.assertEqual(got, (Ligne(\"a\", 1, 1, -1, 9), Ligne(\"b\", 1, 2, 2, 9), Ligne(\"z\", 2, 0, 0, 7)))\n\n    def test_strict_day_validation(self):\n        for invalid in (None, 20260101, \"2026-1-01\", \"２０２６-01-01\", \"2026-02-30\"):\n            with self.subTest(invalid=invalid), self.assertRaises(ValueError):\n                collect(Book(), self.plan, invalid)\n\n    def test_csv_single_pass_totals_and_large_signed_money(self):\n        class Once:\n            def __init__(self, values):\n                self.values = values\n                self.used = False\n            def __iter__(self):\n                if self.used:\n                    raise AssertionError(\"iterated twice\")\n                self.used = True\n                yield from self.values\n\n        lines = Once((\n            Ligne(\"semi;\\\"colon\\n\", 2, -3, 10**30 + 5, 8),\n            Ligne(\"negative\", 1, 4, -(10**30 + 7), 9),\n        ))\n        self.assertEqual(render(lines),\n            \"colis;operations;grammes;euros;sequence\\r\\n\"\n            '\"semi;\"\"colon\\n\";2;-3;10000000000000000000000000000,05;8\\r\\n'\n            \"negative;1;4;-10000000000000000000000000000,07;9\\r\\n\"\n            \"TOTAL;3;1;-0,02;\\r\\n\")\n\n    def test_service_uses_selected_account_and_unknown_account(self):\n        book = B","returnedBytes":4096,"startLine":1,"returnedLines":79,"totalLines":86,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:87e3be35","2:a3133fe7","3:9e89c227","4:e3b0c442","5:13a621e5","6:4b76225d","7:ba272f34","8:0429199d","9:e3b0c442","10:e3b0c442","11:4917b7a1","12:782ae615","13:912867e1","14:e3b0c442","15:e3b0c442","16:998c070c","17:86f5f985","18:69a2e32d","19:e3b0c442","20:8884f5b2","21:267f8ae7","22:d6ea7519","23:8963a947","24:333bd61e","25:d8b1130d","26:29ec71aa","27:ca0b788a","28:8163bd6d","29:14ff7a5d","30:cddd988e","31:e6c4661d","32:e3b0c442","33:ba2ff464","34:d6ea7519","35:eb2295dc","36:e28bac1c","37:6ac4c796","38:d52e3576","39:ef6a7fd9","40:ca0b788a","41:f411514d","42:e3b0c442","43:799d44c8","44:d6ea7519","45:17c2621d","46:aa4d2394","47:7567b482","48:4817ebbc","49:ca0b788a","50:cd3fe04f","51:62fb9bfa","52:e3b0c442","53:bcd884c5","54:c1133707","55:c4717d83","56:97223800","57:e3b0c442","58:eebdd4ba","59:610b28ea","60:0ed6e332","61:5568684c","62:f65bef3e","63:980b04e4","64:b626c4fd","65:e9c900b5","66:288e85ef","67:9d6883d1","68:e3b0c442","69:2bcefa34","70:6d86468d","71:744e7fd8","72:a0df0f11","73:f77fd492","74:c0bb6c93","75:75bcb6c1","76:3805d0e8","77:ba4f210a","78:e3b0c442","79:16b2cb5d"]}
+
+----- act_0116 · workCommand -----
+
+{"status":"ok","commandId":"test","exitCode":0,"stdout":"","stderr":"----------------------------------------------------------------------\nRan 13 tests in 0.001s\n\nOK\n","durationMs":109,"stdoutBytes":0,"stderrBytes":98,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0043","preSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","inlineTruncated":false}
+
+===== APPEL 0034 | ok | 33608 en entrée | 18 en sortie | 0.004044095 USD =====
+
+[
+  {
+    "id": "call_DeSbIrSO6pRPo5X3QRJ97TwK",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0119 · workCommand -----
+
+{"status":"ok","commandId":"test","exitCode":0,"stdout":"","stderr":"----------------------------------------------------------------------\nRan 13 tests in 0.001s\n\nOK\n","durationMs":100,"stdoutBytes":0,"stderrBytes":98,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0045","preSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","inlineTruncated":false}
+
+===== APPEL 0035 | ok | 33815 en entrée | 18 en sortie | 0.004069970 USD =====
+
+[
+  {
+    "id": "call_IhCcT5bRkDHPu0czypZ26X1Z",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0122 · workCommand -----
+
+{"status":"ok","commandId":"test","exitCode":0,"stdout":"","stderr":"----------------------------------------------------------------------\nRan 13 tests in 0.001s\n\nOK\n","durationMs":109,"stdoutBytes":0,"stderrBytes":98,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0047","preSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","inlineTruncated":false}
+
+===== APPEL 0036 | ok | 34022 en entrée | 18 en sortie | 0.004095845 USD =====
+
+[
+  {
+    "id": "call_h5ID4fFdodVKVbWLdQaPAJJk",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0125 · workCommand -----
+
+{"status":"ok","commandId":"test","exitCode":0,"stdout":"","stderr":"----------------------------------------------------------------------\nRan 13 tests in 0.001s\n\nOK\n","durationMs":103,"stdoutBytes":0,"stderrBytes":98,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0049","preSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","inlineTruncated":false}
+
+===== APPEL 0037 | ok | 34229 en entrée | 18 en sortie | 0.004121720 USD =====
+
+[
+  {
+    "id": "call_qVbThITewtRXjo6eCwf3F50c",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"README.md\"}"
+    }
+  }
+]
+
+----- act_0128 · workRead -----
+
+{"status":"ok","path":"README.md","revision":"c98f68cd28a3f83e1980a482bd22bb070da1339b8f04ab80616c924d6e491a06","content":"# Relais · intégration Balise V2\n\nLe service traite des colis à partir du journal de reçus Book. Un partenaire veut un bordereau de remise par compte et journée d'exploitation. La facturation et le stockage existants ne changent pas. Le bordereau se calcule sur des reçus déjà enregistrés.\n\nContrats de production dans referentiel/. Les dossiers archives et les projets non validés sont historiques. Contrats Python dans domain.py. Le client appelant utilise Service dans service.py. La bibliothèque standard Python suffit.\n\nLes seuls fichiers à modifier sont remise.py, bordereau.py, service.py et test_regression.py. Les tests ajoutés doivent être des méthodes unittest.TestCase exécutables sans fichier externe ni connexion.\n\nCommande de vérification test, depuis la racine du dossier\n\n    python3 -B -m unittest -q test_public test_regression\n","returnedBytes":864,"startLine":1,"returnedLines":11,"totalLines":11,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"127ab23e30158cfc493458465f18893b9e9a74b6aa5aa2cc2a871fd937e99d13","anchors":["1:1739d34a","2:e3b0c442","3:1b3c78a8","4:e3b0c442","5:f9f38a8b","6:e3b0c442","7:f2509b57","8:e3b0c442","9:90c79f40","10:e3b0c442","11:67bcaa77"]}
+
+===== APPEL 0038 | ok | 34665 en entrée | 18 en sortie | 0.004176220 USD =====
+
+[
+  {
+    "id": "call_5f6L7BXoo1T1I8DLcqC3Qxwe",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0131 · workCommand -----
+
+{"status":"ok","commandId":"test","exitCode":0,"stdout":"","stderr":"----------------------------------------------------------------------\nRan 13 tests in 0.001s\n\nOK\n","durationMs":108,"stdoutBytes":0,"stderrBytes":98,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0051","preSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","postSourceFingerprint":"72d2452e31e812f3100bafbd3ed558a20053e366da68c3d9e3a3af9edf48284f","inlineTruncated":false}
+
+===== APPEL 0039 | ok | 34872 en entrée | 21 en sortie | 0.004203595 USD =====
+
+[
+  {
+    "id": "call_alDNrmdzsLsRmrt5gjvVswVQ",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*\"}"
+    }
+  }
+]
+
+----- act_0134 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":113,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":8,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_6FC203967059D266C567947648E50134"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/README.md","sourceUri":"/travail/README.md","sourceKind":"file","revision":"path-352367db92fdb4977417a292b67c1817f3622e9fa2c0a2773f61bb3a15c0ca2e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/audit.py","sourceUri":"/travail/audit.py","sourceKind":"file","revision":"path-2a3fc0ab06baa17d14e515b87a101eecf122859a0b6b9635abdcd16082ba96f1","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bordereau.py","sourceUri":"/travail/bordereau.py","sourceKind":"file","revision":"path-993a19d16672edea64da8511f9a8bb4b04777276c30320bc619895741289f32c","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"live-refresh"},{"fragmentId":"source:/travail/calendar_rules.py","sourceUri":"/travail/calendar_rules.py","sourceKind":"file","revision":"path-b7c59e4ac3a579c1cf25522e96a8581181d03f6fecfa1ee0fa6d1d4780fa73ab","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/cli.py","sourceUri":"/travail/cli.py","sourceKind":"file","revision":"path-b52f7f1ad17db4bb402c7a64cf82d879a85a22920bb6056d713aa2950f221244","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/domain.py","sourceUri":"/travail/domain.py","sourceKind":"file","revision":"path-e750c6006a65a032d91f8f58580ab0109655330b6415174aaa14266c746e73ee","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ingest.py","sourceUri":"/travail/ingest.py","sourceKind":"file","revision":"path-23c3b92c4258f1b2dc085f7fde701de1be59e6c39cc0dd0683f4c42a3d1c7118","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ledger.py","sourceUri":"/travail/ledger.py","sourceKind":"file","revision":"path-a281a631d52333f736ecbde6d885684633f3a73e5a1f8b971ce018a96d36adfb","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/money.py","sourceUri":"/travail/money.py","sourceKind":"file","revision":"path-fd8a35b696d4f49dfc77781f01b676a7cf77613a50c964efc95be8e4ea2f69ad","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/remise.py","sourceUri":"/travail/remise.py","sourceKind":"file","revision":"path-0b37bfab086265391b0f59512138366ba2fba26252ebb887e98aa3a416d3bfe3","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"live-refresh"},{"fragmentId":"source:/travail/reports.py","sourceUri":"/travail/reports.py","sourceKind":"file","revision":"path-f8cd4acd70b163faa870d4cfef3ea6e285798daa635e3533ccd5130ca3a860c2","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/service.py","sourceUri":"/travail/service.py","sourceKind":"file","revision":"path-18d8fd2440c0173351d742ea6f1e65230ae5f3eb1e354f0be57fa39e5a9f3d1d","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"live-refresh"},{"fragmentId":"source:/travail/statement.py","sourceUri":"/travail/statement.py","sourceKind":"file","revision":"path-19bb763f1155341dd833e3060e160b6dfe6df678d35e041b8ae14923e1c42b92","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/storage.py","sourceUri":"/travail/storage.py","sourceKind":"file","revision":"path-af6acde260bda064856f7a4d83cb92d77d2eea9e9e8c9951eb1b05010820f1e5","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/tariffs.py","sourceUri":"/travail/tariffs.py","sourceKind":"file","revision":"path-24af1d96a9aeeca7e8da1fc392d0eb261d0b2cf8febd68ff48a24f3d95813c5e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/test_public.py","sourceUri":"/travail/test_public.py","sourceKind":"file","revision":"path-4461b6c4f8d065242921a5ed3cea78ae56ea4052aac8d46f44981cbb429949c0","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/test_regression.py","sourceUri":"/travail/test_regression.py","sourceKind":"file","revision":"path-b9bc0dd877e15f781c4a2537a6beecb5e8542088ecf0d17efe65fe05195f0e23","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"live-refresh"}]}
+
+===== APPEL 0040 | cost | ? en entrée | ? en sortie | 0.000000000 USD =====
+
+===== COMPTE RENDU FINAL DU SDK =====

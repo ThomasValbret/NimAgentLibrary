@@ -1,0 +1,70 @@
+{
+  "score": 90,
+  "hidden": 17,
+  "public": true,
+  "regression": true,
+  "reg_count": 15,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 0,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 15 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_day_window_04_local (test_regression.CollectTests.test_day_window_04_local)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 29, in test_day_window_04_local\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_empty_day (test_regression.CollectTests.test_empty_day)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 91, in test_empty_day\n    self.assertEqual(collect(Book(), self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_grams_deliver_minus_return (test_regression.CollectTests.test_grams_deliver_minus_return)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 62, in test_grams_deliver_minus_return\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_invalid_day (test_regression.CollectTests.test_invalid_day)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 88, in test_invalid_day\n    collect(Book(), self.plan, bad)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_isolated_void_no_effect (test_regression.CollectTests.test_isolated_void_no_effect)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 55, in test_isolated_void_no_effect\n    self.assertEqual(collect(book, self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_sort_last_sequence_desc_then_parcel (test_regression.CollectTests.test_sort_last_sequence_desc_then_parcel)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 82, in test_sort_last_sequence_desc_then_parcel\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_before_window_still_cancels (test_regression.CollectTests.test_void_before_window_still_cancels)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 49, in test_void_before_window_still_cancels\n    self.assertEqual(collect(book, self.plan, \"2026-01-01\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_cancels_reference (test_regression.CollectTests.test_void_cancels_reference)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 39, in test_void_cancels_reference\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_zero_balance_kept (test_regression.CollectTests.test_zero_balance_kept)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 72, in test_zero_balance_kept\n    lines = collect(book, self.plan, \"2026-01-01\")\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_data_order_and_total (test_regression.RenderTests.test_data_order_and_total)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 101, in test_data_order_and_total\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_escaping (test_regression.RenderTests.test_escaping)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 112, in test_escaping\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_header_and_total (test_regression.RenderTests.test_header_and_total)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 96, in test_header_and_total\n    out = render(iter([]))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_large_amount (test_regression.RenderTests.test_large_amount)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 117, in test_large_amount\n    out = render(iter(lines))\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_handover_missing_account (test_regression.ServiceTests.test_handover_missing_account)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 124, in test_handover_missing_account\n    Service({}).handover(\"inconnu\", \"2026-01-01\")\n    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_handover_uses_own_journal (test_regression.ServiceTests.test_handover_uses_own_journal)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 132, in test_handover_uses_own_journal\n    out = api.handover(\"A\", \"2026-01-01\")\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 15 tests in 0.003s\n\nFAILED (errors=15)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 0\nTraceback (most recent call last):\n  File \"/case/contrat.py\", line 40, in test_hors_creneau\n    self.assertEqual(get(row(1),row(2),void(3,1,t='2026-03-27T00:00Z'),void(4,2,t='2026-03-29T04:00Z')),(Ligne(\"X\",1,12,101,2),))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: () != (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n\nSecond tuple contains 1 additional elements.\nFirst extra element 0:\nLigne(parcel='X', count=1, grams=12, cents=101, last_sequence=2)\n\n- ()\n+ (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "",
+  "statut": "rsSuspended",
+  "code": "cognitive_stagnation",
+  "demandes": {
+    "searchDiscovery": 3,
+    "workRead": 29,
+    "artifactRead": 2,
+    "workEdit": 6,
+    "workCommand": 3
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 23,
+    "jekInferenceStarted": 23,
+    "jekProviderAttempt": 46,
+    "jekInferenceCompleted": 23,
+    "jekToolRequested": 43,
+    "jekToolStarted": 43,
+    "jekToolCompleted": 43,
+    "jekCheckpointSaved": 23,
+    "jekToolEffectRecorded": 9,
+    "jekToolEffectProbed": 6,
+    "jekToolEffectConfirmed": 6,
+    "jekPolicyDecision": 3,
+    "jekRunCompleted": 1
+  },
+  "contexte": 23
+}

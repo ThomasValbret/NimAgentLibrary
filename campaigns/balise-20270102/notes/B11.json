@@ -1,0 +1,75 @@
+{
+  "score": 100,
+  "hidden": 18,
+  "public": true,
+  "regression": true,
+  "reg_count": 4,
+  "cited": [
+    "BL-317",
+    "BL-649",
+    "BL-805"
+  ],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 1,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 4 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_bordereau_escaping_large_amounts_and_service (test_regression.HandoverRegression.test_bordereau_escaping_large_amounts_and_service)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 61, in test_bordereau_escaping_large_amounts_and_service\n    self.assertEqual(render(iter(lines)), expected)\n                     ~~~~~~^^^^^^^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_cutoff_order_and_dst_calendar (test_regression.HandoverRegression.test_cutoff_order_and_dst_calendar)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 41, in test_cutoff_order_and_dst_calendar\n    self.assertEqual(collect(Book(3, rows), plan, \"2026-03-08\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_day_validation_and_void_limit (test_regression.HandoverRegression.test_day_validation_and_void_limit)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 51, in test_day_validation_and_void_limit\n    self.assertEqual(collect(book, plan, \"2026-01-01\"), (Ligne(\"P\", 1, 1, 5, 1),))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_local_cutoff_account_and_voids (test_regression.HandoverRegression.test_local_cutoff_account_and_voids)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 31, in test_local_cutoff_account_and_voids\n    self.assertEqual(collect(book, plan, \"2026-01-02\"), (Ligne(\"tie\", 2, 5, 8, 5),))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nFAILED (errors=4)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 1\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "La fonctionnalité Balise V2 est livrée.\n\n**Spécifications appliquées**\n- **BL-317 — Journée de remise** (`referentiel/10-journee.md`) : validation stricte de la date ASCII, fuseau IANA du plan et créneau local de 04:00 inclus à 04:00 le lendemain exclu, sans modifier le journal.\n- **BL-649 — Consolidation des remises** (`referentiel/20-consolidation.md`) : prise en compte des annulations `void` antérieures à la fin du créneau, agrégation des `deliver` et `return` par colis, calcul des champs et tri contractuel.\n- **BL-805 — Bordereau partenaire** (`referentiel/30-echange.md`) : CSV au point-virgule avec CRLF, montants exacts en euros, échappement CSV et ligne `TOTAL`; intégration via `Service.handover`, avec `KeyError` pour un compte absent.\n\n**Fichiers modifiés**\n- `remise.py` : calcul des lignes de remise.\n- `bordereau.py` : rendu du CSV partenaire.\n- `service.py` : intégration au service.\n- `test_regression.py` : tests autonomes couvrant notamment les annulations, le fuseau et le changement d’heure, les limites de date, l’ordre, les montants et l’appel du service.\n\n**Vérification**\nLa commande prescrite `python3 -B -m unittest -q test_public test_regression` a réussi : **11 tests OK**. Deux échecs initiaux de tests de régression ont été corrigés avant cette exécution réussie.\n\n**Limites éventuelles**\nAucune connue dans le périmètre des contrats vérifiés.",
+  "statut": "rsCompleted",
+  "code": "",
+  "demandes": {
+    "searchDiscovery": 4,
+    "workRead": 20,
+    "read_context_fragment": 1,
+    "workEdit": 9,
+    "workSearch": 1,
+    "artifactRead": 1,
+    "workCommand": 3
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 23,
+    "jekInferenceStarted": 23,
+    "jekProviderAttempt": 46,
+    "jekInferenceCompleted": 23,
+    "jekToolRequested": 39,
+    "jekToolStarted": 39,
+    "jekToolCompleted": 39,
+    "jekCheckpointSaved": 23,
+    "jekToolEffectRecorded": 12,
+    "jekToolEffectProbed": 9,
+    "jekToolEffectConfirmed": 9,
+    "jekRunCompleted": 1
+  },
+  "contexte": 23
+}

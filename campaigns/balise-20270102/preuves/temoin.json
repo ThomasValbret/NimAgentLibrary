@@ -1,0 +1,42 @@
+[
+  {
+    "simulation": true,
+    "cas": "original",
+    "binaire": "ae4fae692b9b35ba40c9d3f9b004e4b243cb03603532a2e893c36cd73c0b1039",
+    "original": true,
+    "appels": 17,
+    "actions": 51,
+    "indices": [],
+    "meta": 0,
+    "etat": "rsCompleted",
+    "code": ""
+  },
+  {
+    "simulation": true,
+    "cas": "sans_artifact",
+    "binaire": "ae4fae692b9b35ba40c9d3f9b004e4b243cb03603532a2e893c36cd73c0b1039",
+    "original": true,
+    "appels": 10,
+    "actions": 30,
+    "indices": [
+      10
+    ],
+    "meta": 2,
+    "etat": "rsSuspended",
+    "code": "cognitive_stagnation"
+  },
+  {
+    "simulation": true,
+    "cas": "avec_workRead",
+    "binaire": "ae4fae692b9b35ba40c9d3f9b004e4b243cb03603532a2e893c36cd73c0b1039",
+    "original": true,
+    "appels": 10,
+    "actions": 33,
+    "indices": [
+      10
+    ],
+    "meta": 2,
+    "etat": "rsSuspended",
+    "code": "cognitive_stagnation"
+  }
+]

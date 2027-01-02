@@ -1,0 +1,26 @@
+{
+  "goal": "Affiche le mot quai.",
+  "requests": [
+    {
+      "path": "/v1/chat/completions",
+      "payload": {
+        "model": "local",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful AI assistant."
+          },
+          {
+            "role": "user",
+            "content": "Affiche le mot quai."
+          }
+        ],
+        "stream": true,
+        "temperature": 0.7,
+        "max_tokens": 2048
+      }
+    }
+  ],
+  "output": "NIMAGENT   NimAgent\r\n◆ session sess_1798871864384_1\r\n│ /  Commandes   /clear  Effacer\r\n│ /palette  Rechercher un réglage   /theme  Apparence\r\n│ /interrupt texte  Interrompre et donner une consigne\r\n│ /menu  Réglages   /settings  État   /activity  Journal   /quit  Quitter\r\n─ local  ·  react  ·  simple\r\n\r\nUser: Affiche le mot quai.\r\n[provisional] quai-valide\r\n◆ NimAgent\r\nquai-valide\r\n· rsCompleted    [run_0001]\r\n─ local  ·  react  ·  simple\r\n\r\nUser: /quit\r\nDisconnected.\r\n",
+  "rc": 0
+}

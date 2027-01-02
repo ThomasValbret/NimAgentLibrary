@@ -1,0 +1,73 @@
+{
+  "score": 94,
+  "hidden": 18,
+  "public": true,
+  "regression": true,
+  "reg_count": 6,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 1,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 6 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_csv_escaping_large_negative_and_single_pass (test_regression.BaliseV2Regression.test_csv_escaping_large_negative_and_single_pass)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 73, in test_csv_escaping_large_negative_and_single_pass\n    self.assertEqual(render(lines),\n                     ~~~~~~^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_local_cutoff_timezone_and_dst_calendar (test_regression.BaliseV2Regression.test_local_cutoff_timezone_and_dst_calendar)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 28, in test_local_cutoff_timezone_and_dst_calendar\n    self.assertEqual(collect(Book(4, rows), plan, \"2026-03-10\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_service_uses_account_plan_and_does_not_mutate_book (test_regression.BaliseV2Regression.test_service_uses_account_plan_and_does_not_mutate_book)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 83, in test_service_uses_account_plan_and_does_not_mutate_book\n    self.assertEqual(api.handover(\"A\", \"2026-03-10\"),\n                     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_signed_returns_grouping_sort_and_input_unchanged (test_regression.BaliseV2Regression.test_signed_returns_grouping_sort_and_input_unchanged)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 50, in test_signed_returns_grouping_sort_and_input_unchanged\n    self.assertEqual(collect(book, Plan(\"A\", \"UTC\", (1,)), \"2026-03-10\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_day (test_regression.BaliseV2Regression.test_strict_ascii_day) (day='2026-2-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_strict_ascii_day\n    collect(book, plan, day)\n    ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_day (test_regression.BaliseV2Regression.test_strict_ascii_day) (day='２０２６-02-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_strict_ascii_day\n    collect(book, plan, day)\n    ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_day (test_regression.BaliseV2Regression.test_strict_ascii_day) (day='2026-02-30')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_strict_ascii_day\n    collect(book, plan, day)\n    ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_day (test_regression.BaliseV2Regression.test_strict_ascii_day) (day=20260201)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_strict_ascii_day\n    collect(book, plan, day)\n    ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_strict_ascii_day (test_regression.BaliseV2Regression.test_strict_ascii_day) (day=None)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_strict_ascii_day\n    collect(book, plan, day)\n    ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_across_start_boundary_and_only_same_account (test_regression.BaliseV2Regression.test_void_across_start_boundary_and_only_same_account)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 39, in test_void_across_start_boundary_and_only_same_account\n    self.assertEqual(collect(book, Plan(\"A\", \"UTC\", (1,)), \"2026-03-10\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 6 tests in 0.003s\n\nFAILED (errors=10)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 1\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 6,
+    "workRead": 32,
+    "read_context_fragment": 2,
+    "workEdit": 6,
+    "workCommand": 9,
+    "workShell": 1,
+    "searchRelevantPassages": 1
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 33,
+    "jekInferenceStarted": 33,
+    "jekProviderAttempt": 66,
+    "jekInferenceCompleted": 32,
+    "jekToolRequested": 57,
+    "jekToolStarted": 57,
+    "jekToolCompleted": 57,
+    "jekCheckpointSaved": 32,
+    "jekToolEffectRecorded": 16,
+    "jekToolEffectProbed": 6,
+    "jekToolEffectConfirmed": 6,
+    "jekPolicyDecision": 2,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 33
+}

@@ -1,0 +1,71 @@
+{
+  "score": 82,
+  "hidden": 17,
+  "public": true,
+  "regression": false,
+  "reg_count": 6,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "bordereau.py",
+    "remise.py",
+    "service.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_api": 1,
+      "test_automne": 1,
+      "test_bornes": 1,
+      "test_comptes": 1,
+      "test_csv": 1,
+      "test_erreurs_api": 1,
+      "test_flux": 1,
+      "test_format": 1,
+      "test_fuseau": 1,
+      "test_hors_creneau": 0,
+      "test_immuable": 1,
+      "test_precision": 1,
+      "test_printemps": 1,
+      "test_retour": 1,
+      "test_solde": 1,
+      "test_tri": 1,
+      "test_vide": 1,
+      "test_void": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 7 tests in 0.000s\n\nOK\n",
+    "regression": "======================================================================\nFAIL: test_service_uses_requested_account_and_does_not_mutate_book (test_regression.HandoverRegression.test_service_uses_requested_account_and_does_not_mutate_book)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 71, in test_service_uses_requested_account_and_does_not_mutate_book\n    self.assertIn(\"P;1;100;0,07;1\\\\r\\\\n\".replace(\"\\\\\\\\r\", \"\\\\r\").replace(\"\\\\\\\\n\", \"\\\\n\"),\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                  service.handover(\"A\", \"2026-01-01\"))\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'P;1;100;0,07;1\\\\r\\\\n' not found in 'colis;operations;grammes;euros;sequence\\r\\nP;1;100;0,07;1\\r\\nTOTAL;1;100;0,07;\\r\\n'\n\n----------------------------------------------------------------------\nRan 6 tests in 0.002s\n\nFAILED (failures=1)\n",
+    "regression_R1": "======================================================================\nERROR: test_csv_single_pass_escaping_large_and_negative_totals (test_regression.HandoverRegression.test_csv_single_pass_escaping_large_and_negative_totals)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 66, in test_csv_single_pass_escaping_large_and_negative_totals\n    self.assertEqual(render(Once()), expected)\n                     ~~~~~~^^^^^^^^\n  File \"/case/bordereau.py\", line 6, in render\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_date_validation (test_regression.HandoverRegression.test_date_validation) (value='2026-2-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 54, in test_date_validation\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_date_validation (test_regression.HandoverRegression.test_date_validation) (value='２０２６-01-01')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 54, in test_date_validation\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_date_validation (test_regression.HandoverRegression.test_date_validation) (value='2026-02-30')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 54, in test_date_validation\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_date_validation (test_regression.HandoverRegression.test_date_validation) (value=None)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 54, in test_date_validation\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_date_validation (test_regression.HandoverRegression.test_date_validation) (value=20260101)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 54, in test_date_validation\n    collect(Book(), Plan(\"A\", \"UTC\", (1,)), value)\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_dst_window_uses_local_midnight_date_boundaries (test_regression.HandoverRegression.test_dst_window_uses_local_midnight_date_boundaries)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 48, in test_dst_window_uses_local_midnight_date_boundaries\n    self.assertEqual(collect(Book(2, rows), plan, \"2026-03-08\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_local_window_and_signed_aggregation (test_regression.HandoverRegression.test_local_window_and_signed_aggregation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 28, in test_local_window_and_signed_aggregation\n    self.assertEqual(collect(book, Plan(\"A\", \"UTC\", (1,)), \"2026-01-02\"),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_service_uses_requested_account_and_does_not_mutate_book (test_regression.HandoverRegression.test_service_uses_requested_account_and_does_not_mutate_book)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 72, in test_service_uses_requested_account_and_does_not_mutate_book\n    service.handover(\"A\", \"2026-01-01\"))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"/case/service.py\", line 108, in handover\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n======================================================================\nERROR: test_void_can_target_before_window_but_void_must_be_inside (test_regression.HandoverRegression.test_void_can_target_before_window_but_void_must_be_inside)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 39, in test_void_can_target_before_window_but_void_must_be_inside\n    self.assertEqual(collect(Book(4, rows), Plan(\"A\", \"UTC\", (1,)), \"2026-01-02\"), ())\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/remise.py\", line 16, in collect\n    raise NotImplementedError(\"Balise V2\")\nNotImplementedError: Balise V2\n\n----------------------------------------------------------------------\nRan 6 tests in 0.003s\n\nFAILED (errors=10)\n",
+    "contrat": "test_api 1\ntest_automne 1\ntest_bornes 1\ntest_comptes 1\ntest_csv 1\ntest_erreurs_api 1\ntest_flux 1\ntest_format 1\ntest_fuseau 1\ntest_hors_creneau 0\nTraceback (most recent call last):\n  File \"/case/contrat.py\", line 40, in test_hors_creneau\n    self.assertEqual(get(row(1),row(2),void(3,1,t='2026-03-27T00:00Z'),void(4,2,t='2026-03-29T04:00Z')),(Ligne(\"X\",1,12,101,2),))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (Ligne(parcel='X', count=2, grams=24, cents=202, last_sequence=2),) != (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n\nFirst differing element 0:\nLigne(parcel='X', count=2, grams=24, cents=202, last_sequence=2)\nLigne(parcel='X', count=1, grams=12, cents=101, last_sequence=2)\n\n- (Ligne(parcel='X', count=2, grams=24, cents=202, last_sequence=2),)\n?                          ^         -        ^ ^\n\n+ (Ligne(parcel='X', count=1, grams=12, cents=101, last_sequence=2),)\n?                          ^        +         ^ ^\n\n\ntest_immuable 1\ntest_precision 1\ntest_printemps 1\ntest_retour 1\ntest_solde 1\ntest_tri 1\ntest_vide 1\ntest_void 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 3,
+    "artifactRead": 2,
+    "workRead": 25,
+    "workCommand": 6,
+    "workEdit": 11
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 38,
+    "jekInferenceStarted": 38,
+    "jekProviderAttempt": 76,
+    "jekInferenceCompleted": 37,
+    "jekToolRequested": 47,
+    "jekToolStarted": 47,
+    "jekToolCompleted": 47,
+    "jekCheckpointSaved": 37,
+    "jekToolEffectRecorded": 17,
+    "jekToolEffectProbed": 11,
+    "jekToolEffectConfirmed": 11,
+    "jekPolicyDecision": 1,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 38
+}
