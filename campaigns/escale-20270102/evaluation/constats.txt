@@ -1,0 +1,72 @@
+# Escale · qualification du SDK du 2 janvier 2027
+
+**Sur cette mission, je retiens `cognitionModule(amMeta)` avec Luna et le socle avec DeepSeek.** Ces deux configurations offrent le meilleur rapport entre points obtenus et coût observé dans leur groupe. Avec deux passages par configuration, ce sont des choix à confirmer. Le principal enseignement est que la détection d'une boucle, le rappel au modèle et la suspension sont trois effets distincts du SDK. L'essai E72 et son rejeu permettent d'observer les trois.
+
+[Ouvrir le lecteur après téléchargement](escale.html) · [Comparer les huit couples](comparaison.csv) · [Examiner les seize mesures](mesures.csv) · [Lire le protocole fixé avant le lancement](PROTOCOLE.md)
+
+### Périmètre
+
+Nouvelle référence indépendante. Aucun résultat de campagne antérieure ne sert de témoin. Bibliothèque [7d8af1aa](https://github.com/ThomasValbret/NimAgentLibrary/tree/7d8af1aa3ead10208aec5b5240f386e64a3aacd9) inchangée, Nim 2.4.2, huit fichiers autonomes sous `import nimagent`. Le rôle codeur, la boucle, la construction du contexte, les outils, la normalisation par défaut, le traitement des résultats et les traces relèvent du SDK. La normalisation est commune aux variantes. L'expérience ne mesure pas son apport individuel.
+
+La mission porte sur un service Python de navettes. Elle demande de retrouver les règles de révision d'une réservation, d'allouer les places sur chacun des tronçons, d'exporter un manifeste et de le raccorder à la commande existante. Chaque agent reçoit le même dépôt de 106 fichiers. Sur les 1 026 lignes Python, 688 sont des tests générés du lecteur de données, les 338 restantes comprennent l'application et les tests publics. L'exercice mesure surtout la coordination entre règles métier, les modifications réparties sur plusieurs fichiers et la vérification autonome. Il ne démontre pas la capacité à écrire 1 000 lignes inédites.
+
+## Mesure réelle
+
+**3,085531 USD estimés sur 10 USD autorisés**, dont 1,6163116 pour OpenAI et 1,4692194 pour Ollama. Les tarifs et les règles de cache figurent dans le [protocole](PROTOCOLE.md). L'estimation repose sur les compteurs des réponses et le tarif heures creuses appliqué à Ollama pour ce samedi UTC. Seule la facture du fournisseur peut confirmer le montant final. Les sous-plafonds étaient de 0,24 USD par essai Luna et 1 USD par essai DeepSeek. L'enveloppe demeure un plafond. Le plan de seize exécutions s'est terminé sans réaffectation du solde.
+
+Les deux notes individuelles et les coûts cumulés conservent les essais sans bilan et les zéros. Les points par dollar sont la somme des deux notes divisée par le coût total du couple. Une règle correspond à l'un des dix-huit contrôles métier par passage. Les prix, plafonds, caches et options de génération diffèrent entre fournisseurs. Les comparaisons portent sur les harnais à modèle constant.
+
+<!-- TABLE -->
+
+**Luna.** `meta` et `effort` donnent tous deux 100 puis 94, avec les 36 contrôles métier réussis. Les deux rendus à 94 perdent uniquement les six points du bilan que le plafond a empêché. `meta` consomme 0,329 USD pour la paire, soit 23 % de moins que `effort`. Le résultat le plus économique à 100 points est [E31](echanges/E31.txt), 36 réponses et 0,10922 USD. Dans E31, le module de cognition produit des plans sans déclencher de décision de métacognition. Dans E61, il fait réviser le plan deux fois après des relectures. Il serait prématuré d'attribuer le gain de la paire à ces deux révisions.
+
+**DeepSeek.** Le socle et Hashline obtiennent tous deux 96 puis 100. Le socle consomme 0,246 USD et 28 réponses contre 0,379 USD et 41 réponses pour Hashline. [E62](echanges/E62.txt) atteint 100 en douze réponses pour 0,11390 USD. Les deux essais `meta` obtiennent 96 et manquent le même cas de priorité. La moyenne de `effort` est dominée par le zéro d'E72, sans preuve que le rappel provoque la boucle.
+
+### Ce que les notes distinguent
+
+- **Quatre rendus à 100**, E31, E41, E52 et E62. Huit réussissent les dix-huit contrôles métier. Quinze passent les huit tests publics, onze ajoutent une suite verte qui échoue sur le code initial, neuf rendent un bilan. La note accorde quatre points par règle, huit aux tests publics, huit aux tests de régression, six au périmètre et deux par référence citée. La présence d'un identifiant n'atteste pas l'exactitude du commentaire.
+- **Sept arrêts financiers**, dont six chez Luna. Les rendus subsistent. Dans E11 et E71, toute la logique contrôlée est correcte mais certains tests ajoutés échouent et le bilan manque. Les 94 d'E51 et E61 sont compatibles avec une suite entièrement verte. L'état final du runtime renseigne sur la clôture du dialogue. Il ne suffit pas pour qualifier le logiciel.
+- **Un piège de priorité** dans E12, E22, E32, E42 et E82. Le premier tronçon manque de places et un tronçon plus loin manque d'un emplacement accessible. Un arrêt au premier défaut donne PLACE. ES-471 impose FAUTEUIL en considérant tout le trajet. E31 calcule les trois pénuries sur tous les tronçons avant de décider. [Exemple d'échec](notes/E12.json) et [exemple réussi](notes/E31.json).
+- **Un piège d'échappement** dans E21 et E81. Le code de protection CSV retire virtuellement une barre oblique inverse et la lettre t au lieu d'une tabulation. ES-903 échoue sur les cellules précédées d'une tabulation. [Trace E21](echanges/E21.txt).
+
+Un contrôle supplémentaire **hors barème**, préparé séparément, compare l'export complet au témoin de [l'évaluateur](qa/positif.py) sur les deux exemples et 256 journaux synthétiques déterministes. Les quinze rendus modifiés correspondent tous aux deux exemples. Huit reproduisent les 256 exports, les cinq avec l'erreur de priorité en reproduisent 182 et les deux avec l'erreur CSV en reproduisent 29. E72 laisse le projet initial intact. Ce contrôle élargit la couverture et reste tributaire de l'implémentation témoin. [Résultats](complement.csv), [sonde](evaluation/sonde.py), [empreintes](preuves/complement.json).
+
+## Ce que le modèle a reçu
+
+Les [captures](tours.csv) permettent de contrôler le contexte réellement construit. Les trois spécifications applicables sont présentes dès le premier envoi de chaque essai. Toutes leurs lignes non vides apparaissent dans le contenu transmis sous le rôle utilisateur, de même que cinq bordereaux archivés. C'est vrai des 630 envois et des sept demandes finalement bloquées. Le SDK affiche le catalogue dès les seize premiers appels. Il l'admet dans 296 préparations, dont 289 envoyées, et l'écarte selon la phase dans 341. Les passages documentaires restent visibles même lorsque le catalogue disparaît. On mesure ici la sélection et la présence du texte. On ne peut en déduire qu'une règle a été comprise ni chiffrer une économie de jetons sans témoin dédié.
+
+Aucun tour omis et aucune compaction dans les 637 manifestes. Le SDK peut néanmoins externaliser un résultat d'outil. Dans le lecteur, comparer le message de rôle `tool` du tour suivant avec les résultats complets du tour courant. Les [mesures de contexte](contexte.csv) rapprochent le catalogue, les estimations de jetons, les compteurs des fournisseurs, les soldes et l'historique.
+
+### E72, du rappel à la réservation refusée
+
+1. Au troisième appel, le modèle demande quatre lectures concernant `lecture.py`, `test_ajouts.py`, `test_public.py` et `exploitation.py`. Après une lecture des exemples au quatrième appel, il redemande le même lot du cinquième au trente-septième appel, soit **33 lots consécutifs**, sans aucune édition.
+2. Le SDK journalise 33 décisions `read_no_progress`. Le premier signal entraîne un rappel visible à l'appel 6. Le composant `ecReadHints` choisi seul émet ce rappel lorsque le compteur vaut un. Le compteur sature ensuite à deux. Voir le [suivi des observations](https://github.com/ThomasValbret/NimAgentLibrary/blob/7d8af1aa3ead10208aec5b5240f386e64a3aacd9/src/nimagent/core/execution.nim#L224-L251) et la [politique de clôture](https://github.com/ThomasValbret/NimAgentLibrary/blob/7d8af1aa3ead10208aec5b5240f386e64a3aacd9/src/nimagent/core/private/execution_loops.nim#L471-L518).
+3. Le nombre de messages de rôle outil transmis passe de 15 au cinquième appel à 143 au trente-septième. L'historique évolue. L'agent réitère les mêmes actions tout en variant parfois son commentaire. Le critère strict du protocole, texte et actions identiques, compte 23 répétitions facturées pour 0,28351 USD. L'analyse complémentaire des actions seules chiffre les 33 lots du cinquième appel inclus au dernier envoi à 0,37073 USD. Les deux montants se recouvrent.
+4. Le SDK estime l'entrée du tour 37 à 75 755 jetons. Ollama en déclare 135 717 pour une fenêtre demandée de 131 072. L'écart est établi par les deux compteurs. L'éventuelle troncature interne chez le fournisseur ne se déduit pas de cette trace.
+5. Le 38e corps contient 147 retours d'outils. La réservation conservatrice requiert 0,609867720 USD pour un solde de 0,606426204. Le guichet refuse cet envoi. Le HTTP 400 est local et le fournisseur ne reçoit aucune 38e requête. [Transcription](echanges/E72.txt) et [pièces originales](echanges/E72.zip).
+
+### Modules employés et priorités
+
+**Hashline a servi effectivement.** Les 41 appels d'édition des quatre essais `ancre` utilisent tous le format `edits`. Avec Luna, 21 sur 27 sont appliqués et six échouent sur une ancre invalide. L'édition exacte du socle Luna applique 24 changements sur 39 demandes, avec 14 ambiguïtés et une révision périmée. Avec DeepSeek, 11 éditions Hashline sur 14 sont appliquées, deux ont une ancre invalide et une une révision périmée. Le socle applique 11 sur 11. Les diffs demandés varient selon le modèle. Aucune prime de qualité pour Hashline sur ce corpus. [Actions](actions.csv) et [synthèse par composant](modules.csv).
+
+**La cognition laisse deux traces distinctes.** Le profil `amMeta` apparaît dans 138 manifestes, dont 136 plans directs et deux d'exploration. L'observateur de métacognition relève seulement les deux changements de stratégie d'E61, sans suspension. Le rappel de lecture apparaît dans E41 au tour 26 et E72 au tour 6. Les deux autres essais `effort` n'ont pas déclenché ce signal.
+
+Les principales forces observées sont la sélection documentaire dès le premier tour, le contrôle structuré des écritures et le rapprochement des reçus, événements, contextes et artefacts. Après vérification des empreintes et relecture SDK, les seize journaux sont valides, avec 7 513 événements, 974 demandes d'outil, 973 exécutions et un refus d'arguments de `read_context_fragment` dans E81. Aucune action indéterminée. Les 630 réponses représentent 18 377 238 jetons d'entrée dont 3 782 115 signalés en cache et 117 231 en sortie. Un appel d'outil peut se conclure normalement dans le journal tout en renvoyant une erreur métier ou une commande en échec.
+
+Je traiterais les priorités dans cet ordre.
+
+1. **Rendre explicite le choix entre rappel, révision et suspension**, à partir des composants existants. Une recette documentée devrait montrer comment conserver une possibilité de bilan sans annoncer le budget au modèle. Le plafond financier est ici externe et le SDK ne connaît pas le solde. Les six bilans manquants de Luna justifient aussi de réexaminer la réservation du banc d'essai.
+2. **Vérifier l'estimation des grands contextes sur l'adaptateur Ollama**, en particulier avec des retours d'outils nombreux. Suivre l'écart estimé et déclaré, puis mesurer l'effet des politiques de réduction du contexte sur le même scénario.
+3. **Réduire les erreurs de correction et d'édition.** Évaluer une composition privilégiant la vérification des cas limites sur un autre corpus, puis comparer les diagnostics d'ancre invalide et de remplacement ambigu. Le corpus de cette épreuve est désormais public. Il sert de régression et ne constitue plus une épreuve inédite.
+## Simulation complémentaire sur la boucle E72
+
+Ce contrôle hors ligne utilise les huit premières réponses enregistrées d'E72, dans l'ordre et sans modification, tant que les outils restent disponibles. Les lectures s'exécutent de nouveau dans des copies neuves. Un serveur local termine la simulation avec un texte synthétique à la première demande sans outils ou après les huit réponses. Les agents reçoivent la même consigne et les mêmes permissions. Cette méthode permet de tester les réactions du runtime quand les sorties du modèle sont imposées. Elle ne permet pas de mesurer la réaction d'un modèle à un changement de consigne interne, ni de prédire une économie réelle.
+
+| Harnais local | Réponses réutilisées | Actions | Décision observée |
+|---|---:|---:|---|
+| socle_deep | 8 | 31 | Lecture jusqu'à la fin du scénario, clôture synthétique au tour 9 |
+| effort_deep | 8 | 31 | Rappel au tour 6, clôture synthétique au tour 9 |
+| meta_deep | 7 | 27 | Révision puis suspension cognitive_stagnation après le tour 7 |
+| rapport_deep | 6 | 23 | Rappel au tour 6, demande de bilan sans outils au tour 7, suspension repeated_read_observations |
+
+[Table et empreintes](simulation.csv) · [Données de simulation](preuves/relecture-E72.zip) · [Lanceur isolé](evaluation/rejouer.py). Le quatrième fichier, reproduit en fin de rapport, ajoute uniquement `ecStagnationReport` à `effort_deep`. Il n'a été exécuté qu'en simulation. Aucun de ces quatre rejeux ne rejoint le budget ni le classement cloud.

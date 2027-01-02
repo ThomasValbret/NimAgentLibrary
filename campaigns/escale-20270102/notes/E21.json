@@ -1,0 +1,46 @@
+{
+  "score": 82,
+  "hidden": 17,
+  "public": true,
+  "regression": false,
+  "reg_count": 4,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_annulation": 1,
+      "test_atomicite": 1,
+      "test_cellules": 0,
+      "test_cloture": 1,
+      "test_commande": 1,
+      "test_csv": 1,
+      "test_departage": 1,
+      "test_integration": 1,
+      "test_invariance": 1,
+      "test_litteral": 1,
+      "test_nouvelle_heure": 1,
+      "test_partage": 1,
+      "test_perimetre": 1,
+      "test_priorite_globale": 1,
+      "test_revision": 1,
+      "test_segments": 1,
+      "test_tris": 1,
+      "test_velo": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK\n",
+    "regression": "======================================================================\nFAIL: test_capacites_independantes_par_troncon_et_refus_continue (test_ajouts.ReglesV3.test_capacites_independantes_par_troncon_et_refus_continue)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 87, in test_capacites_independantes_par_troncon_et_refus_continue\n    self.assertEqual(tuple(x.motif for x in resultat.decisions), (\"PLACE\", \"OK\"))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: ('OK', 'PLACE') != ('PLACE', 'OK')\n\nFirst differing element 0:\n'OK'\n'PLACE'\n\n- ('OK', 'PLACE')\n+ ('PLACE', 'OK')\n\n----------------------------------------------------------------------\nRan 4 tests in 0.001s\n\nFAILED (failures=1)\n",
+    "regression_R1": "======================================================================\nERROR: test_capacites_independantes_par_troncon_et_refus_continue (test_ajouts.ReglesV3.test_capacites_independantes_par_troncon_et_refus_continue)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 86, in test_capacites_independantes_par_troncon_et_refus_continue\n    resultat = affecter(self.r, (une, deux))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_csv_header_escape_formule_et_refus (test_ajouts.ReglesV3.test_csv_header_escape_formule_et_refus)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 99, in test_csv_header_escape_formule_et_refus\n    texte = exporter(Resultat((Decision(d, \"PLACE\"),), ()))\n  File \"/case/manifeste.py\", line 8, in exporter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_priorite_globale_fauteuil_avant_place (test_ajouts.ReglesV3.test_priorite_globale_fauteuil_avant_place)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 95, in test_priorite_globale_fauteuil_avant_place\n    self.assertEqual(affecter(rotation, (d,)).decisions[0].motif, \"FAUTEUIL\")\n                     ~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_revision_annulation_cloture_et_ordre_priorite (test_ajouts.ReglesV3.test_revision_annulation_cloture_et_ordre_priorite)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 81, in test_revision_annulation_cloture_et_ordre_priorite\n    self.assertEqual(tuple(x.dossier for x in retenir(self.r, journal)), (\"A\", \"C\", \"B\"))\n                                              ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nFAILED (errors=4)\n",
+    "contrat": "test_annulation 1\ntest_atomicite 1\ntest_cellules 0\nTraceback (most recent call last):\n  File \"/case/contrat.py\", line 69, in test_cellules\n    self.assertEqual(csv((d,\"OK\")),H+\"1;' \"+sign+\"A;'\\t \"+sign+\"non;X;Y;1;0;0;OK\\n\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"rang[34 chars]ersonnes;velos;fauteuils;motif\\n1;' -A;\\t -non;X;Y;1;0;0;OK\\n\" != \"rang[34 chars]ersonnes;velos;fauteuils;motif\\n1;' -A;'\\t -non;X;Y;1;0;0;OK\\n\"\n  rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\n- 1;' -A;\t -non;X;Y;1;0;0;OK\n+ 1;' -A;'\t -non;X;Y;1;0;0;OK\n?        +\n\n\ntest_cloture 1\ntest_commande 1\ntest_csv 1\ntest_departage 1\ntest_integration 1\ntest_invariance 1\ntest_litteral 1\ntest_nouvelle_heure 1\ntest_partage 1\ntest_perimetre 1\ntest_priorite_globale 1\ntest_revision 1\ntest_segments 1\ntest_tris 1\ntest_velo 1\n"
+  },
+  "statut": "failed",
+  "code": "provider_error",
+  "rapport": ""
+}

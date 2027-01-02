@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Escale · Lecture des appels</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#f6f5ee;color:#192f34;font:16px/1.48 system-ui,sans-serif;max-width:1390px;padding:24px clamp(14px,4vw,60px)}
+header,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #bec7bd;padding-bottom:14px}
+mark,button{background:#ffcf61;color:#182f33;border:none;border-radius:6px;padding:7px 12px;font-weight:650}button,select,input,summary{cursor:pointer;font:inherit}button:disabled{opacity:.42}
+h1{font:normal clamp(30px,5vw,52px)/1.07 Georgia,serif;letter-spacing:-.04em;margin:0}h2{font-size:19px;margin:6px 0}
+small,label{font-size:13px;font-weight:600}select{color:inherit;background:white;border:1px solid #b7c8be;padding:7px;border-radius:6px;max-width:100%}
+nav{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 12px;gap:6px}nav button{background:#e2e8de;text-align:left;padding:9px 12px;font-size:13px}
+nav button.active{background:#183c3c;color:white}nav b{display:block;font-size:17px}
+#overview{color:#2e5656}#ctrl{margin:16px 0 5px}input{flex:1;accent-color:#03655f;min-width:100px}
+#pos{font-variant-numeric:tabular-nums;font-weight:bold}#numbers{font-size:14px;padding:9px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:8px 0}article,details{min-width:0;background:#fff;padding:13px 17px;border-radius:10px;border:1px solid #e1e3d8}
+article:nth-child(2){background:#173439;color:#f5fcf1}article:nth-child(2) small{color:#ffdc86}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:56vh;overflow:auto;line-height:1.55;font-size:13px;tab-size:2}
+summary{font-weight:620}details{margin-top:7px}article pre{height:44vh}#which{width:100%;margin-top:6px}
+footer{padding:18px 0;color:#3f5657;font-size:14px}button:hover{outline:2px solid #28847e}
+@media(max-width:850px){nav{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}article pre{height:auto;max-height:45vh}nav button{padding:7px;font-size:12px}}
+</style>
+<header><div><small>NIMAGENTLIBRARY &nbsp; / &nbsp; ESCALE &nbsp; / &nbsp; 02.01.2027</small><h1>Ce que voit l’agent</h1></div><mark>16 essais · %%COUNT%% tentatives</mark></header>
+<nav id="list" aria-label="Choisir un essai"></nav>
+<div class="line"><label>Dans cet essai <select id="jump"><option value="">Aller à un appel</option><option value="edit">Première édition</option><option value="shell">Premier shell</option><option value="test">Première vérification</option><option value="hint">Premier rappel de lecture</option><option value="end">Dernière tentative</option></select></label><span id="overview"></span></div>
+<div class="line" id="ctrl"><button id="prev" aria-label="Appel précédent">←</button><span id="pos"></span><input id="turn" type="range" min="1" value="1" aria-label="Numéro d’appel"><button id="next" aria-label="Appel suivant">→</button></div>
+<div id="numbers"></div><small id="selection"></small>
+<div class="grid"><article><small id="source"></small><h2>Messages envoyés par le SDK</h2><select id="which" aria-label="Message à afficher"></select><pre id="in"></pre></article>
+<article><small id="status"></small><h2 id="answer">Réponse du modèle</h2><pre id="out"></pre></article></div>
+<details><summary>Actions et résultats complets de ce tour</summary><pre id="actions"></pre></details>
+<details><summary>Objectif initial et dernier résultat d’outil visible</summary><pre id="history"></pre></details>
+<details><summary>Schémas des outils proposés à ce tour</summary><pre id="tools"></pre></details>
+<details><summary>Paramètres du SDK, reçu et réservation</summary><pre id="receipt"></pre></details>
+<details><summary>Réponse intégrale au format lisible</summary><pre id="raw"></pre></details>
+<details><summary>Contrôles métier et bilan final</summary><pre id="grade"></pre></details>
+<details><summary>Fichier Nim utilisé pour cet essai</summary><pre id="src"></pre></details>
+<footer>Lecture locale sans connexion. Les messages et les réponses sont issus du SDK. Aucun contenu modifié par le guichet de coût. Les totaux sont estimés sur les compteurs. Les contrôles cachés ont été exécutés après clôture. Les outils proposés à un tour peuvent rester inutilisés.</footer>
+<script type="application/json" id="data">%%DATA%%</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),{runs,pool,goal}=JSON.parse($('data').textContent);
+let id,run,ms;
+const fmt=x=>typeof x==='string'?x:JSON.stringify(x,null,2),show=(k,v)=>{$(k).textContent=fmt(v);$(k).scrollTop=0};
+const price=x=>Number(x).toFixed(5).replace('.',',')+' $';
+const mod=x=>x==='deep'?'DeepSeek':'Luna';
+Object.entries(runs).sort((a,b)=>['modèle','agent','id'].reduce((v,k)=>v||a[1].s[k].localeCompare(b[1].s[k]),0)).forEach(([key,r])=>{
+ const b=document.createElement('button'),v=document.createElement('b');b.id=key;
+ b.append(key+' · '+mod(r.s.modèle)+' ',document.createElement('br'),r.s.agent,v);v.textContent=r.s.qualité+'/100';
+ b.onclick=()=>load(key,1);$('list').appendChild(b)
+});
+function load(k,n){
+ if(id)$(id).classList.remove('active');id=k;run=runs[k];$(id).classList.add('active');
+ for(let option of $('jump').options)option.disabled=!!option.value&&!run.jump[option.value];
+ $('turn').max=run.c.length;$('turn').value=n;
+ show('overview',[k,run.s.état,run.s.motif,price(run.s.usd),run.s.secondes+' s',run.s.règles+'/18 règles'].filter(Boolean).join(' · '));
+ show('src',pool[run.src]);show('grade',fmt(run.tests)+'\n\n'+(run.bilan||'Aucun bilan fourni.'));render()
+}
+function message(){let m=ms[+$('which').value];show('in',m.tool_calls?m:m.content)}
+function render(){
+ let n=+$('turn').value,c=run.c[n-1],b=c.b;ms=c.m.map(i=>pool[i]);const tools=pool[c.t],hist=ms.filter(m=>m.role==='tool');
+ $('prev').disabled=n===1;$('next').disabled=n===run.c.length;
+ show('pos','Appel '+n+' / '+run.c.length);
+ show('numbers',[ms.length+' messages',hist.length+' retours d’outils',tools.length+' outils proposés',(b.i||0)+' jetons entrants',(b.o||0)+' sortants',price(b.amount/1e9),'Cumul '+price(c.total/1e9)].join('   ·   '));
+ show('source',b.state==='cost'?'CAPTURE DU SDK · ENVOI BLOQUÉ LOCALEMENT':'CAPTURE DU SDK');
+ const o=c.obs;
+ show('selection',[o.spécifications+'/3 spécifications complètes',o.archivés+' archives',o.catalogue==='admitted'?'Catalogue inclus':'Catalogue écarté à cette étape',o.omis+' tours omis',o.externalisés+' résultats externalisés',o.rappel==='1'?'Rappel de lecture envoyé':''].filter(Boolean).join('   ·   '));
+ show('status',b.state==='cost'?'ARRÊT LOCAL · RÉSERVATION REFUSÉE':'HTTP '+c.r.httpCode+'   /   '+c.r.provider);
+ show('answer',b.state==='ok'?'Réponse du modèle':'Réponse du transport');
+ $('which').replaceChildren();ms.forEach((m,i)=>$('which').add(new Option((i+1)+' · '+m.role+' · '+(m.name||String(m.content||'').slice(0,49)),i)));
+ $('which').selectedIndex=ms.length-1;message();
+ show('out',c.raw.message||c.raw.choices?.[0]?.message||c.raw);show('raw',c.raw);
+ show('actions',c.actions.length?c.actions.map(i=>fmt(pool[i])).join('\n\n'):'Aucune action enregistrée.');show('tools',tools);show('receipt',{paramètres:pool[c.p],reçu:c.r,guichet:b,contexte:o});
+ show('history',goal+'\n\n'+(hist.at(-1)?.content||'Aucun résultat antérieur.'));
+}
+$('which').onchange=message;$('turn').oninput=render;
+$('prev').onclick=()=>{$('turn').stepDown();render()};$('next').onclick=()=>{$('turn').stepUp();render()};
+$('jump').onchange=e=>{if(e.target.value)load(id,run.jump[e.target.value]);e.target.value=''};
+load('E11',1)
+</script></html>

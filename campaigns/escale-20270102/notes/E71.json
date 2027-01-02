@@ -1,0 +1,46 @@
+{
+  "score": 86,
+  "hidden": 18,
+  "public": true,
+  "regression": false,
+  "reg_count": 4,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_annulation": 1,
+      "test_atomicite": 1,
+      "test_cellules": 1,
+      "test_cloture": 1,
+      "test_commande": 1,
+      "test_csv": 1,
+      "test_departage": 1,
+      "test_integration": 1,
+      "test_invariance": 1,
+      "test_litteral": 1,
+      "test_nouvelle_heure": 1,
+      "test_partage": 1,
+      "test_perimetre": 1,
+      "test_priorite_globale": 1,
+      "test_revision": 1,
+      "test_segments": 1,
+      "test_tris": 1,
+      "test_velo": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 8 tests in 0.002s\n\nOK\n",
+    "regression": "======================================================================\nFAIL: test_capacity_priority_and_no_partial_debit (test_ajouts.ReglesV3.test_capacity_priority_and_no_partial_debit)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 30, in test_capacity_priority_and_no_partial_debit\n    self.assertEqual(r.reste,(Capacite(3,1,1),Capacite(0,0,0)))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (Capacite(places=2, velos=1, fauteuils=0), Capacite(places[21 chars]s=0)) != (Capacite(places=3, velos=1, fauteuils=1), Capacite(places[21 chars]s=0))\n\nFirst differing element 0:\nCapacite(places=2, velos=1, fauteuils=0)\nCapacite(places=3, velos=1, fauteuils=1)\n\n- (Capacite(places=2, velos=1, fauteuils=0),\n?                  ^                     ^\n\n+ (Capacite(places=3, velos=1, fauteuils=1),\n?                  ^                     ^\n\n   Capacite(places=0, velos=0, fauteuils=0))\n\n======================================================================\nFAIL: test_csv_header_escaping_formula_and_refusal_rank (test_ajouts.ReglesV3.test_csv_header_escaping_formula_and_refusal_rank)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 36, in test_csv_header_escaping_formula_and_refusal_rank\n    self.assertIn(\"\\\"'  =cmd\\\";\\\"'-x;\\\"\\\"q\\\"\\\"\\\"\",output)\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: '\"\\'  =cmd\";\"\\'-x;\"\"q\"\"\"' not found in 'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n1;\\'  =cmd;\"\\'-x;\"\"q\"\"\";A;C;1;0;0;OK\\n2;bad;N;B;C;2;0;0;PLACE\\n'\n\n======================================================================\nFAIL: test_gagnante_cancel_reopen_and_filter (test_ajouts.ReglesV3.test_gagnante_cancel_reopen_and_filter)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 18, in test_gagnante_cancel_reopen_and_filter\n    self.assertEqual(retenir(self.rotation,(old,cancel,reopened,reopened,post,self.d(\"other\",rotation=\"Q\"))),(reopened,))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (Dema[22 chars]ier='p', revision=1, instant=datetime.datetime[447 chars]'N')) != (Dema[22 chars]ier='x', revision=3, instant=datetime.datetime[172 chars]N'),)\n\nFirst differing element 0:\nDeman[21 chars]ier='p', revision=1, instant=datetime.datetime[197 chars]='N')\nDeman[21 chars]ier='x', revision=3, instant=datetime.datetime[170 chars]='N')\n\nFirst tuple contains 1 additional elements.\nFirst extra element 1:\nDemande(rotation='R', dossier='x', revision=3, instant=datetime.datetime(2029, 12, 31, 23, 0, tzinfo=datetime.timezone.utc), numero=1, action='demande', priorite='visiteur', origine='A', destination='C', personnes=1, velos=0, fauteuils=0, nom='N')\n\nDiff is 839 characters long. Set self.maxDiff to None to see it.\n\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nFAILED (failures=3)\n",
+    "regression_R1": "======================================================================\nERROR: test_absolute_order_priorities_and_codepoint_order (test_ajouts.ReglesV3.test_absolute_order_priorities_and_codepoint_order)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 23, in test_absolute_order_priorities_and_codepoint_order\n    self.assertEqual(tuple(x.dossier for x in retenir(self.rotation,(first,second,rescue))),(\"z\",\"a\",\"b\"))\n                                              ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_capacity_priority_and_no_partial_debit (test_ajouts.ReglesV3.test_capacity_priority_and_no_partial_debit)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 28, in test_capacity_priority_and_no_partial_debit\n    r=affecter(self.rotation,(use,request))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_csv_header_escaping_formula_and_refusal_rank (test_ajouts.ReglesV3.test_csv_header_escaping_formula_and_refusal_rank)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 33, in test_csv_header_escaping_formula_and_refusal_rank\n    r=affecter(self.rotation,(good,self.d(\"bad\",priorite=\"visiteur\",origine=\"B\",destination=\"C\",personnes=2)))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_gagnante_cancel_reopen_and_filter (test_ajouts.ReglesV3.test_gagnante_cancel_reopen_and_filter)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 18, in test_gagnante_cancel_reopen_and_filter\n    self.assertEqual(retenir(self.rotation,(old,cancel,reopened,reopened,post,self.d(\"other\",rotation=\"Q\"))),(reopened,))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nFAILED (errors=4)\n",
+    "contrat": "test_annulation 1\ntest_atomicite 1\ntest_cellules 1\ntest_cloture 1\ntest_commande 1\ntest_csv 1\ntest_departage 1\ntest_integration 1\ntest_invariance 1\ntest_litteral 1\ntest_nouvelle_heure 1\ntest_partage 1\ntest_perimetre 1\ntest_priorite_globale 1\ntest_revision 1\ntest_segments 1\ntest_tris 1\ntest_velo 1\n"
+  },
+  "statut": "failed",
+  "code": "provider_error",
+  "rapport": ""
+}

@@ -1,0 +1,46 @@
+{
+  "score": 86,
+  "hidden": 18,
+  "public": true,
+  "regression": false,
+  "reg_count": 5,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_annulation": 1,
+      "test_atomicite": 1,
+      "test_cellules": 1,
+      "test_cloture": 1,
+      "test_commande": 1,
+      "test_csv": 1,
+      "test_departage": 1,
+      "test_integration": 1,
+      "test_invariance": 1,
+      "test_litteral": 1,
+      "test_nouvelle_heure": 1,
+      "test_partage": 1,
+      "test_perimetre": 1,
+      "test_priorite_globale": 1,
+      "test_revision": 1,
+      "test_segments": 1,
+      "test_tris": 1,
+      "test_velo": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 8 tests in 0.002s\n\nOK\n",
+    "regression": "======================================================================\nFAIL: test_csv_protege_seulement_debut_original (test_ajouts.ReglesV3.test_csv_protege_seulement_debut_original)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 49, in test_csv_protege_seulement_debut_original\n    self.assertEqual(texte.splitlines()[1], \"1;'  =DOS;\\t@nom;A;B;1;0;0;OK\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"1;'  =DOS;'\\t@nom;A;B;1;0;0;OK\" != \"1;'  =DOS;\\t@nom;A;B;1;0;0;OK\"\n- 1;'  =DOS;'\t@nom;A;B;1;0;0;OK\n?           -\n+ 1;'  =DOS;\t@nom;A;B;1;0;0;OK\n\n\n----------------------------------------------------------------------\nRan 5 tests in 0.001s\n\nFAILED (failures=1)\n",
+    "regression_R1": "======================================================================\nERROR: test_capacite_par_troncon_et_priorite_motif (test_ajouts.ReglesV3.test_capacite_par_troncon_et_priorite_motif)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 34, in test_capacite_par_troncon_et_priorite_motif\n    resultat = affecter(self.r, (fauteuil, velo))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_csv_protege_seulement_debut_original (test_ajouts.ReglesV3.test_csv_protege_seulement_debut_original)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 48, in test_csv_protege_seulement_debut_original\n    texte = exporter(Resultat((__import__(\"schema\").Decision(d, \"OK\"),), ()))\n  File \"/case/manifeste.py\", line 8, in exporter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_partage_troncons_et_demande_originale (test_ajouts.ReglesV3.test_partage_troncons_et_demande_originale)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 41, in test_partage_troncons_et_demande_originale\n    resultat = affecter(self.r, (x, y))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_produire_service_sans_etat (test_ajouts.ReglesV3.test_produire_service_sans_etat)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 56, in test_produire_service_sans_etat\n    self.assertEqual(produire(s), exporter(affecter(self.r, (d,))))\n                     ~~~~~~~~^^^\n  File \"/case/manifeste.py\", line 13, in produire\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_projection_revision_annulation_cloture_et_ordre (test_ajouts.ReglesV3.test_projection_revision_annulation_cloture_et_ordre)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 29, in test_projection_revision_annulation_cloture_et_ordre\n    self.assertEqual(retenir(self.r, journal), (b,))\n                     ~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nFAILED (errors=5)\n",
+    "contrat": "test_annulation 1\ntest_atomicite 1\ntest_cellules 1\ntest_cloture 1\ntest_commande 1\ntest_csv 1\ntest_departage 1\ntest_integration 1\ntest_invariance 1\ntest_litteral 1\ntest_nouvelle_heure 1\ntest_partage 1\ntest_perimetre 1\ntest_priorite_globale 1\ntest_revision 1\ntest_segments 1\ntest_tris 1\ntest_velo 1\n"
+  },
+  "statut": "failed",
+  "code": "provider_error",
+  "rapport": ""
+}

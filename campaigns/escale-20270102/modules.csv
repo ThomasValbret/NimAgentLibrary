@@ -1,0 +1,17 @@
+﻿id,agent,modèle,catalogues,sans_catalogue,tours,lectures_sans_progrès,rappels,décisions_méta,plans,séries_actions_max,éditions,appliquées,ancre_invalide,ambiguës,révision,inchangées
+E11,socle,luna,41,23,64,0,0,0,0,3,20,10,0,10,0,0
+E12,meta,deep,4,9,13,0,0,0,13,1,4,4,0,0,0,0
+E21,ancre,luna,33,30,63,0,0,0,0,3,13,11,2,0,0,0
+E22,effort,deep,7,12,19,0,0,0,0,1,5,5,0,0,0,0
+E31,meta,luna,7,29,36,0,0,0,36,3,11,11,0,0,0,0
+E32,socle,deep,4,12,16,0,0,0,0,1,5,5,0,0,0,0
+E41,effort,luna,31,30,61,1,1,0,0,3,18,13,0,2,0,3
+E42,ancre,deep,4,9,13,0,0,0,0,1,5,4,1,0,0,0
+E51,effort,luna,34,28,62,0,0,0,0,3,30,22,0,3,2,3
+E52,ancre,deep,8,20,28,0,0,0,0,1,9,7,1,0,1,0
+E61,meta,luna,39,33,72,0,0,2,72,4,21,18,0,2,1,0
+E62,socle,deep,4,8,12,0,0,0,0,1,6,6,0,0,0,0
+E71,ancre,luna,32,32,64,0,0,0,0,3,14,10,4,0,0,0
+E72,effort,deep,12,26,38,33,1,0,0,33,0,0,0,0,0,0
+E81,socle,luna,30,29,59,0,0,0,0,2,19,14,0,4,1,0
+E82,meta,deep,6,11,17,0,0,0,17,1,7,7,0,0,0,0

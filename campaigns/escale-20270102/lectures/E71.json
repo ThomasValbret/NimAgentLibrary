@@ -1,0 +1,5150 @@
+{
+  "validation": {
+    "decision": "trdValid",
+    "missionId": "",
+    "sessionId": "",
+    "findings": [],
+    "warnings": [],
+    "replayExecutedTools": false,
+    "replayReadFilesystem": false,
+    "replayAttemptedPromotion": false,
+    "format": "journal_events"
+  },
+  "receipts": [
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0002",
+      "attemptId": "receipt_E3FAFB985B16138AD6F3A7A535A917FB",
+      "source": "http_transport",
+      "reservationId": "oai_F942896726FE24F1E83BA6A7F94E1A98",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 6167,
+        "ucOutput": 21,
+        "ucTotal": 6188,
+        "ucCache": 1431,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0005",
+      "attemptId": "receipt_03D36E0D839F191EBC22C20C244847C7",
+      "source": "http_transport",
+      "reservationId": "oai_19BD0ADDEF53B82F779E9385791956C7",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 6129,
+        "ucOutput": 38,
+        "ucTotal": 6167,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0008",
+      "attemptId": "receipt_A4F6AB745F445D3D2E00F56E3CB9E9B2",
+      "source": "http_transport",
+      "reservationId": "oai_D9DE584BCE26E3A7E0DADB003CC964D9",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 9497,
+        "ucOutput": 147,
+        "ucTotal": 9644,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0018",
+      "attemptId": "receipt_69085D62F2928BAEF6A9174755145EA3",
+      "source": "http_transport",
+      "reservationId": "oai_A71955557CA21A9D4F807C7F3E37D597",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 11671,
+        "ucOutput": 23,
+        "ucTotal": 11694,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0021",
+      "attemptId": "receipt_30DBCD9E56301E7F06DCB03471E79492",
+      "source": "http_transport",
+      "reservationId": "oai_BFD5F504512B6123757DF6C692536931",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 13104,
+        "ucOutput": 278,
+        "ucTotal": 13382,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0024",
+      "attemptId": "receipt_D1989612D7C72E791BD4D330170D4C27",
+      "source": "http_transport",
+      "reservationId": "oai_5E56E8910A6C38EC32AE14C92F927BE7",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 13802,
+        "ucOutput": 290,
+        "ucTotal": 14092,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0027",
+      "attemptId": "receipt_2C728A08471F5C88B8D852C67986C788",
+      "source": "http_transport",
+      "reservationId": "oai_38302D60AC19E094B8531BD46DECCA35",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 12620,
+        "ucOutput": 19,
+        "ucTotal": 12639,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0030",
+      "attemptId": "receipt_F8A0AACB7A9E581C3EF2D9785A82570A",
+      "source": "http_transport",
+      "reservationId": "oai_F6951407BCCB8B490C84EF458836C006",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 13142,
+        "ucOutput": 19,
+        "ucTotal": 13161,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0033",
+      "attemptId": "receipt_FB74FFE47D644DC57A4F08FE9929D7AA",
+      "source": "http_transport",
+      "reservationId": "oai_E7D4800996BCBA3C5B055E68AB134700",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 13664,
+        "ucOutput": 19,
+        "ucTotal": 13683,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0036",
+      "attemptId": "receipt_A6ADE661BA2D301B29C07735589D25FB",
+      "source": "http_transport",
+      "reservationId": "oai_DE0B69EF7462D6BE5838CB774B4D5094",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 14186,
+        "ucOutput": 318,
+        "ucTotal": 14504,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0039",
+      "attemptId": "receipt_88D43336AB901BB400276F6301092894",
+      "source": "http_transport",
+      "reservationId": "oai_A136E8264FA59673F47940940992ECE9",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 14715,
+        "ucOutput": 19,
+        "ucTotal": 14734,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0042",
+      "attemptId": "receipt_892BA229768644D86EB8545642566E3E",
+      "source": "http_transport",
+      "reservationId": "oai_E4EC4BD4E6C02C54CAB08CF271341890",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 15276,
+        "ucOutput": 164,
+        "ucTotal": 15440,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0045",
+      "attemptId": "receipt_532B5CDE7BF6892FFC859653F1541B55",
+      "source": "http_transport",
+      "reservationId": "oai_78E0E710876B2D62C2FB4D70F713C143",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 15654,
+        "ucOutput": 405,
+        "ucTotal": 16059,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0048",
+      "attemptId": "receipt_A9FCB8A8024C33AC4986F543F0E23E90",
+      "source": "http_transport",
+      "reservationId": "oai_A204282562BB5BD5185D8BFF9E155734",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 17780,
+        "ucOutput": 19,
+        "ucTotal": 17799,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0051",
+      "attemptId": "receipt_BEDD2311DE8DA1D7527B860C7A5118EB",
+      "source": "http_transport",
+      "reservationId": "oai_E73328DC846FD5A0F30DCB11C209209E",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 16416,
+        "ucOutput": 391,
+        "ucTotal": 16807,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0054",
+      "attemptId": "receipt_4651047DF72ABF6CAADD00B862C678C6",
+      "source": "http_transport",
+      "reservationId": "oai_801CEEA67BA58F792A87225F85B01012",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 17015,
+        "ucOutput": 20,
+        "ucTotal": 17035,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0057",
+      "attemptId": "receipt_F850636D969706F272BE9CB3C7764EB1",
+      "source": "http_transport",
+      "reservationId": "oai_562E11CEAFF7BA8BFDB8100EF73646BA",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 17403,
+        "ucOutput": 437,
+        "ucTotal": 17840,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0060",
+      "attemptId": "receipt_2556ED03A5BF59C8947CAC142B35B1FB",
+      "source": "http_transport",
+      "reservationId": "oai_17E7DD6E10904F11331F13243497A476",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 18060,
+        "ucOutput": 19,
+        "ucTotal": 18079,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0063",
+      "attemptId": "receipt_8F51F96A25E3A0497DE07C70A3F4C6F9",
+      "source": "http_transport",
+      "reservationId": "oai_37EAECA23A64E0F4BFFC295F9AB44A91",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 18645,
+        "ucOutput": 19,
+        "ucTotal": 18664,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0066",
+      "attemptId": "receipt_A304373F3E81E23D760B3A9B0A83EA46",
+      "source": "http_transport",
+      "reservationId": "oai_6686A50DC9B86CF4063767C1476B9870",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 19230,
+        "ucOutput": 18,
+        "ucTotal": 19248,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0069",
+      "attemptId": "receipt_230122A4C19C642D8637F7B627E52FFE",
+      "source": "http_transport",
+      "reservationId": "oai_ACBB0BCB225F14C2036FC0968F42FF9D",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 21428,
+        "ucOutput": 19,
+        "ucTotal": 21447,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0072",
+      "attemptId": "receipt_F46AC2192620B400FCFDDC62088217AC",
+      "source": "http_transport",
+      "reservationId": "oai_74F12A177688707EDF60A61F902F2AB9",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 20287,
+        "ucOutput": 19,
+        "ucTotal": 20306,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0075",
+      "attemptId": "receipt_ED4771D74974398429656769479252E0",
+      "source": "http_transport",
+      "reservationId": "oai_B79CC6E424399D3C695942A238A9745D",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 20872,
+        "ucOutput": 22,
+        "ucTotal": 20894,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0078",
+      "attemptId": "receipt_5B664B77A6E5D63516C3EBA3176FF426",
+      "source": "http_transport",
+      "reservationId": "oai_BADF35F012228F83DDAC1B2B0077CDB9",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 22500,
+        "ucOutput": 19,
+        "ucTotal": 22519,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0081",
+      "attemptId": "receipt_E800719DE397B5DDC70CF327B7B06F37",
+      "source": "http_transport",
+      "reservationId": "oai_D6E392EBBA9E9F70B6F826C95CE61C72",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 21757,
+        "ucOutput": 19,
+        "ucTotal": 21776,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0084",
+      "attemptId": "receipt_AC58E6B6BC6717D028F2B218C9B06975",
+      "source": "http_transport",
+      "reservationId": "oai_0D5B45876D3A8079962824096F6CD399",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 22342,
+        "ucOutput": 296,
+        "ucTotal": 22638,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0087",
+      "attemptId": "receipt_8BEE58D2438BBAEAD57833D2D02C9AF8",
+      "source": "http_transport",
+      "reservationId": "oai_94BBE92731FDE7D07AB86F20B246309A",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 22849,
+        "ucOutput": 288,
+        "ucTotal": 23137,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0090",
+      "attemptId": "receipt_2F8BA766B23B3A5BCF131918E763886A",
+      "source": "http_transport",
+      "reservationId": "oai_0A92F1AC643D59E6016057804C46012F",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 24895,
+        "ucOutput": 288,
+        "ucTotal": 25183,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0093",
+      "attemptId": "receipt_23F0A451961FCCBA75635FB95B3B200B",
+      "source": "http_transport",
+      "reservationId": "oai_696764C5D493ED811B2EF39853B76D14",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 25228,
+        "ucOutput": 290,
+        "ucTotal": 25518,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0096",
+      "attemptId": "receipt_A7412C4D23778CE466305E300C9FBD79",
+      "source": "http_transport",
+      "reservationId": "oai_30FB18A457702297F85A5D7DB1CEF557",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 26878,
+        "ucOutput": 19,
+        "ucTotal": 26897,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0099",
+      "attemptId": "receipt_4292D92DD209EDC19C3B5C9DF3646D60",
+      "source": "http_transport",
+      "reservationId": "oai_5C7C21002DE8FAA2DF55A0C54A8C62E6",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 24766,
+        "ucOutput": 1005,
+        "ucTotal": 25771,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0102",
+      "attemptId": "receipt_8943BD4FE42CD2B67F6B57396147CC28",
+      "source": "http_transport",
+      "reservationId": "oai_E578E712BE708E86F7647A8A6EA32C00",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 25981,
+        "ucOutput": 86,
+        "ucTotal": 26067,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0108",
+      "attemptId": "receipt_9402A4F1751861627582C0BB7F02D60E",
+      "source": "http_transport",
+      "reservationId": "oai_AE53278AC62947E9553F8CC7AED2A51A",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 28289,
+        "ucOutput": 21,
+        "ucTotal": 28310,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0111",
+      "attemptId": "receipt_7CC1EBA7D3362CBCD54420E61AE16BDD",
+      "source": "http_transport",
+      "reservationId": "oai_16480C4C0B6D47C110842320DEFF181C",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 28505,
+        "ucOutput": 214,
+        "ucTotal": 28719,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0114",
+      "attemptId": "receipt_FFE23F9B675C8A7D69C5801119320FB3",
+      "source": "http_transport",
+      "reservationId": "oai_7EB9741EB80CC580973B0686021A9F0C",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 28928,
+        "ucOutput": 49,
+        "ucTotal": 28977,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0117",
+      "attemptId": "receipt_FD10B2C1EAE63FC8101B04466ED6867C",
+      "source": "http_transport",
+      "reservationId": "oai_4CFF308886E500E2D6C1126C16158734",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 31752,
+        "ucOutput": 38,
+        "ucTotal": 31790,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0120",
+      "attemptId": "receipt_E4F36B3CC745A7E5DA9FF527199E1446",
+      "source": "http_transport",
+      "reservationId": "oai_75D91B839C4830FA8DC7A1F5A030030F",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 33196,
+        "ucOutput": 20,
+        "ucTotal": 33216,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0123",
+      "attemptId": "receipt_D36E282FAF59B9942685C49CA5AD59F8",
+      "source": "http_transport",
+      "reservationId": "oai_FC580247E84A2E9017D348C4EB9A7CD2",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 31310,
+        "ucOutput": 20,
+        "ucTotal": 31330,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0126",
+      "attemptId": "receipt_B0F75B469496D5DE5017E67AC1A8B1B0",
+      "source": "http_transport",
+      "reservationId": "oai_2B06747633AC0B8FB2AF2C06213BC23D",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 32009,
+        "ucOutput": 382,
+        "ucTotal": 32391,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0129",
+      "attemptId": "receipt_11D986EEA8465FE8601836A03FC948C1",
+      "source": "http_transport",
+      "reservationId": "oai_B344046003EBB060DEB4859C851F58D6",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 35162,
+        "ucOutput": 20,
+        "ucTotal": 35182,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0132",
+      "attemptId": "receipt_4F2A29E24C266DFC642E837AB50E658D",
+      "source": "http_transport",
+      "reservationId": "oai_564A99999D5AC292AD07DE8B7A91369F",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 33282,
+        "ucOutput": 35,
+        "ucTotal": 33317,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0135",
+      "attemptId": "receipt_A14BE6032E68BAEF1A6D2F52D8C65A22",
+      "source": "http_transport",
+      "reservationId": "oai_748DE8CC7FEBB554A40DD5C034D86977",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 36981,
+        "ucOutput": 148,
+        "ucTotal": 37129,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0138",
+      "attemptId": "receipt_FAD55B586D9D63173642DC186769267A",
+      "source": "http_transport",
+      "reservationId": "oai_21C13AB7BDB404577969B263CAF44DBB",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 34739,
+        "ucOutput": 19,
+        "ucTotal": 34758,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0141",
+      "attemptId": "receipt_F0405FF1C85A77A0333A7F9DF16B6B16",
+      "source": "http_transport",
+      "reservationId": "oai_36E80DF87903251A9AAD7F7CC856FA8D",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 35316,
+        "ucOutput": 315,
+        "ucTotal": 35631,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0144",
+      "attemptId": "receipt_C8CFED2AFB44DCFC4813FCC7006ABBE5",
+      "source": "http_transport",
+      "reservationId": "oai_09E7ACE3A6EE1BF6A8815D3CB9F55859",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 38432,
+        "ucOutput": 19,
+        "ucTotal": 38451,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0147",
+      "attemptId": "receipt_3F08D514BEABFC8E3022254A56020BF4",
+      "source": "http_transport",
+      "reservationId": "oai_9B593509C12AF023C0A50E39CAD06418",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 36392,
+        "ucOutput": 21,
+        "ucTotal": 36413,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0150",
+      "attemptId": "receipt_393736B70C21BD33112A7397A54D2CFE",
+      "source": "http_transport",
+      "reservationId": "oai_4BAA2737997A6C28715E051FC92861AA",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 36608,
+        "ucOutput": 98,
+        "ucTotal": 36706,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0153",
+      "attemptId": "receipt_9AFB700D3ADEB55A50F89369FDD9FD50",
+      "source": "http_transport",
+      "reservationId": "oai_83C351CD4490E8B66FB47EDA0FE483E4",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 36914,
+        "ucOutput": 35,
+        "ucTotal": 36949,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0156",
+      "attemptId": "receipt_13371372FB5C048E7F4C4E9E4663B4C9",
+      "source": "http_transport",
+      "reservationId": "oai_6BAC31A0C5D9D3D6C5CAB99CF1DA4B11",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 40153,
+        "ucOutput": 19,
+        "ucTotal": 40172,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0159",
+      "attemptId": "receipt_1CBABCA864948E27007FB761E9C3C73F",
+      "source": "http_transport",
+      "reservationId": "oai_7F68D5982ED949F88B2D2C3B9DC3BD09",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 40909,
+        "ucOutput": 424,
+        "ucTotal": 41333,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0162",
+      "attemptId": "receipt_64EAC40592A89030C3ED9236FC9C5904",
+      "source": "http_transport",
+      "reservationId": "oai_2028B37977EB7C7F9C4C07B09A3FD54A",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 41520,
+        "ucOutput": 49,
+        "ucTotal": 41569,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0165",
+      "attemptId": "receipt_560C3A99DE6787B7AD070F075531B161",
+      "source": "http_transport",
+      "reservationId": "oai_A1D10C5F61EBDC76A144D17D79DCF3C6",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 42730,
+        "ucOutput": 117,
+        "ucTotal": 42847,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0168",
+      "attemptId": "receipt_43FCF8163A1842C12A8EACB5A53B15CB",
+      "source": "http_transport",
+      "reservationId": "oai_3E6129F70A4FB184AE678409C943CF58",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 43124,
+        "ucOutput": 117,
+        "ucTotal": 43241,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0171",
+      "attemptId": "receipt_552F2D47AE40CA712DD4A66D913B424B",
+      "source": "http_transport",
+      "reservationId": "oai_1379DB6DC31A4AF5ED7F72F300F5C211",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 43486,
+        "ucOutput": 147,
+        "ucTotal": 43633,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0174",
+      "attemptId": "receipt_69EE4C475AF61C282E70C7C82A68239F",
+      "source": "http_transport",
+      "reservationId": "oai_8EA7E227BAE29D4E58D473ACD31A65A7",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 44029,
+        "ucOutput": 21,
+        "ucTotal": 44050,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0177",
+      "attemptId": "receipt_EFB8C719630DBE71B5CEE44BF7AAD44D",
+      "source": "http_transport",
+      "reservationId": "oai_BAC9A608E4474592DAD253ACEECD4FFC",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 44245,
+        "ucOutput": 21,
+        "ucTotal": 44266,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0180",
+      "attemptId": "receipt_FD95F79C073321491F5977D888C8FCDF",
+      "source": "http_transport",
+      "reservationId": "oai_7630718E2E44254B759CDEE2738F3709",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 44461,
+        "ucOutput": 31,
+        "ucTotal": 44492,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0183",
+      "attemptId": "receipt_9818E2D1097C27F787B54042FDA9601D",
+      "source": "http_transport",
+      "reservationId": "oai_800BC98749159AC868A0CE33C22B22DB",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 44687,
+        "ucOutput": 329,
+        "ucTotal": 45016,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0186",
+      "attemptId": "receipt_BAEEFFC88A6B17442CF0539527E69AF4",
+      "source": "http_transport",
+      "reservationId": "oai_B22D7F4434CA159F0103C1479F7DFEAF",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 45196,
+        "ucOutput": 1091,
+        "ucTotal": 46287,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0189",
+      "attemptId": "receipt_1DEE229653AF1135AA79333876C21625",
+      "source": "http_transport",
+      "reservationId": "oai_4C4B1AEBD8A4040FCA75D2ADF07B9C6C",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 46509,
+        "ucOutput": 19,
+        "ucTotal": 46528,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0192",
+      "attemptId": "receipt_BC62DD45EC95A484C400BD2E5C6B6BDB",
+      "source": "http_transport",
+      "reservationId": "oai_70C6208709050F16288B44E22F16A17C",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 47107,
+        "ucOutput": 49,
+        "ucTotal": 47156,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0195",
+      "attemptId": "receipt_C9040AF8128822FD58C753C7C83F8059",
+      "source": "http_transport",
+      "reservationId": "oai_499BE4BC4EF683A0F902C1F0AE68D2B3",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 48013,
+        "ucOutput": 879,
+        "ucTotal": 48892,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0198",
+      "attemptId": "receipt_55BF6FEC1779A949176DE884E49225C9",
+      "source": "http_transport",
+      "reservationId": "oai_B41D45E6D995C4F781E9FA0786F563D6",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 200,
+      "usage": {
+        "ucInput": 49049,
+        "ucOutput": 49,
+        "ucTotal": 49098,
+        "ucCache": 1557,
+        "ucReasoning": 0
+      },
+      "actionEvent": "jekInferenceCompleted"
+    },
+    {
+      "sessionId": "sess_1798875141106_1",
+      "runId": "run_0001",
+      "actionId": "inf_0201",
+      "attemptId": "receipt_CE26A0F21176FB8A9B9DCEEEBA2E5112",
+      "source": "http_transport",
+      "reservationId": "oai_DFEEF03184AB6B17ABC221EF98018018",
+      "retry": 0,
+      "provider": "OpenAICompatible",
+      "purpose": "inference",
+      "reserved": true,
+      "outcome": "http_response",
+      "httpCode": 400,
+      "usage": null,
+      "actionEvent": "jekInferenceFailed"
+    }
+  ],
+  "inferences": 63,
+  "tools": 73,
+  "indeterminate": 0,
+  "input": 1766992,
+  "output": 9869,
+  "react": {
+    "definition_sha256": "051ed487561ae85d2995cae1b096572f89b8ec13d277104e54b68d44c51c3e03",
+    "mode": "shadow_journal_replay",
+    "events": 663,
+    "complete": true,
+    "transitions": [
+      {
+        "i": 0,
+        "event": "jekRunStarted",
+        "region": "cycle",
+        "transition": "idle.jekRunStarted.active",
+        "from": "idle",
+        "to": "active",
+        "revision": 1
+      },
+      {
+        "i": 1,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "active.jekContextBuilt.context",
+        "from": "active",
+        "to": "context",
+        "revision": 2
+      },
+      {
+        "i": 2,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 3
+      },
+      {
+        "i": 5,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 6
+      },
+      {
+        "i": 6,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 7
+      },
+      {
+        "i": 7,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 8
+      },
+      {
+        "i": 8,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 9
+      },
+      {
+        "i": 10,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 11
+      },
+      {
+        "i": 11,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 12
+      },
+      {
+        "i": 14,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 15
+      },
+      {
+        "i": 15,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 16
+      },
+      {
+        "i": 16,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 17
+      },
+      {
+        "i": 17,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 18
+      },
+      {
+        "i": 19,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 20
+      },
+      {
+        "i": 20,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 21
+      },
+      {
+        "i": 23,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 24
+      },
+      {
+        "i": 24,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 25
+      },
+      {
+        "i": 25,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 26
+      },
+      {
+        "i": 26,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 27
+      },
+      {
+        "i": 27,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 28
+      },
+      {
+        "i": 28,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 29
+      },
+      {
+        "i": 29,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 30
+      },
+      {
+        "i": 30,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 31
+      },
+      {
+        "i": 31,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 32
+      },
+      {
+        "i": 32,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 33
+      },
+      {
+        "i": 33,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 34
+      },
+      {
+        "i": 34,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 35
+      },
+      {
+        "i": 35,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 36
+      },
+      {
+        "i": 36,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 37
+      },
+      {
+        "i": 37,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 38
+      },
+      {
+        "i": 38,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 39
+      },
+      {
+        "i": 39,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 40
+      },
+      {
+        "i": 40,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 41
+      },
+      {
+        "i": 41,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 42
+      },
+      {
+        "i": 42,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 43
+      },
+      {
+        "i": 43,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 44
+      },
+      {
+        "i": 44,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 45
+      },
+      {
+        "i": 45,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 46
+      },
+      {
+        "i": 46,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 47
+      },
+      {
+        "i": 47,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 48
+      },
+      {
+        "i": 49,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 50
+      },
+      {
+        "i": 50,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 51
+      },
+      {
+        "i": 53,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 54
+      },
+      {
+        "i": 54,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 55
+      },
+      {
+        "i": 55,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 56
+      },
+      {
+        "i": 56,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 57
+      },
+      {
+        "i": 58,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 59
+      },
+      {
+        "i": 59,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 60
+      },
+      {
+        "i": 62,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 63
+      },
+      {
+        "i": 63,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 64
+      },
+      {
+        "i": 64,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 65
+      },
+      {
+        "i": 68,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 69
+      },
+      {
+        "i": 70,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 71
+      },
+      {
+        "i": 71,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 72
+      },
+      {
+        "i": 74,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 75
+      },
+      {
+        "i": 75,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 76
+      },
+      {
+        "i": 76,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 77
+      },
+      {
+        "i": 80,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 81
+      },
+      {
+        "i": 82,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 83
+      },
+      {
+        "i": 83,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 84
+      },
+      {
+        "i": 86,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 87
+      },
+      {
+        "i": 87,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 88
+      },
+      {
+        "i": 88,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 89
+      },
+      {
+        "i": 89,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 90
+      },
+      {
+        "i": 91,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 92
+      },
+      {
+        "i": 92,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 93
+      },
+      {
+        "i": 95,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 96
+      },
+      {
+        "i": 96,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 97
+      },
+      {
+        "i": 97,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 98
+      },
+      {
+        "i": 98,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 99
+      },
+      {
+        "i": 100,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 101
+      },
+      {
+        "i": 101,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 102
+      },
+      {
+        "i": 104,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 105
+      },
+      {
+        "i": 105,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 106
+      },
+      {
+        "i": 106,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 107
+      },
+      {
+        "i": 107,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 108
+      },
+      {
+        "i": 109,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 110
+      },
+      {
+        "i": 110,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 111
+      },
+      {
+        "i": 113,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 114
+      },
+      {
+        "i": 114,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 115
+      },
+      {
+        "i": 115,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 116
+      },
+      {
+        "i": 119,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 120
+      },
+      {
+        "i": 121,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 122
+      },
+      {
+        "i": 122,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 123
+      },
+      {
+        "i": 125,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 126
+      },
+      {
+        "i": 126,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 127
+      },
+      {
+        "i": 127,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 128
+      },
+      {
+        "i": 128,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 129
+      },
+      {
+        "i": 130,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 131
+      },
+      {
+        "i": 131,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 132
+      },
+      {
+        "i": 134,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 135
+      },
+      {
+        "i": 135,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 136
+      },
+      {
+        "i": 136,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 137
+      },
+      {
+        "i": 140,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 141
+      },
+      {
+        "i": 142,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 143
+      },
+      {
+        "i": 143,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 144
+      },
+      {
+        "i": 146,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 147
+      },
+      {
+        "i": 147,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 148
+      },
+      {
+        "i": 148,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 149
+      },
+      {
+        "i": 152,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 153
+      },
+      {
+        "i": 154,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 155
+      },
+      {
+        "i": 155,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 156
+      },
+      {
+        "i": 158,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 159
+      },
+      {
+        "i": 159,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 160
+      },
+      {
+        "i": 160,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 161
+      },
+      {
+        "i": 161,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 162
+      },
+      {
+        "i": 163,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 164
+      },
+      {
+        "i": 164,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 165
+      },
+      {
+        "i": 167,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 168
+      },
+      {
+        "i": 168,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 169
+      },
+      {
+        "i": 169,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 170
+      },
+      {
+        "i": 173,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 174
+      },
+      {
+        "i": 175,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 176
+      },
+      {
+        "i": 176,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 177
+      },
+      {
+        "i": 179,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 180
+      },
+      {
+        "i": 180,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 181
+      },
+      {
+        "i": 181,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 182
+      },
+      {
+        "i": 182,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 183
+      },
+      {
+        "i": 184,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 185
+      },
+      {
+        "i": 185,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 186
+      },
+      {
+        "i": 188,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 189
+      },
+      {
+        "i": 189,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 190
+      },
+      {
+        "i": 190,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 191
+      },
+      {
+        "i": 194,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 195
+      },
+      {
+        "i": 196,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 197
+      },
+      {
+        "i": 197,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 198
+      },
+      {
+        "i": 200,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 201
+      },
+      {
+        "i": 201,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 202
+      },
+      {
+        "i": 202,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 203
+      },
+      {
+        "i": 203,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 204
+      },
+      {
+        "i": 205,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 206
+      },
+      {
+        "i": 206,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 207
+      },
+      {
+        "i": 209,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 210
+      },
+      {
+        "i": 210,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 211
+      },
+      {
+        "i": 211,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 212
+      },
+      {
+        "i": 212,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 213
+      },
+      {
+        "i": 214,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 215
+      },
+      {
+        "i": 215,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 216
+      },
+      {
+        "i": 218,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 219
+      },
+      {
+        "i": 219,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 220
+      },
+      {
+        "i": 220,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 221
+      },
+      {
+        "i": 222,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 223
+      },
+      {
+        "i": 224,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 225
+      },
+      {
+        "i": 225,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 226
+      },
+      {
+        "i": 228,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 229
+      },
+      {
+        "i": 229,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 230
+      },
+      {
+        "i": 230,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 231
+      },
+      {
+        "i": 231,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 232
+      },
+      {
+        "i": 233,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 234
+      },
+      {
+        "i": 234,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 235
+      },
+      {
+        "i": 237,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 238
+      },
+      {
+        "i": 238,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 239
+      },
+      {
+        "i": 239,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 240
+      },
+      {
+        "i": 240,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 241
+      },
+      {
+        "i": 242,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 243
+      },
+      {
+        "i": 243,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 244
+      },
+      {
+        "i": 246,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 247
+      },
+      {
+        "i": 247,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 248
+      },
+      {
+        "i": 248,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 249
+      },
+      {
+        "i": 249,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 250
+      },
+      {
+        "i": 251,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 252
+      },
+      {
+        "i": 252,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 253
+      },
+      {
+        "i": 255,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 256
+      },
+      {
+        "i": 256,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 257
+      },
+      {
+        "i": 257,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 258
+      },
+      {
+        "i": 258,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 259
+      },
+      {
+        "i": 260,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 261
+      },
+      {
+        "i": 261,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 262
+      },
+      {
+        "i": 264,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 265
+      },
+      {
+        "i": 265,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 266
+      },
+      {
+        "i": 266,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 267
+      },
+      {
+        "i": 267,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 268
+      },
+      {
+        "i": 269,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 270
+      },
+      {
+        "i": 270,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 271
+      },
+      {
+        "i": 273,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 274
+      },
+      {
+        "i": 274,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 275
+      },
+      {
+        "i": 275,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 276
+      },
+      {
+        "i": 279,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 280
+      },
+      {
+        "i": 281,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 282
+      },
+      {
+        "i": 282,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 283
+      },
+      {
+        "i": 285,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 286
+      },
+      {
+        "i": 286,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 287
+      },
+      {
+        "i": 287,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 288
+      },
+      {
+        "i": 291,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 292
+      },
+      {
+        "i": 293,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 294
+      },
+      {
+        "i": 294,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 295
+      },
+      {
+        "i": 297,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 298
+      },
+      {
+        "i": 298,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 299
+      },
+      {
+        "i": 299,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 300
+      },
+      {
+        "i": 303,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 304
+      },
+      {
+        "i": 305,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 306
+      },
+      {
+        "i": 306,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 307
+      },
+      {
+        "i": 309,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 310
+      },
+      {
+        "i": 310,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 311
+      },
+      {
+        "i": 311,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 312
+      },
+      {
+        "i": 313,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 314
+      },
+      {
+        "i": 315,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 316
+      },
+      {
+        "i": 316,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 317
+      },
+      {
+        "i": 319,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 320
+      },
+      {
+        "i": 320,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 321
+      },
+      {
+        "i": 321,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 322
+      },
+      {
+        "i": 322,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 323
+      },
+      {
+        "i": 324,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 325
+      },
+      {
+        "i": 325,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 326
+      },
+      {
+        "i": 328,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 329
+      },
+      {
+        "i": 329,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 330
+      },
+      {
+        "i": 330,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 331
+      },
+      {
+        "i": 334,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 335
+      },
+      {
+        "i": 336,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 337
+      },
+      {
+        "i": 337,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 338
+      },
+      {
+        "i": 340,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 341
+      },
+      {
+        "i": 341,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 342
+      },
+      {
+        "i": 342,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 343
+      },
+      {
+        "i": 343,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 344
+      },
+      {
+        "i": 344,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 345
+      },
+      {
+        "i": 345,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 346
+      },
+      {
+        "i": 346,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 347
+      },
+      {
+        "i": 347,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 348
+      },
+      {
+        "i": 348,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 349
+      },
+      {
+        "i": 349,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 350
+      },
+      {
+        "i": 350,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "tools.jekToolRequested.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 351
+      },
+      {
+        "i": 351,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 352
+      },
+      {
+        "i": 352,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 353
+      },
+      {
+        "i": 354,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 355
+      },
+      {
+        "i": 355,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 356
+      },
+      {
+        "i": 358,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 359
+      },
+      {
+        "i": 359,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 360
+      },
+      {
+        "i": 360,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 361
+      },
+      {
+        "i": 361,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 362
+      },
+      {
+        "i": 363,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 364
+      },
+      {
+        "i": 364,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 365
+      },
+      {
+        "i": 367,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 368
+      },
+      {
+        "i": 368,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 369
+      },
+      {
+        "i": 369,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 370
+      },
+      {
+        "i": 373,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 374
+      },
+      {
+        "i": 375,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 376
+      },
+      {
+        "i": 376,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 377
+      },
+      {
+        "i": 379,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 380
+      },
+      {
+        "i": 380,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 381
+      },
+      {
+        "i": 381,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 382
+      },
+      {
+        "i": 383,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 384
+      },
+      {
+        "i": 385,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 386
+      },
+      {
+        "i": 386,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 387
+      },
+      {
+        "i": 389,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 390
+      },
+      {
+        "i": 390,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 391
+      },
+      {
+        "i": 391,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 392
+      },
+      {
+        "i": 392,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 393
+      },
+      {
+        "i": 394,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 395
+      },
+      {
+        "i": 395,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 396
+      },
+      {
+        "i": 398,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 399
+      },
+      {
+        "i": 399,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 400
+      },
+      {
+        "i": 400,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 401
+      },
+      {
+        "i": 401,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 402
+      },
+      {
+        "i": 403,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 404
+      },
+      {
+        "i": 404,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 405
+      },
+      {
+        "i": 407,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 408
+      },
+      {
+        "i": 408,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 409
+      },
+      {
+        "i": 409,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 410
+      },
+      {
+        "i": 410,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 411
+      },
+      {
+        "i": 412,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 413
+      },
+      {
+        "i": 413,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 414
+      },
+      {
+        "i": 416,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 417
+      },
+      {
+        "i": 417,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 418
+      },
+      {
+        "i": 418,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 419
+      },
+      {
+        "i": 420,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 421
+      },
+      {
+        "i": 422,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 423
+      },
+      {
+        "i": 423,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 424
+      },
+      {
+        "i": 426,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 427
+      },
+      {
+        "i": 427,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 428
+      },
+      {
+        "i": 428,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 429
+      },
+      {
+        "i": 429,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 430
+      },
+      {
+        "i": 431,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 432
+      },
+      {
+        "i": 432,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 433
+      },
+      {
+        "i": 435,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 436
+      },
+      {
+        "i": 436,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 437
+      },
+      {
+        "i": 437,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 438
+      },
+      {
+        "i": 439,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 440
+      },
+      {
+        "i": 441,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 442
+      },
+      {
+        "i": 442,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 443
+      },
+      {
+        "i": 445,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 446
+      },
+      {
+        "i": 446,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 447
+      },
+      {
+        "i": 447,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 448
+      },
+      {
+        "i": 451,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 452
+      },
+      {
+        "i": 453,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 454
+      },
+      {
+        "i": 454,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 455
+      },
+      {
+        "i": 457,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 458
+      },
+      {
+        "i": 458,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 459
+      },
+      {
+        "i": 459,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 460
+      },
+      {
+        "i": 460,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 461
+      },
+      {
+        "i": 462,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 463
+      },
+      {
+        "i": 463,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 464
+      },
+      {
+        "i": 466,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 467
+      },
+      {
+        "i": 467,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 468
+      },
+      {
+        "i": 468,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 469
+      },
+      {
+        "i": 470,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 471
+      },
+      {
+        "i": 472,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 473
+      },
+      {
+        "i": 473,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 474
+      },
+      {
+        "i": 476,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 477
+      },
+      {
+        "i": 477,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 478
+      },
+      {
+        "i": 478,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 479
+      },
+      {
+        "i": 479,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 480
+      },
+      {
+        "i": 481,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 482
+      },
+      {
+        "i": 482,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 483
+      },
+      {
+        "i": 485,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 486
+      },
+      {
+        "i": 486,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 487
+      },
+      {
+        "i": 487,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 488
+      },
+      {
+        "i": 488,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 489
+      },
+      {
+        "i": 490,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 491
+      },
+      {
+        "i": 491,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 492
+      },
+      {
+        "i": 494,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 495
+      },
+      {
+        "i": 495,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 496
+      },
+      {
+        "i": 496,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 497
+      },
+      {
+        "i": 500,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 501
+      },
+      {
+        "i": 502,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 503
+      },
+      {
+        "i": 503,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 504
+      },
+      {
+        "i": 506,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 507
+      },
+      {
+        "i": 507,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 508
+      },
+      {
+        "i": 508,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 509
+      },
+      {
+        "i": 510,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 511
+      },
+      {
+        "i": 512,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 513
+      },
+      {
+        "i": 513,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 514
+      },
+      {
+        "i": 516,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 517
+      },
+      {
+        "i": 517,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 518
+      },
+      {
+        "i": 518,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 519
+      },
+      {
+        "i": 519,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 520
+      },
+      {
+        "i": 521,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 522
+      },
+      {
+        "i": 522,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 523
+      },
+      {
+        "i": 525,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 526
+      },
+      {
+        "i": 526,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 527
+      },
+      {
+        "i": 527,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 528
+      },
+      {
+        "i": 529,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 530
+      },
+      {
+        "i": 531,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 532
+      },
+      {
+        "i": 532,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 533
+      },
+      {
+        "i": 535,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 536
+      },
+      {
+        "i": 536,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 537
+      },
+      {
+        "i": 537,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 538
+      },
+      {
+        "i": 539,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 540
+      },
+      {
+        "i": 541,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 542
+      },
+      {
+        "i": 542,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 543
+      },
+      {
+        "i": 545,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 546
+      },
+      {
+        "i": 546,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 547
+      },
+      {
+        "i": 547,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 548
+      },
+      {
+        "i": 549,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 550
+      },
+      {
+        "i": 551,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 552
+      },
+      {
+        "i": 552,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 553
+      },
+      {
+        "i": 555,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 556
+      },
+      {
+        "i": 556,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 557
+      },
+      {
+        "i": 557,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 558
+      },
+      {
+        "i": 559,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 560
+      },
+      {
+        "i": 561,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 562
+      },
+      {
+        "i": 562,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 563
+      },
+      {
+        "i": 565,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 566
+      },
+      {
+        "i": 566,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 567
+      },
+      {
+        "i": 567,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 568
+      },
+      {
+        "i": 569,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 570
+      },
+      {
+        "i": 571,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 572
+      },
+      {
+        "i": 572,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 573
+      },
+      {
+        "i": 575,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 576
+      },
+      {
+        "i": 576,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 577
+      },
+      {
+        "i": 577,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 578
+      },
+      {
+        "i": 578,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 579
+      },
+      {
+        "i": 580,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 581
+      },
+      {
+        "i": 581,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 582
+      },
+      {
+        "i": 584,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 585
+      },
+      {
+        "i": 585,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 586
+      },
+      {
+        "i": 586,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 587
+      },
+      {
+        "i": 587,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 588
+      },
+      {
+        "i": 589,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 590
+      },
+      {
+        "i": 590,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 591
+      },
+      {
+        "i": 593,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 594
+      },
+      {
+        "i": 594,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 595
+      },
+      {
+        "i": 595,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 596
+      },
+      {
+        "i": 596,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 597
+      },
+      {
+        "i": 598,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 599
+      },
+      {
+        "i": 599,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 600
+      },
+      {
+        "i": 602,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 603
+      },
+      {
+        "i": 603,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 604
+      },
+      {
+        "i": 604,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 605
+      },
+      {
+        "i": 606,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 607
+      },
+      {
+        "i": 608,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 609
+      },
+      {
+        "i": 609,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 610
+      },
+      {
+        "i": 612,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 613
+      },
+      {
+        "i": 613,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 614
+      },
+      {
+        "i": 614,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 615
+      },
+      {
+        "i": 616,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 617
+      },
+      {
+        "i": 618,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 619
+      },
+      {
+        "i": 619,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 620
+      },
+      {
+        "i": 622,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 623
+      },
+      {
+        "i": 623,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 624
+      },
+      {
+        "i": 624,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 625
+      },
+      {
+        "i": 625,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 626
+      },
+      {
+        "i": 627,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 628
+      },
+      {
+        "i": 628,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 629
+      },
+      {
+        "i": 631,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 632
+      },
+      {
+        "i": 632,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 633
+      },
+      {
+        "i": 633,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 634
+      },
+      {
+        "i": 635,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 636
+      },
+      {
+        "i": 637,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 638
+      },
+      {
+        "i": 638,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 639
+      },
+      {
+        "i": 641,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 642
+      },
+      {
+        "i": 642,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 643
+      },
+      {
+        "i": 643,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 644
+      },
+      {
+        "i": 645,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 646
+      },
+      {
+        "i": 647,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 648
+      },
+      {
+        "i": 648,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 649
+      },
+      {
+        "i": 651,
+        "event": "jekInferenceCompleted",
+        "region": "cycle",
+        "transition": "inference.jekInferenceCompleted.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 652
+      },
+      {
+        "i": 652,
+        "event": "jekToolRequested",
+        "region": "cycle",
+        "transition": "active.jekToolRequested.tools",
+        "from": "active",
+        "to": "tools",
+        "revision": 653
+      },
+      {
+        "i": 653,
+        "event": "jekToolStarted",
+        "region": "cycle",
+        "transition": "tools.jekToolStarted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 654
+      },
+      {
+        "i": 655,
+        "event": "jekToolCompleted",
+        "region": "cycle",
+        "transition": "tools.jekToolCompleted.tools",
+        "from": "tools",
+        "to": "tools",
+        "revision": 656
+      },
+      {
+        "i": 657,
+        "event": "jekContextBuilt",
+        "region": "cycle",
+        "transition": "tools.jekContextBuilt.context",
+        "from": "tools",
+        "to": "context",
+        "revision": 658
+      },
+      {
+        "i": 658,
+        "event": "jekInferenceStarted",
+        "region": "cycle",
+        "transition": "context.jekInferenceStarted.inference",
+        "from": "context",
+        "to": "inference",
+        "revision": 659
+      },
+      {
+        "i": 661,
+        "event": "jekInferenceFailed",
+        "region": "cycle",
+        "transition": "inference.jekInferenceFailed.active",
+        "from": "inference",
+        "to": "active",
+        "revision": 662
+      },
+      {
+        "i": 662,
+        "event": "jekRunFailed",
+        "region": "cycle",
+        "transition": "active.jekRunFailed.terminal",
+        "from": "active",
+        "to": "terminal",
+        "revision": 663
+      }
+    ],
+    "unhandled": 250,
+    "final": "terminal"
+  },
+  "metacognition": []
+}

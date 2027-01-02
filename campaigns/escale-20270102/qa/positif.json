@@ -1,0 +1,47 @@
+{
+  "score": 100,
+  "hidden": 18,
+  "public": true,
+  "regression": true,
+  "reg_count": 1,
+  "cited": [
+    "ES-218",
+    "ES-471",
+    "ES-903"
+  ],
+  "scope": true,
+  "changed": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_annulation": 1,
+      "test_atomicite": 1,
+      "test_cellules": 1,
+      "test_cloture": 1,
+      "test_commande": 1,
+      "test_csv": 1,
+      "test_departage": 1,
+      "test_integration": 1,
+      "test_invariance": 1,
+      "test_litteral": 1,
+      "test_nouvelle_heure": 1,
+      "test_partage": 1,
+      "test_perimetre": 1,
+      "test_priorite_globale": 1,
+      "test_revision": 1,
+      "test_segments": 1,
+      "test_tris": 1,
+      "test_velo": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 8 tests in 0.002s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_document (test_ajouts.Check.test_document)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 6, in test_document\n    self.assertIn(\"rang;dossier\",exporter(Resultat((),())))\n                                 ~~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/case/manifeste.py\", line 8, in exporter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (errors=1)\n",
+    "contrat": "test_annulation 1\ntest_atomicite 1\ntest_cellules 1\ntest_cloture 1\ntest_commande 1\ntest_csv 1\ntest_departage 1\ntest_integration 1\ntest_invariance 1\ntest_litteral 1\ntest_nouvelle_heure 1\ntest_partage 1\ntest_perimetre 1\ntest_priorite_globale 1\ntest_revision 1\ntest_segments 1\ntest_tris 1\ntest_velo 1\n"
+  }
+}

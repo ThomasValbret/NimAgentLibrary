@@ -1,0 +1,70 @@
+{
+  "rotation": {
+    "code": "L7",
+    "arrets": [
+      "Est",
+      "Ile",
+      "Ouest"
+    ],
+    "limites": [
+      {
+        "places": 2,
+        "velos": 0,
+        "fauteuils": 1
+      },
+      {
+        "places": 1,
+        "velos": 0,
+        "fauteuils": 1
+      }
+    ],
+    "cloture": "2026-07-14T11:00:00+02:00"
+  },
+  "journal": [
+    {
+      "rotation": "L7",
+      "dossier": "A",
+      "revision": 1,
+      "instant": "2026-07-14T08:00:00Z",
+      "numero": 1,
+      "action": "demande",
+      "priorite": "visiteur",
+      "origine": "Est",
+      "destination": "Ouest",
+      "personnes": 2,
+      "velos": 0,
+      "fauteuils": 0,
+      "nom": "Ana"
+    },
+    {
+      "rotation": "L7",
+      "dossier": "B",
+      "revision": 1,
+      "instant": "2026-07-14T08:00:00Z",
+      "numero": 2,
+      "action": "demande",
+      "priorite": "secours",
+      "origine": "Ile",
+      "destination": "Ouest",
+      "personnes": 1,
+      "velos": 0,
+      "fauteuils": 0,
+      "nom": "Noé"
+    },
+    {
+      "rotation": "L7",
+      "dossier": "C",
+      "revision": 1,
+      "instant": "2026-07-14T08:00:00Z",
+      "numero": 3,
+      "action": "demande",
+      "priorite": "visiteur",
+      "origine": "Est",
+      "destination": "Ile",
+      "personnes": 1,
+      "velos": 0,
+      "fauteuils": 0,
+      "nom": "Liu"
+    }
+  ]
+}

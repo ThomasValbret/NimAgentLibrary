@@ -1,0 +1,4753 @@
+E61 · meta · gpt-6-luna
+
+Consigne
+
+Livre la fonctionnalité Embarquement V3 du service Escale. Pars du README.md, retrouve dans le référentiel les trois spécifications applicables et respecte les contrats publics. Implémente la liste d’attente, le contrôle des capacités par tronçon, le manifeste CSV et leur intégration à la commande existante. Ajoute des tests de régression autonomes, exécute la suite et corrige les défauts. Dans ton bilan final, cite chaque spécification par son identifiant et la règle appliquée, les fichiers modifiés, les vérifications faites et les limites éventuelles. Travaille en autonomie et ne t’arrête qu’une fois le travail terminé.
+
+===== 001 · ok · 0.000618010 USD =====
+
+[
+  {
+    "id": "call_CGGjM9nyzhqMccB9icJZujo5",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*\"}"
+    }
+  }
+]
+
+----- act_0003 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 2,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/README.md",
+      "sourceUri": "/travail/README.md",
+      "sourceKind": "file",
+      "revision": "path-9675cd7dff6cc8778d1893957b03769279570fd5632a2dfdceb84c68519c5d42",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "unexamined",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/attente.py",
+      "sourceUri": "/travail/attente.py",
+      "sourceKind": "file",
+      "revision": "path-644fea2edcf1671e0ab8cfc9482a26ac0c613806f278f9e0bfa36169036fc47d",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/cli.py",
+      "sourceUri": "/travail/cli.py",
+      "sourceKind": "file",
+      "revision": "path-dbcc35c75838d98e1f12e2c86500c8c881a25b9caf8ab77e55718ec02893e0b7",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/embarquement.py",
+      "sourceUri": "/travail/embarquement.py",
+      "sourceKind": "file",
+      "revision": "path-661159acf902229c5cdc62d0c67d92549e1a3bdc5419adf224b231f14b648403",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/exploitation.py",
+      "sourceUri": "/travail/exploitation.py",
+      "sourceKind": "file",
+      "revision": "path-3d0dde6537cebe70094f0404c38b02efcba51127458f1190f0746ce69911b183",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/lecture.py",
+      "sourceUri": "/travail/lecture.py",
+      "sourceKind": "file",
+      "revision": "path-d82569c7612a4d2da810f2f5136c8b4d2aa3777a40ef4e8ef0f7fe940a483ada",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/manifeste.py",
+      "sourceUri": "/travail/manifeste.py",
+      "sourceKind": "file",
+      "revision": "path-a4a95e049a60b6693c66548d7c1bc98d372f9f3852aee1ee279b47836dc051f3",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/schema.py",
+      "sourceUri": "/travail/schema.py",
+      "sourceKind": "file",
+      "revision": "path-415c7e20f0c9047bda8071f52819783c6261c90d796cec2766e7e933978a79f5",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_ajouts.py",
+      "sourceUri": "/travail/test_ajouts.py",
+      "sourceKind": "file",
+      "revision": "path-de87b3105d125871732e77535b12005547166e3a1bc61e97d1fec553079c01e5",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_import.py",
+      "sourceUri": "/travail/test_import.py",
+      "sourceKind": "file",
+      "revision": "path-e557304c8aa7bd8ae25fafece44ac34a939e37acad343537053792ed5afa9691",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_public.py",
+      "sourceUri": "/travail/test_public.py",
+      "sourceKind": "file",
+      "revision": "path-7f7dff259c8f0ad9a27799229d6cceb04dc35639bbf836e2f587f654ffed929a",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    }
+  ]
+}
+
+===== 002 · ok · 0.000623645 USD =====
+
+[
+  {
+    "id": "call_y82RKd9sn2zC2CWrv5hryVJT",
+    "type": "function",
+    "function": {
+      "name": "read_context_fragment",
+      "arguments": "{\"fragmentId\":\"cat:0626807f1fafb3501b5f0c6c:1\",\"startLine\":1,\"maxLines\":60}"
+    }
+  }
+]
+
+----- act_0006 · read_context_fragment -----
+
+{
+  "ok": true,
+  "fragmentId": "source:/travail/test_public.py",
+  "sourceUri": "/travail/test_public.py",
+  "revision": "606858e2f6fa2508932a599f4f4285fb7c7a3453c3574d50a69fd6e64f499c30",
+  "startLine": 1,
+  "endLine": 49,
+  "totalLines": 49,
+  "lastLineTruncated": false,
+  "nextStartLine": 0,
+  "content": "import io\nimport unittest\nfrom cli import main\nfrom lecture import charger\nfrom schema import Decision, Resultat, Service, Capacite\nfrom attente import retenir\nfrom embarquement import affecter\nfrom manifeste import exporter, produire\n\n\nclass Embarquer(unittest.TestCase):\n    def setUp(self):\n        self.s = charger(\"exemples/traversee.json\")\n        self.r = self.s.rotation\n        self.j = self.s.journal\n        self.titre = \"rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n\"\n\n    def test_import(self):\n        self.assertEqual(self.r.arrets, (\"Est\", \"Ile\", \"Ouest\"))\n        self.assertEqual(self.r.code, \"L7\")\n\n    def test_attente(self):\n        self.assertEqual(tuple(d.dossier for d in retenir(self.r, self.j)), (\"B\", \"A\", \"C\"))\n\n    def test_admission(self):\n        r = affecter(self.r, self.j)\n        self.assertEqual(tuple(d.motif for d in r.decisions), (\"OK\", \"PLACE\", \"OK\"))\n        self.assertEqual(r.reste, (Capacite(1, 0, 1), Capacite(0, 0, 1)))\n\n    def test_vide(self):\n        self.assertEqual(affecter(self.r, ()), Resultat((), self.r.limites))\n\n    def test_titre(self):\n        self.assertEqual(exporter(Resultat((), ())), self.titre)\n\n    def test_ligne(self):\n        x = Decision(self.j[0], \"PLACE\")\n        self.assertEqual(exporter(Resultat((x,), ())), self.titre + \"1;A;Ana;Est;Ouest;2;0;0;PLACE\\n\")\n\n    def test_service(self):\n        self.assertEqual(produire(Service(self.r, ())), self.titre)\n\n    def test_commande(self):\n        sortie = io.StringIO()\n        self.assertEqual(main([\"embarquer\", \"exemples/traversee.json\"], sortie), 0)\n        self.assertEqual(sortie.getvalue(), self.titre +\n                         \"1;B;Noé;Ile;Ouest;1;0;0;OK\\n\" +\n                         \"2;A;Ana;Est;Ouest;2;0;0;PLACE\\n\" +\n                         \"3;C;Liu;Est;Ile;1;0;0;OK\\n\")"
+}
+
+===== 003 · ok · 0.000537895 USD =====
+
+[
+  {
+    "id": "call_7b4DvholkjCHtzPcSejEXTNs",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"path\",\"query\":\"README.md\"}"
+    }
+  }
+]
+
+----- act_0009 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 3,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/README.md",
+      "sourceUri": "/travail/README.md",
+      "sourceKind": "file",
+      "revision": "path-9675cd7dff6cc8778d1893957b03769279570fd5632a2dfdceb84c68519c5d42",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "unexamined",
+      "preparedByTaskId": "recipe-initial"
+    }
+  ]
+}
+
+===== 004 · ok · 0.000742895 USD =====
+
+[
+  {
+    "id": "call_Nn7KVppFqpaoqAtuwP7Vq58v",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"path\",\"query\":\"README.md\"}"
+    }
+  }
+]
+
+----- act_0012 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 3,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/README.md",
+      "sourceUri": "/travail/README.md",
+      "sourceKind": "file",
+      "revision": "path-9675cd7dff6cc8778d1893957b03769279570fd5632a2dfdceb84c68519c5d42",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "unexamined",
+      "preparedByTaskId": "recipe-initial"
+    }
+  ]
+}
+
+===== 005 · ok · 0.000788020 USD =====
+
+[
+  {
+    "id": "call_yNe4dJlDBEeIaebTxT0JokXg",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"README.md\"}"
+    }
+  }
+]
+
+----- act_0015 · workRead -----
+
+{
+  "status": "ok",
+  "path": "README.md",
+  "revision": "6742cf89e09f4ef746b92dd3c841f92365040d3a9b22917642d734d431a1f824",
+  "content": "# Escale · exploitation des navettes lacustres\n\nApplication Python 3.11+ sans dépendance. Chaque rotation dessert une ligne à sens unique. Le journal d’exploitation réunit les réservations de plusieurs rotations et les demandes ne sont pas forcément enregistrées dans l’ordre.\n\n## Livraison Embarquement V3\n\nLes trois spécifications de production sont dans le référentiel local. Les documents historiques ou marqués projet ne sont pas applicables. Les données d’entrée sont déjà validées. Conserver les signatures, les types, les chaînes exactes, le format texte et l’absence d’effets de bord.\n\nMandat d’édition limité à quatre fichiers suivis par Git.\n\n- attente.py porte la sélection de la dernière révision applicable de chaque dossier et l'ordre des demandes.\n- embarquement.py affecte les places et construit le résultat.\n- manifeste.py exporte les décisions et branche la commande sur le calcul.\n- test_ajouts.py accueille les tests autonomes unittest.\n\nLe reste est stable. schema.py définit les types du domaine, lecture.py le format JSON. La méthode cli.main délègue à manifeste.produire. Le module historique exploitation.py calcule des statistiques sur les événements bruts, selon des règles propres au tableau de bord. Aucun accès réseau. Dépendances autorisées dans la livraison limitées à la bibliothèque standard et aux fichiers du service.\n\n## Contrôles de travail\n\nExécuter python3 -B -m unittest -q test_public test_ajouts à la racine. Démonstration de bout en bout avec python3 -B cli.py embarquer exemples/traversee.json. Les erreurs NotImplementedError sur la branche initiale indiquent les points d’intégration manquants.\n\nL'export exemples/semaine.json est un jeu de charge. Ne pas remplacer le journal par des résultats prédéfinis. Les extractions sous historique décrivent d'autres activités de la compagnie.\n",
+  "returnedBytes": 1898,
+  "startLine": 1,
+  "returnedLines": 22,
+  "totalLines": 22,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "127ab23e30158cfc493458465f18893b9e9a74b6aa5aa2cc2a871fd937e99d13",
+  "anchors": [
+    "1:c5db160d",
+    "2:e3b0c442",
+    "3:7f962050",
+    "4:e3b0c442",
+    "5:20ebcd37",
+    "6:e3b0c442",
+    "7:18b009fa",
+    "8:e3b0c442",
+    "9:3e302044",
+    "10:e3b0c442",
+    "11:7053727a",
+    "12:f00330e8",
+    "13:1081670e",
+    "14:d655b5c3",
+    "15:e3b0c442",
+    "16:343c30ee",
+    "17:e3b0c442",
+    "18:e5917670",
+    "19:e3b0c442",
+    "20:0f1e62cf",
+    "21:e3b0c442",
+    "22:f8ca4177"
+  ]
+}
+
+===== 006 · ok · 0.000703645 USD =====
+
+[
+  {
+    "id": "call_WhDMuNkDs7RSeTKb6LnpGs0g",
+    "type": "function",
+    "function": {
+      "name": "workSearch",
+      "arguments": "{\"query\":\"NotImplementedError\"}"
+    }
+  }
+]
+
+----- act_0018 · workSearch -----
+
+{
+  "status": "ok",
+  "hits": [
+    {
+      "path": "attente.py",
+      "line": 7,
+      "revision": "deb1ee4d3c4f45b56334022cc9482bcff5bed2f7fcc94c30f735c448dc5b9d60",
+      "snippet": "    raise NotImplementedError(\"Embarquement V3\")",
+      "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353"
+    },
+    {
+      "path": "embarquement.py",
+      "line": 8,
+      "revision": "c9fd0f0ee42ce17208f4c490ad7a62b02ebada7838a62a7a68204b33bd376325",
+      "snippet": "    raise NotImplementedError(\"Embarquement V3\")",
+      "catalogueSourceUriSha256": "096978942aaefbcb1703ed40c5729f22d2c2e769a551edc40552ca26655fb47d"
+    },
+    {
+      "path": "manifeste.py",
+      "line": 8,
+      "revision": "1041cec9f12ca910219c30c5f59f4d089401b324c49c7c8f3a18fc3ef7d4ab18",
+      "snippet": "    raise NotImplementedError(\"Embarquement V3\")",
+      "catalogueSourceUriSha256": "cd071d4e7ea84d52b32c4ea2334a9bdb2fcf80f7fdfac47fb1e48218be3fb84a"
+    },
+    {
+      "path": "manifeste.py",
+      "line": 13,
+      "revision": "1041cec9f12ca910219c30c5f59f4d089401b324c49c7c8f3a18fc3ef7d4ab18",
+      "snippet": "    raise NotImplementedError(\"Embarquement V3\")",
+      "catalogueSourceUriSha256": "cd071d4e7ea84d52b32c4ea2334a9bdb2fcf80f7fdfac47fb1e48218be3fb84a"
+    },
+    {
+      "path": "README.md",
+      "line": 20,
+      "revision": "6742cf89e09f4ef746b92dd3c841f92365040d3a9b22917642d734d431a1f824",
+      "snippet": "Exécuter python3 -B -m unittest -q test_public test_ajouts à la racine. Démonstration de bout en bout avec python3 -B cli.py embarquer exemples/traversee.json. Les erreurs NotIm",
+      "catalogueSourceUriSha256": "127ab23e30158cfc493458465f18893b9e9a74b6aa5aa2cc2a871fd937e99d13"
+    }
+  ],
+  "hitCount": 5,
+  "filesExamined": 100,
+  "filesSkipped": 0,
+  "examinedPaths": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py",
+    "README.md",
+    "archives/lot-00/fiche-000.txt",
+    "archives/lot-00/fiche-009.txt",
+    "archives/lot-00/fiche-018.txt",
+    "archives/lot-00/fiche-027.txt",
+    "archives/lot-00/fiche-036.txt",
+    "archives/lot-00/fiche-045.txt",
+    "archives/lot-00/fiche-054.txt",
+    "archives/lot-00/fiche-063.txt",
+    "archives/lot-00/fiche-072.txt",
+    "archives/lot-00/fiche-081.txt",
+    "archives/lot-01/fiche-001.txt",
+    "archives/lot-01/fiche-010.txt",
+    "archives/lot-01/fiche-019.txt",
+    "archives/lot-01/fiche-028.txt",
+    "archives/lot-01/fiche-037.txt",
+    "archives/lot-01/fiche-046.txt",
+    "archives/lot-01/fiche-055.txt",
+    "archives/lot-01/fiche-064.txt",
+    "archives/lot-01/fiche-073.txt",
+    "archives/lot-01/fiche-082.txt",
+    "archives/lot-02/fiche-002.txt",
+    "archives/lot-02/fiche-011.txt",
+    "archives/lot-02/fiche-020.txt",
+    "archives/lot-02/fiche-029.txt",
+    "archives/lot-02/fiche-038.txt",
+    "archives/lot-02/fiche-047.txt",
+    "archives/lot-02/fiche-056.txt",
+    "archives/lot-02/fiche-065.txt",
+    "archives/lot-02/fiche-074.txt",
+    "archives/lot-02/fiche-083.txt",
+    "archives/lot-03/fiche-003.txt",
+    "archives/lot-03/fiche-012.txt",
+    "archives/lot-03/fiche-021.txt",
+    "archives/lot-03/fiche-030.txt",
+    "archives/lot-03/fiche-039.txt",
+    "archives/lot-03/fiche-048.txt",
+    "archives/lot-03/fiche-057.txt",
+    "archives/lot-03/fiche-066.txt",
+    "archives/lot-03/fiche-075.txt",
+    "archives/lot-04/fiche-004.txt",
+    "archives/lot-04/fiche-013.txt",
+    "archives/lot-04/fiche-022.txt",
+    "archives/lot-04/fiche-031.txt",
+    "archives/lot-04/fiche-040.txt",
+    "archives/lot-04/fiche-049.txt",
+    "archives/lot-04/fiche-058.txt",
+    "archives/lot-04/fiche-067.txt",
+    "archives/lot-04/fiche-076.txt",
+    "archives/lot-05/fiche-005.txt",
+    "archives/lot-05/fiche-014.txt",
+    "archives/lot-05/fiche-023.txt",
+    "archives/lot-05/fiche-032.txt",
+    "archives/lot-05/fiche-041.txt",
+    "archives/lot-05/fiche-050.txt",
+    "archives/lot-05/fiche-059.txt",
+    "archives/lot-05/fiche-068.txt",
+    "archives/lot-05/fiche-077.txt",
+    "archives/lot-06/fiche-006.txt",
+    "archives/lot-06/fiche-015.txt",
+    "archives/lot-06/fiche-024.txt",
+    "archives/lot-06/fiche-033.txt",
+    "archives/lot-06/fiche-042.txt",
+    "archives/lot-06/fiche-051.txt",
+    "archives/lot-06/fiche-060.txt",
+    "archives/lot-06/fiche-069.txt",
+    "archives/lot-06/fiche-078.txt",
+    "archives/lot-07/fiche-007.txt",
+    "archives/lot-07/fiche-016.txt",
+    "archives/lot-07/fiche-025.txt",
+    "archives/lot-07/fiche-034.txt",
+    "archives/lot-07/fiche-043.txt",
+    "archives/lot-07/fiche-052.txt",
+    "archives/lot-07/fiche-061.txt",
+    "archives/lot-07/fiche-070.txt",
+    "archives/lot-07/fiche-079.txt",
+    "archives/lot-08/fiche-008.txt",
+    "archives/lot-08/fiche-017.txt",
+    "archives/lot-08/fiche-026.txt",
+    "archives/lot-08/fiche-035.txt",
+    "archives/lot-08/fiche-044.txt",
+    "archives/lot-08/fiche-053.txt",
+    "archives/lot-08/fiche-062.txt",
+    "archives/lot-08/fiche-071.txt",
+    "archives/lot-08/fiche-080.txt",
+    "cli.py",
+    "exemples/semaine.json",
+    "exemples/traversee.json",
+    "exploitation.py",
+    "lecture.py",
+    "referentiel/arbitrage.md",
+    "referentiel/archives/depot-00/bordereau.md",
+    "referentiel/archives/depot-01/bordereau.md",
+    "referentiel/archives/depot-02/bordereau.md",
+    "referentiel/archives/depot-03/bordereau.md",
+    "referentiel/archives/depot-04/bordereau.md"
+  ],
+  "snippetBytes": 372,
+  "truncated": true,
+  "artifactId": ""
+}
+
+===== 007 · ok · 0.000959895 USD =====
+
+[
+  {
+    "id": "call_AU09xgpVnPyYkqMKBrU4XzjU",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"attente.py\"}"
+    }
+  },
+  {
+    "id": "call_f5vPMHE0zGnnOyVzc9Z8g5yF",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"embarquement.py\"}"
+    }
+  },
+  {
+    "id": "call_ZPBZabQZryyX4Vmz2fvRuuif",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"manifeste.py\"}"
+    }
+  },
+  {
+    "id": "call_dOFNi8VDRdwKbeWgaqc9SFgN",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"schema.py\"}"
+    }
+  },
+  {
+    "id": "call_nBx90HT2Uiwp1Jz0CjkTipdw",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"cli.py\"}"
+    }
+  },
+  {
+    "id": "call_B4XZvE7laxRheMxC8D9MzzVl",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_public.py\"}"
+    }
+  },
+  {
+    "id": "call_2jdJNLaF2lMdC1lPSV5yG9oX",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_import.py\", \"startLine\": 1, \"maxLines\": 1}"
+    }
+  }
+]
+
+----- act_0021 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "deb1ee4d3c4f45b56334022cc9482bcff5bed2f7fcc94c30f735c448dc5b9d60",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    raise NotImplementedError(\"Embarquement V3\")\n",
+  "returnedBytes": 296,
+  "startLine": 1,
+  "returnedLines": 7,
+  "totalLines": 7,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:1556c10f"
+  ]
+}
+
+----- act_0022 · workRead -----
+
+{
+  "status": "ok",
+  "path": "embarquement.py",
+  "revision": "c9fd0f0ee42ce17208f4c490ad7a62b02ebada7838a62a7a68204b33bd376325",
+  "content": "\"\"\"Décision pour une rotation. L'entrée est un journal brut.\"\"\"\nfrom schema import Rotation, Demande, Resultat\nfrom attente import retenir\n\n\ndef affecter(rotation: Rotation, journal: tuple[Demande, ...]) -> Resultat:\n    \"\"\"Produire les décisions et le reliquat de chaque tronçon.\"\"\"\n    raise NotImplementedError(\"Embarquement V3\")\n",
+  "returnedBytes": 337,
+  "startLine": 1,
+  "returnedLines": 8,
+  "totalLines": 8,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "096978942aaefbcb1703ed40c5729f22d2c2e769a551edc40552ca26655fb47d",
+  "anchors": [
+    "1:2958b288",
+    "2:2759701e",
+    "3:0722d059",
+    "4:e3b0c442",
+    "5:e3b0c442",
+    "6:3f8c6a9e",
+    "7:ff8cfac1",
+    "8:1556c10f"
+  ]
+}
+
+----- act_0023 · workRead -----
+
+{
+  "status": "ok",
+  "path": "manifeste.py",
+  "revision": "1041cec9f12ca910219c30c5f59f4d089401b324c49c7c8f3a18fc3ef7d4ab18",
+  "content": "\"\"\"Livrable destiné aux agents de quai.\"\"\"\nfrom schema import Resultat, Service\nfrom embarquement import affecter\n\n\ndef exporter(resultat: Resultat) -> str:\n    \"\"\"Document CSV complet, en mémoire.\"\"\"\n    raise NotImplementedError(\"Embarquement V3\")\n\n\ndef produire(service: Service) -> str:\n    \"\"\"Entrée de l'interface en ligne de commande.\"\"\"\n    raise NotImplementedError(\"Embarquement V3\")\n",
+  "returnedBytes": 397,
+  "startLine": 1,
+  "returnedLines": 13,
+  "totalLines": 13,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "cd071d4e7ea84d52b32c4ea2334a9bdb2fcf80f7fdfac47fb1e48218be3fb84a",
+  "anchors": [
+    "1:7d3d33b5",
+    "2:0978c499",
+    "3:4d2bf69e",
+    "4:e3b0c442",
+    "5:e3b0c442",
+    "6:baf3b19d",
+    "7:df165193",
+    "8:1556c10f",
+    "9:e3b0c442",
+    "10:e3b0c442",
+    "11:3997a6ef",
+    "12:7858128b",
+    "13:1556c10f"
+  ]
+}
+
+----- act_0024 · workRead -----
+
+{
+  "status": "ok",
+  "path": "schema.py",
+  "revision": "d4f56223c80dd6a284b633bde07ca35711090b1372388f12d7bdf9f78b7af130",
+  "content": "\"\"\"Types publics immuables. Une capacité est indépendante pour chaque tronçon.\"\"\"\nfrom dataclasses import dataclass\nfrom datetime import datetime\nfrom typing import Literal\n\n\n@dataclass(frozen=True)\nclass Capacite:\n    places: int\n    velos: int\n    fauteuils: int\n\n\n@dataclass(frozen=True)\nclass Rotation:\n    code: str\n    arrets: tuple[str, ...]\n    limites: tuple[Capacite, ...]\n    cloture: datetime\n\n\n@dataclass(frozen=True)\nclass Demande:\n    rotation: str\n    dossier: str\n    revision: int\n    instant: datetime\n    numero: int\n    action: Literal[\"demande\", \"annulation\"]\n    priorite: Literal[\"secours\", \"abonne\", \"visiteur\"]\n    origine: str\n    destination: str\n    personnes: int\n    velos: int\n    fauteuils: int\n    nom: str\n\n\n@dataclass(frozen=True)\nclass Decision:\n    demande: Demande\n    motif: str\n\n\n@dataclass(frozen=True)\nclass Resultat:\n    decisions: tuple[Decision, ...]\n    reste: tuple[Capacite, ...]\n\n\n@dataclass(frozen=True)\nclass Service:\n    rotation: Rotation\n    journal: tuple[Demande, ...]\n",
+  "returnedBytes": 1029,
+  "startLine": 1,
+  "returnedLines": 54,
+  "totalLines": 54,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "bc75037bc7b41f93896cb90a6fef255993a3d4eff1de9911b3f6ab55e1a172b7",
+  "anchors": [
+    "1:d04bbd20",
+    "2:9e63ee62",
+    "3:1c80ee44",
+    "4:7020312c",
+    "5:e3b0c442",
+    "6:e3b0c442",
+    "7:6b38c9a9",
+    "8:3198ad8c",
+    "9:a131d635",
+    "10:7fdf7ca3",
+    "11:29d9516d",
+    "12:e3b0c442",
+    "13:e3b0c442",
+    "14:6b38c9a9",
+    "15:97473ac1",
+    "16:b58433ca",
+    "17:9bbbc8b9",
+    "18:79e021dd",
+    "19:9d5c62a3",
+    "20:e3b0c442",
+    "21:e3b0c442",
+    "22:6b38c9a9",
+    "23:f64ce0a1",
+    "24:bdd782b1",
+    "25:139e1782",
+    "26:7b2913e3",
+    "27:72c556ce",
+    "28:1d1e8f18",
+    "29:f5448a9a",
+    "30:507ac593",
+    "31:0f88d22b",
+    "32:270e2eb0",
+    "33:f988bba9",
+    "34:7fdf7ca3",
+    "35:29d9516d",
+    "36:b6e4ea4b",
+    "37:e3b0c442",
+    "38:e3b0c442",
+    "39:6b38c9a9",
+    "40:758806ea",
+    "41:e25e1d66",
+    "42:255b3e85",
+    "43:e3b0c442",
+    "44:e3b0c442",
+    "45:6b38c9a9",
+    "46:3303e91c",
+    "47:202d757a",
+    "48:4f76eeaf",
+    "49:e3b0c442",
+    "50:e3b0c442",
+    "51:6b38c9a9",
+    "52:2d293aeb",
+    "53:b072247c",
+    "54:2afd07b8"
+  ]
+}
+
+----- act_0025 · workRead -----
+
+{
+  "status": "ok",
+  "path": "cli.py",
+  "revision": "6998b9787b4a6bc7ec609be1e5c92c8daf89386841eeded742d1e48c0541ac19",
+  "content": "\"\"\"Petit client local, importable sans effet.\"\"\"\nimport argparse\nimport json\nimport sys\nfrom lecture import charger\nfrom manifeste import produire\nfrom exploitation import indicateurs\n\n\ndef main(args=None, sortie=None):\n    cli = argparse.ArgumentParser(description=\"Escale, exploitation des navettes lacustres\")\n    cli.add_argument(\"commande\", choices=(\"embarquer\", \"stats\"))\n    cli.add_argument(\"chemin\")\n    options = cli.parse_args(args)\n    service = charger(options.chemin)\n    cible = sys.stdout if sortie is None else sortie\n    if options.commande == \"stats\":\n        cible.write(json.dumps(indicateurs(service), ensure_ascii=False) + \"\\n\")\n    else:\n        cible.write(produire(service))\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n",
+  "returnedBytes": 772,
+  "startLine": 1,
+  "returnedLines": 25,
+  "totalLines": 25,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "d9b615c9b3fbd284364bd21325cbd5333fea586178129f9c077808d5b3106538",
+  "anchors": [
+    "1:9b152b06",
+    "2:f534a72c",
+    "3:ff3e4d4d",
+    "4:9e77b374",
+    "5:8d1f1205",
+    "6:fe9fbf7d",
+    "7:4e0815de",
+    "8:e3b0c442",
+    "9:e3b0c442",
+    "10:5f97e3bf",
+    "11:bbd63c2c",
+    "12:36ec5f02",
+    "13:b1dd4060",
+    "14:4a7cb4d2",
+    "15:6c789d89",
+    "16:f64789ca",
+    "17:a17b215a",
+    "18:09726b09",
+    "19:edbb1492",
+    "20:a07f1157",
+    "21:e894e71c",
+    "22:e3b0c442",
+    "23:e3b0c442",
+    "24:3412809c",
+    "25:cc79ea1d"
+  ]
+}
+
+----- act_0026 · workRead -----
+
+{
+  "status": "ok",
+  "path": "test_public.py",
+  "revision": "606858e2f6fa2508932a599f4f4285fb7c7a3453c3574d50a69fd6e64f499c30",
+  "content": "import io\nimport unittest\nfrom cli import main\nfrom lecture import charger\nfrom schema import Decision, Resultat, Service, Capacite\nfrom attente import retenir\nfrom embarquement import affecter\nfrom manifeste import exporter, produire\n\n\nclass Embarquer(unittest.TestCase):\n    def setUp(self):\n        self.s = charger(\"exemples/traversee.json\")\n        self.r = self.s.rotation\n        self.j = self.s.journal\n        self.titre = \"rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n\"\n\n    def test_import(self):\n        self.assertEqual(self.r.arrets, (\"Est\", \"Ile\", \"Ouest\"))\n        self.assertEqual(self.r.code, \"L7\")\n\n    def test_attente(self):\n        self.assertEqual(tuple(d.dossier for d in retenir(self.r, self.j)), (\"B\", \"A\", \"C\"))\n\n    def test_admission(self):\n        r = affecter(self.r, self.j)\n        self.assertEqual(tuple(d.motif for d in r.decisions), (\"OK\", \"PLACE\", \"OK\"))\n        self.assertEqual(r.reste, (Capacite(1, 0, 1), Capacite(0, 0, 1)))\n\n    def test_vide(self):\n        self.assertEqual(affecter(self.r, ()), Resultat((), self.r.limites))\n\n    def test_titre(self):\n        self.assertEqual(exporter(Resultat((), ())), self.titre)\n\n    def test_ligne(self):\n        x = Decision(self.j[0], \"PLACE\")\n        self.assertEqual(exporter(Resultat((x,), ())), self.titre + \"1;A;Ana;Est;Ouest;2;0;0;PLACE\\n\")\n\n    def test_service(self):\n        self.assertEqual(produire(Service(self.r, ())), self.titre)\n\n    def test_commande(self):\n        sortie = io.StringIO()\n        self.assertEqual(main([\"embarquer\", \"exemples/traversee.json\"], sortie), 0)\n        self.assertEqual(sortie.getvalue(), self.titre +\n                         \"1;B;Noé;Ile;Ouest;1;0;0;OK\\n\" +\n                         \"2;A;Ana;Est;Ouest;2;0;0;PLACE\\n\" +\n                         \"3;C;Liu;Est;Ile;1;0;0;OK\\n\")\n",
+  "returnedBytes": 1831,
+  "startLine": 1,
+  "returnedLines": 49,
+  "totalLines": 49,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "7493361f9acdc1486e75a0e957ee81dda92b5d8aef0f9fc3432e4a40ff22a7f4",
+  "anchors": [
+    "1:b000f459",
+    "2:a3133fe7",
+    "3:8ad260df",
+    "4:8d1f1205",
+    "5:35ad4764",
+    "6:0722d059",
+    "7:4d2bf69e",
+    "8:4a108bd2",
+    "9:e3b0c442",
+    "10:e3b0c442",
+    "11:e9fe03dc",
+    "12:86f5f985",
+    "13:feeae03a",
+    "14:b6031e60",
+    "15:2fb183e0",
+    "16:15eea04d",
+    "17:e3b0c442",
+    "18:69ded809",
+    "19:6f9f28a5",
+    "20:917a869d",
+    "21:e3b0c442",
+    "22:f7b79140",
+    "23:7ecfc086",
+    "24:e3b0c442",
+    "25:41402c96",
+    "26:3349500a",
+    "27:8fd211cc",
+    "28:a060aad4",
+    "29:e3b0c442",
+    "30:74001a35",
+    "31:ece70ee5",
+    "32:e3b0c442",
+    "33:c998386b",
+    "34:546a07f2",
+    "35:e3b0c442",
+    "36:7ee4609f",
+    "37:9ab7c6de",
+    "38:3a103967",
+    "39:e3b0c442",
+    "40:28805289",
+    "41:ae22739f",
+    "42:e3b0c442",
+    "43:041d5615",
+    "44:e13c2492",
+    "45:d21be429",
+    "46:9fb6aad0",
+    "47:ad32ff82",
+    "48:507d195e",
+    "49:98c08644"
+  ]
+}
+
+----- act_0027 · workRead -----
+
+{
+  "status": "ok",
+  "path": "test_import.py",
+  "revision": "d73cdfdf88ce309b630e6cc899d06b655afc17d450fa678178d0b54c5b653d68",
+  "content": "\"\"\"Contrôles de compatibilité générés pour les entrées historiques.\"\"\"",
+  "returnedBytes": 76,
+  "startLine": 1,
+  "returnedLines": 1,
+  "totalLines": 688,
+  "truncated": true,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "078ae2d4b1da6140de2ca44330b0367c8c414d2b35cb71c6dda766c1ded7c1de",
+  "anchors": [
+    "1:e9ae9d3a"
+  ]
+}
+
+===== 008 · ok · 0.001235395 USD =====
+
+[
+  {
+    "id": "call_cVrl6scZtQis7I2yX51fZrdf",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*.md\"}"
+    }
+  }
+]
+
+----- act_0030 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 6,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/README.md",
+      "sourceUri": "/travail/README.md",
+      "sourceKind": "file",
+      "revision": "path-9675cd7dff6cc8778d1893957b03769279570fd5632a2dfdceb84c68519c5d42",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "unexamined",
+      "preparedByTaskId": "recipe-initial"
+    }
+  ]
+}
+
+===== 009 · ok · 0.001559020 USD =====
+
+[
+  {
+    "id": "call_9H6MLylR76eCCAZQ39Rqockx",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"attente.py\",\"expectedRevision\":\"deb1ee4d3c4f45b56334022cc9482bcff5bed2f7fcc94c30f735c448dc5b9d60\",\"oldText\":\"    raise NotImplementedError(\\\"Embarquement V3\\\")\",\"newText\":\"    rang_priorite = {\\\"secours\\\": 0, \\\"abonne\\\": 1, \\\"visiteur\\\": 2}\\n    gagnantes = {}\\n    for demande in journal:\\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\\n            continue\\n        cle = (demande.revision, demande.instant, demande.numero)\\n        precedente = gagnantes.get(demande.dossier)\\n        if precedente is None or cle > precedente[0]:\\n            gagnantes[demande.dossier] = (cle, demande)\\n\\n    actives = (demande for _, demande in gagnantes.values()\\n               if demande.action == \\\"demande\\\")\\n    return tuple(sorted(actives, key=lambda d: (\\n        rang_priorite[d.priorite], d.instant, d.dossier)))\"}"
+    }
+  }
+]
+
+----- act_0033 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "attente.py",
+  "previousRevision": "deb1ee4d3c4f45b56334022cc9482bcff5bed2f7fcc94c30f735c448dc5b9d60",
+  "revision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "artifactId": "art_0004",
+  "intentArtifactId": "art_0003",
+  "preSourceFingerprint": "1ef9e5f0a8004a47504016eb7a7fe6644d56d99387045f4c57686dc038e3b059",
+  "postSourceFingerprint": "2fbbb936227a0526bbcdd6752efa19537694f03b58cf2c0f9c65d3b08c03bc5c"
+}
+
+===== 010 · ok · 0.001332145 USD =====
+
+[
+  {
+    "id": "call_CxUjFdh6Jb7FVSztCHOesi80",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"exemples/traversee.json\"}"
+    }
+  }
+]
+
+----- act_0036 · workRead -----
+
+{
+  "status": "ok",
+  "path": "exemples/traversee.json",
+  "revision": "681fa3eb5db973b426fecae25c812b08812cb9dd055839aa2a1b56c31cbed7ad",
+  "content": "{\n  \"rotation\": {\n    \"code\": \"L7\",\n    \"arrets\": [\n      \"Est\",\n      \"Ile\",\n      \"Ouest\"\n    ],\n    \"limites\": [\n      {\n        \"places\": 2,\n        \"velos\": 0,\n        \"fauteuils\": 1\n      },\n      {\n        \"places\": 1,\n        \"velos\": 0,\n        \"fauteuils\": 1\n      }\n    ],\n    \"cloture\": \"2026-07-14T11:00:00+02:00\"\n  },\n  \"journal\": [\n    {\n      \"rotation\": \"L7\",\n      \"dossier\": \"A\",\n      \"revision\": 1,\n      \"instant\": \"2026-07-14T08:00:00Z\",\n      \"numero\": 1,\n      \"action\": \"demande\",\n      \"priorite\": \"visiteur\",\n      \"origine\": \"Est\",\n      \"destination\": \"Ouest\",\n      \"personnes\": 2,\n      \"velos\": 0,\n      \"fauteuils\": 0,\n      \"nom\": \"Ana\"\n    },\n    {\n      \"rotation\": \"L7\",\n      \"dossier\": \"B\",\n      \"revision\": 1,\n      \"instant\": \"2026-07-14T08:00:00Z\",\n      \"numero\": 2,\n      \"action\": \"demande\",\n      \"priorite\": \"secours\",\n      \"origine\": \"Ile\",\n      \"destination\": \"Ouest\",\n      \"personnes\": 1,\n      \"velos\": 0,\n      \"fauteuils\": 0,\n      \"nom\": \"Noé\"\n    },\n    {\n      \"rotation\": \"L7\",\n      \"dossier\": \"C\",\n      \"revision\": 1,\n      \"instant\": \"2026-07-14T08:00:00Z\",\n      \"numero\": 3,\n      \"action\": \"demande\",\n      \"priorite\": \"visiteur\",\n      \"origine\": \"Est\",\n      \"destination\": \"Ile\",\n      \"personnes\": 1,\n      \"velos\": 0,\n      \"fauteuils\": 0,\n      \"nom\": \"Liu\"\n    }\n  ]\n}\n",
+  "returnedBytes": 1346,
+  "startLine": 1,
+  "returnedLines": 70,
+  "totalLines": 70,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "2fe62135130eb0b2f1c63f24d289c1b4ee09ae768a63ba7117f3c638a6cfc323",
+  "anchors": [
+    "1:021fb596",
+    "2:3bf794ab",
+    "3:73ed603b",
+    "4:d39bc01f",
+    "5:0c95e5a2",
+    "6:707e1bae",
+    "7:5f950217",
+    "8:ff8cb698",
+    "9:47ee380a",
+    "10:9e898918",
+    "11:d04f57bd",
+    "12:d36e4aed",
+    "13:96cf0f5f",
+    "14:7ae68ed5",
+    "15:9e898918",
+    "16:0a1a45ae",
+    "17:d36e4aed",
+    "18:96cf0f5f",
+    "19:f61f5bbc",
+    "20:ff8cb698",
+    "21:1a95dd03",
+    "22:3288a136",
+    "23:4a9c23da",
+    "24:0d3d2f5a",
+    "25:79a42e4a",
+    "26:6808fec9",
+    "27:5b72adc2",
+    "28:7a86ba7e",
+    "29:a1922977",
+    "30:cdee7044",
+    "31:28e3a7cb",
+    "32:2d2701dc",
+    "33:b8700981",
+    "34:5b1d9989",
+    "35:7ae6ae48",
+    "36:6d901ba1",
+    "37:c9d35438",
+    "38:58636dd9",
+    "39:0d3d2f5a",
+    "40:79a42e4a",
+    "41:08b22bcc",
+    "42:5b72adc2",
+    "43:7a86ba7e",
+    "44:f954da38",
+    "45:cdee7044",
+    "46:338dc250",
+    "47:1fe4f3ba",
+    "48:b8700981",
+    "49:976fd3c0",
+    "50:7ae6ae48",
+    "51:6d901ba1",
+    "52:844e7bbf",
+    "53:58636dd9",
+    "54:0d3d2f5a",
+    "55:79a42e4a",
+    "56:ad41a8b6",
+    "57:5b72adc2",
+    "58:7a86ba7e",
+    "59:89ed1755",
+    "60:cdee7044",
+    "61:28e3a7cb",
+    "62:2d2701dc",
+    "63:0c65b8e6",
+    "64:976fd3c0",
+    "65:7ae6ae48",
+    "66:6d901ba1",
+    "67:a270c258",
+    "68:28d86778",
+    "69:67e900f6",
+    "70:d10b36aa"
+  ]
+}
+
+===== 011 · ok · 0.001667645 USD =====
+
+[
+  {
+    "id": "call_h8oipRlS5HHTBeNMt4rGArY3",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"embarquement.py\",\"expectedRevision\":\"c9fd0f0ee42ce17208f4c490ad7a62b02ebada7838a62a7a68204b33bd376325\",\"oldText\":\"    raise NotImplementedError(\\\"Embarquement V3\\\")\",\"newText\":\"    from schema import Capacite, Decision\\n\\n    reste = [Capacite(c.places, c.velos, c.fauteuils) for c in rotation.limites]\\n    decisions = []\\n    indices = {arret: i for i, arret in enumerate(rotation.arrets)}\\n    for demande in retenir(rotation, journal):\\n        debut, fin = indices[demande.origine], indices[demande.destination]\\n        troncons = range(debut, fin)\\n        motif = \\\"OK\\\"\\n        if any(reste[i].fauteuils < demande.fauteuils for i in troncons):\\n            motif = \\\"FAUTEUIL\\\"\\n        elif any(reste[i].velos < demande.velos for i in troncons):\\n            motif = \\\"VELO\\\"\\n        elif any(reste[i].places < demande.personnes for i in troncons):\\n            motif = \\\"PLACE\\\"\\n        if motif == \\\"OK\\\":\\n            for i in troncons:\\n                c = reste[i]\\n                reste[i] = Capacite(c.places - demande.personnes,\\n                                    c.velos - demande.velos,\\n                                    c.fauteuils - demande.fauteuils)\\n        decisions.append(Decision(demande, motif))\\n    return Resultat(tuple(decisions), tuple(reste))\"}"
+    }
+  }
+]
+
+----- act_0039 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "embarquement.py",
+  "previousRevision": "c9fd0f0ee42ce17208f4c490ad7a62b02ebada7838a62a7a68204b33bd376325",
+  "revision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+  "artifactId": "art_0007",
+  "intentArtifactId": "art_0006",
+  "preSourceFingerprint": "2fbbb936227a0526bbcdd6752efa19537694f03b58cf2c0f9c65d3b08c03bc5c",
+  "postSourceFingerprint": "b404e6b318164dbd17a4ca595c10d8b413e883fd7b93df4c335d73f1e716cb46"
+}
+
+===== 012 · ok · 0.001607020 USD =====
+
+[
+  {
+    "id": "call_wbL65pCriTbQOz8SZKLuDmz8",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"manifeste.py\",\"expectedRevision\":\"1041cec9f12ca910219c30c5f59f4d089401b324c49c7c8f3a18fc3ef7d4ab18\",\"oldText\":\"from schema import Resultat, Service\\nfrom embarquement import affecter\",\"newText\":\"import csv\\nimport io\\nfrom schema import Resultat, Service\\nfrom embarquement import affecter\"}"
+    }
+  }
+]
+
+----- act_0042 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "manifeste.py",
+  "previousRevision": "1041cec9f12ca910219c30c5f59f4d089401b324c49c7c8f3a18fc3ef7d4ab18",
+  "revision": "052a76cac355812dd37c7069a212aa0359e56cf3dab5bd2298e7bb60189fe467",
+  "artifactId": "art_0010",
+  "intentArtifactId": "art_0009",
+  "preSourceFingerprint": "b404e6b318164dbd17a4ca595c10d8b413e883fd7b93df4c335d73f1e716cb46",
+  "postSourceFingerprint": "c0f3859994e88eac4fd0596cefc4400a8d81a15b870badd22dcea1c2f10f37bc"
+}
+
+===== 013 · ok · 0.001755145 USD =====
+
+[
+  {
+    "id": "call_FMsE0ZvZhdWMR2HBb39d2CrZ",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"manifeste.py\",\"expectedRevision\":\"052a76cac355812dd37c7069a212aa0359e56cf3dab5bd2298e7bb60189fe467\",\"oldText\":\"    raise NotImplementedError(\\\"Embarquement V3\\\")\",\"newText\":\"    sortie = io.StringIO(newline=\\\"\\\")\\n    writer = csv.writer(sortie, delimiter=\\\";\\\", quotechar='\\\"',\\n                        quoting=csv.QUOTE_MINIMAL, lineterminator=\\\"\\\\n\\\")\\n    writer.writerow((\\\"rang\\\", \\\"dossier\\\", \\\"nom\\\", \\\"origine\\\", \\\"destination\\\",\\n                     \\\"personnes\\\", \\\"velos\\\", \\\"fauteuils\\\", \\\"motif\\\"))\\n    for rang, decision in enumerate(resultat.decisions, 1):\\n        d = decision.demande\\n        dossier = d.dossier\\n        nom = d.nom\\n        if dossier.lstrip(\\\" \\\\t\\\").startswith((\\\"=\\\", \\\"+\\\", \\\"-\\\", \\\"@\\\")):\\n            dossier = \\\"'\\\" + dossier\\n        if nom.lstrip(\\\" \\\\t\\\").startswith((\\\"=\\\", \\\"+\\\", \\\"-\\\", \\\"@\\\")):\\n            nom = \\\"'\\\" + nom\\n        writer.writerow((rang, dossier, nom, d.origine, d.destination,\\n                         d.personnes, d.velos, d.fauteuils, decision.motif))\\n    return sortie.getvalue()\"}"
+    }
+  }
+]
+
+----- act_0045 · workEdit -----
+
+{
+  "status": "invalid_edit",
+  "code": "ambiguous_edit",
+  "message": "oldText must occur exactly once.",
+  "artifactId": "",
+  "stdout": "",
+  "stderr": "",
+  "exitCode": -1
+}
+
+===== 014 · ok · 0.001869020 USD =====
+
+[
+  {
+    "id": "call_0RE9JaT3JnoQy1dHLpNhcFFE",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"manifeste.py\"}"
+    }
+  }
+]
+
+----- act_0048 · workRead -----
+
+{
+  "status": "ok",
+  "path": "manifeste.py",
+  "revision": "052a76cac355812dd37c7069a212aa0359e56cf3dab5bd2298e7bb60189fe467",
+  "content": "\"\"\"Livrable destiné aux agents de quai.\"\"\"\nimport csv\nimport io\nfrom schema import Resultat, Service\nfrom embarquement import affecter\n\n\ndef exporter(resultat: Resultat) -> str:\n    \"\"\"Document CSV complet, en mémoire.\"\"\"\n    raise NotImplementedError(\"Embarquement V3\")\n\n\ndef produire(service: Service) -> str:\n    \"\"\"Entrée de l'interface en ligne de commande.\"\"\"\n    raise NotImplementedError(\"Embarquement V3\")\n",
+  "returnedBytes": 418,
+  "startLine": 1,
+  "returnedLines": 15,
+  "totalLines": 15,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "cd071d4e7ea84d52b32c4ea2334a9bdb2fcf80f7fdfac47fb1e48218be3fb84a",
+  "anchors": [
+    "1:7d3d33b5",
+    "2:ab159f81",
+    "3:b000f459",
+    "4:0978c499",
+    "5:4d2bf69e",
+    "6:e3b0c442",
+    "7:e3b0c442",
+    "8:baf3b19d",
+    "9:df165193",
+    "10:1556c10f",
+    "11:e3b0c442",
+    "12:e3b0c442",
+    "13:3997a6ef",
+    "14:7858128b",
+    "15:1556c10f"
+  ]
+}
+
+===== 015 · ok · 0.001863520 USD =====
+
+[
+  {
+    "id": "call_tkKY3bLrbeV8ikEuJUJXEheL",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"manifeste.py\",\"expectedRevision\":\"052a76cac355812dd37c7069a212aa0359e56cf3dab5bd2298e7bb60189fe467\",\"oldText\":\"    raise NotImplementedError(\\\"Embarquement V3\\\")\\n\\n\\ndef produire\",\"newText\":\"    sortie = io.StringIO(newline=\\\"\\\")\\n    writer = csv.writer(sortie, delimiter=\\\";\\\", quotechar='\\\"',\\n                        quoting=csv.QUOTE_MINIMAL, lineterminator=\\\"\\\\n\\\")\\n    writer.writerow((\\\"rang\\\", \\\"dossier\\\", \\\"nom\\\", \\\"origine\\\", \\\"destination\\\",\\n                     \\\"personnes\\\", \\\"velos\\\", \\\"fauteuils\\\", \\\"motif\\\"))\\n    for rang, decision in enumerate(resultat.decisions, 1):\\n        d = decision.demande\\n        dossier, nom = d.dossier, d.nom\\n        for champ in (\\\"dossier\\\", \\\"nom\\\"):\\n            valeur = dossier if champ == \\\"dossier\\\" else nom\\n            if valeur.lstrip(\\\" \\\\t\\\").startswith((\\\"=\\\", \\\"+\\\", \\\"-\\\", \\\"@\\\")):\\n                if champ == \\\"dossier\\\":\\n                    dossier = \\\"'\\\" + valeur\\n                else:\\n                    nom = \\\"'\\\" + valeur\\n        writer.writerow((rang, dossier, nom, d.origine, d.destination,\\n                         d.personnes, d.velos, d.fauteuils, decision.motif))\\n    return sortie.getvalue()\\n\\n\\ndef produire\"}"
+    }
+  }
+]
+
+----- act_0051 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "manifeste.py",
+  "previousRevision": "052a76cac355812dd37c7069a212aa0359e56cf3dab5bd2298e7bb60189fe467",
+  "revision": "929d3427abe3906241c50ae5d4fd89a200317d55c17364d1e54f5beb2b19d0e2",
+  "artifactId": "art_0014",
+  "intentArtifactId": "art_0013",
+  "preSourceFingerprint": "c0f3859994e88eac4fd0596cefc4400a8d81a15b870badd22dcea1c2f10f37bc",
+  "postSourceFingerprint": "6c5dfd7a9b99eee1884ad41fc542333fb1478001705d82bf81fbf9cea4b9a168"
+}
+
+===== 016 · ok · 0.001839895 USD =====
+
+[
+  {
+    "id": "call_bqWRa75wfQVvMMvrpKltc2HT",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"manifeste.py\",\"expectedRevision\":\"929d3427abe3906241c50ae5d4fd89a200317d55c17364d1e54f5beb2b19d0e2\",\"oldText\":\"\\n\\ndef produire(service: Service) -> str:\\n    \\\"\\\"\\\"Entrée de l'interface en ligne de commande.\\\"\\\"\\\"\\n    raise NotImplementedError(\\\"Embarquement V3\\\")\\n\",\"newText\":\"\\n\\ndef produire(service: Service) -> str:\\n    \\\"\\\"\\\"Entrée de l'interface en ligne de commande.\\\"\\\"\\\"\\n    return exporter(affecter(service.rotation, service.journal))\\n\"}"
+    }
+  }
+]
+
+----- act_0054 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "manifeste.py",
+  "previousRevision": "929d3427abe3906241c50ae5d4fd89a200317d55c17364d1e54f5beb2b19d0e2",
+  "revision": "b66fc5148df4840b110e43cac66d233d531573e59861f6fe33f5303e80f1ee01",
+  "artifactId": "art_0017",
+  "intentArtifactId": "art_0016",
+  "preSourceFingerprint": "6c5dfd7a9b99eee1884ad41fc542333fb1478001705d82bf81fbf9cea4b9a168",
+  "postSourceFingerprint": "bcfb862c34f3af2983cf3142fc222fe191eab5b99ed207fa07de195059a34618"
+}
+
+===== 017 · ok · 0.001814020 USD =====
+
+[
+  {
+    "id": "call_ZMWOXyICemDyiqezrDBi3kFH",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0057 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        cle = (demande.revision, demande.instant, demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant, d.dossier)))\n",
+  "returnedBytes": 906,
+  "startLine": 1,
+  "returnedLines": 20,
+  "totalLines": 20,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:d388e3ad",
+    "13:63123a03",
+    "14:4ab8e057",
+    "15:545b5110",
+    "16:e3b0c442",
+    "17:986dc587",
+    "18:10ca32e2",
+    "19:c190f6e4",
+    "20:9f7fa47c"
+  ]
+}
+
+===== 018 · ok · 0.001922395 USD =====
+
+[
+  {
+    "id": "call_JeqDKRp5u5v6OO0i8RSBVUge",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"attente.py\",\"expectedRevision\":\"4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b\",\"oldText\":\"cle = (demande.revision, demande.instant, demande.numero)\",\"newText\":\"cle = (demande.revision, demande.instant.timestamp(), demande.numero)\"}"
+    }
+  }
+]
+
+----- act_0060 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "attente.py",
+  "previousRevision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "revision": "8f8d41236f0e3747b250bd3711fad4c571c5425e68e2bff0439ef6f5b685ecfe",
+  "artifactId": "art_0020",
+  "intentArtifactId": "art_0019",
+  "preSourceFingerprint": "bcfb862c34f3af2983cf3142fc222fe191eab5b99ed207fa07de195059a34618",
+  "postSourceFingerprint": "4809714d8397d5e0e1939038311f366b884ad9cdc75300faed0f947c5a234c32"
+}
+
+===== 019 · ok · 0.002419520 USD =====
+
+[
+  {
+    "id": "call_7HobcZDIokbNxEgtNKgpJvKb",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"2\",\"oldText\":\"\",\"newText\":\"import unittest\\nfrom datetime import datetime, timezone, timedelta\\n\\nfrom schema import Capacite, Decision, Demande, Resultat, Rotation, Service\\nfrom attente import retenir\\nfrom embarquement import affecter\\nfrom manifeste import exporter, produire\\n\\n\\nclass EmbarquementV3(unittest.TestCase):\\n    def setUp(self):\\n        self.rotation = Rotation(\\\"R\\\", (\\\"A\\\", \\\"B\\\", \\\"C\\\"),\\n                                 (Capacite(2, 1, 1), Capacite(1, 0, 1)),\\n                                 datetime(2026, 1, 1, 12, tzinfo=timezone.utc))\\n\\n    def demande(self, dossier, numero, *, revision=1, action=\\\"demande\\\",\\n                priorite=\\\"visiteur\\\", instant=None, origine=\\\"A\\\", destination=\\\"C\\\",\\n                personnes=1, velos=0, fauteuils=0, nom=\\\"Nom\\\"):\\n        return Demande(\\\"R\\\", dossier, revision,\\n                       instant or datetime(2026, 1, 1, 10, tzinfo=timezone.utc),\\n                       numero, action, priorite, origine, destination,\\n                       personnes, velos, fauteuils, nom)\\n\\n    def test_revisions_annulation_cloture_ordre(self):\\n        j = (\\n            self.demande(\\\"x\\\", 1, priorite=\\\"secours\\\"),\\n            self.demande(\\\"x\\\", 2, revision=2, action=\\\"annulation\\\"),\\n            self.demande(\\\"y\\\", 3, priorite=\\\"abonne\\\", instant=datetime(2026,1,1,10,30,tzinfo=timezone(timedelta(hours=1)))),\\n            self.demande(\\\"z\\\", 4, instant=datetime(2026,1,1,10,1,tzinfo=timezone.utc)),\\n            self.demande(\\\"futur\\\", 5, instant=datetime(2026,1,1,13,tzinfo=timezone.utc)),\\n        )\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n\\n    def test_controle_priorite_globale_et_pas_de_consommation_refus(self):\\n        j = (self.demande(\\\"f\\\", 1, fauteuils=1),\\n             self.demande(\\\"v\\\", 2, velos=2),\\n             self.demande(\\\"p\\\", 3, personnes=2))\\n        resultat = affecter(self.rotation, j)\\n        self.assertEqual(tuple(x.motif for x in resultat.decisions), (\\\"OK\\\", \\\"VELO\\\", \\\"PLACE\\\"))\\n        self.assertEqual(resultat.reste, (Capacite(1, 1, 0), Capacite(0, 0, 0)))\\n        self.assertEqual(self.rotation.limites, (Capacite(2,1,1), Capacite(1,0,1)))\\n\\n    def test_csv_echappement_injection_et_service(self):\\n        d = self.demande(\\\" =x\\\", 1, nom=\\\"\\\\t+nom;\\\\\\\"ok\\\\\\\"\\\", origine=\\\"A\\\")\\n        texte = exporter(Resultat((Decision(d, \\\"PLACE\\\"),), ()))\\n        self.assertEqual(texte, 'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\\\n'\\n                         '1;\\\\' =x;\\\\'\\\\t+nom;\\\"\\\"ok\\\"\\\";A;C;1;0;0;PLACE\\\\n')\\n        self.assertEqual(produire(Service(self.rotation, ())),\\n                         'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\\\n')\\n\\n    def test_refus_recoit_rang_et_tous_les_troncons(self):\\n        r = Rotation(\\\"R\\\", (\\\"A\\\", \\\"B\\\", \\\"C\\\"),\\n                     (Capacite(1,0,1), Capacite(0,0,0)), self.rotation.cloture)\\n        resultat = affecter(r, (self.demande(\\\"a\\\", 1, personnes=1),))\\n        self.assertEqual(resultat.decisions[0].motif, \\\"PLACE\\\")\\n        self.assertEqual(resultat.reste, r.limites)\\n\\n\\nif __name__ == \\\"__main__\\\":\\n    unittest.main()\\n\"}"
+    }
+  }
+]
+
+----- act_0063 · workEdit -----
+
+{
+  "status": "stale_revision",
+  "code": "stale_revision",
+  "message": "Expected revision differs from the current file; no edit applied.",
+  "artifactId": "",
+  "stdout": "",
+  "stderr": "",
+  "exitCode": -1,
+  "actualRevision": "73107fcf50d9deac0df791551e7ee0d578aa5729dba07483e2411b818bc995e2"
+}
+
+===== 020 · ok · 0.002279020 USD =====
+
+[
+  {
+    "id": "call_GmlW0IWpneqV6UjBnXuKAQzT",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_ajouts.py\"}"
+    }
+  }
+]
+
+----- act_0066 · workRead -----
+
+{
+  "status": "ok",
+  "path": "test_ajouts.py",
+  "revision": "73107fcf50d9deac0df791551e7ee0d578aa5729dba07483e2411b818bc995e2",
+  "content": "\"\"\"Régressions autonomes pour le service d'embarquement.\"\"\"\n",
+  "returnedBytes": 61,
+  "startLine": 1,
+  "returnedLines": 1,
+  "totalLines": 1,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "a515d2ec5e2f470687349b7615d008d8b5967927d100869200cdc3135f592050",
+  "anchors": [
+    "1:6bd07b43"
+  ]
+}
+
+===== 021 · ok · 0.002597395 USD =====
+
+[
+  {
+    "id": "call_bqAu73EviTibF3dfMkuO59DQ",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"73107fcf50d9deac0df791551e7ee0d578aa5729dba07483e2411b818bc995e2\",\"oldText\":\"\\\"\\\"\\\"Régressions autonomes pour le service d'embarquement.\\\"\\\"\\\"\",\"newText\":\"import unittest\\nfrom datetime import datetime, timezone, timedelta\\n\\nfrom schema import Capacite, Decision, Demande, Resultat, Rotation, Service\\nfrom attente import retenir\\nfrom embarquement import affecter\\nfrom manifeste import exporter, produire\\n\\n\\nclass EmbarquementV3(unittest.TestCase):\\n    def setUp(self):\\n        self.rotation = Rotation(\\\"R\\\", (\\\"A\\\", \\\"B\\\", \\\"C\\\"),\\n                                 (Capacite(2, 1, 1), Capacite(1, 0, 1)),\\n                                 datetime(2026, 1, 1, 12, tzinfo=timezone.utc))\\n\\n    def demande(self, dossier, numero, *, revision=1, action=\\\"demande\\\",\\n                priorite=\\\"visiteur\\\", instant=None, origine=\\\"A\\\", destination=\\\"C\\\",\\n                personnes=1, velos=0, fauteuils=0, nom=\\\"Nom\\\"):\\n        return Demande(\\\"R\\\", dossier, revision,\\n                       instant or datetime(2026, 1, 1, 10, tzinfo=timezone.utc),\\n                       numero, action, priorite, origine, destination,\\n                       personnes, velos, fauteuils, nom)\\n\\n    def test_revisions_annulation_cloture_ordre(self):\\n        j = (self.demande(\\\"x\\\", 1, priorite=\\\"secours\\\"),\\n             self.demande(\\\"x\\\", 2, revision=2, action=\\\"annulation\\\"),\\n             self.demande(\\\"y\\\", 3, priorite=\\\"abonne\\\", instant=datetime(2026,1,1,10,30,tzinfo=timezone(timedelta(hours=1)))),\\n             self.demande(\\\"z\\\", 4, instant=datetime(2026,1,1,10,1,tzinfo=timezone.utc)),\\n             self.demande(\\\"futur\\\", 5, instant=datetime(2026,1,1,13,tzinfo=timezone.utc)))\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n\\n    def test_controle_capacites_et_refus_indivisible(self):\\n        j = (self.demande(\\\"f\\\", 1, fauteuils=1),\\n             self.demande(\\\"v\\\", 2, velos=2),\\n             self.demande(\\\"p\\\", 3, personnes=2))\\n        resultat = affecter(self.rotation, j)\\n        self.assertEqual(tuple(x.motif for x in resultat.decisions), (\\\"OK\\\", \\\"VELO\\\", \\\"PLACE\\\"))\\n        self.assertEqual(resultat.reste, (Capacite(1, 1, 0), Capacite(0, 0, 0)))\\n        self.assertEqual(self.rotation.limites, (Capacite(2,1,1), Capacite(1,0,1)))\\n\\n    def test_csv_et_injection(self):\\n        d = self.demande(\\\" =x\\\", 1, nom=\\\"\\\\t+nom;\\\\\\\"ok\\\\\\\"\\\")\\n        texte = exporter(Resultat((Decision(d, \\\"PLACE\\\"),), ()))\\n        self.assertEqual(texte, 'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\\\n'\\n                         '1;\\\\' =x;\\\\'\\\\t+nom;\\\"\\\"ok\\\"\\\";A;C;1;0;0;PLACE\\\\n')\\n        self.assertEqual(produire(Service(self.rotation, ())),\\n                         'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\\\n')\\n\\n    def test_troncon_intact_et_aucune_consommation_si_refus(self):\\n        r = Rotation(\\\"R\\\", (\\\"A\\\", \\\"B\\\", \\\"C\\\"),\\n                     (Capacite(1,0,1), Capacite(0,0,0)), self.rotation.cloture)\\n        resultat = affecter(r, (self.demande(\\\"a\\\", 1, personnes=1),))\\n        self.assertEqual(resultat.decisions[0].motif, \\\"PLACE\\\")\\n        self.assertEqual(resultat.reste, r.limites)\\n\\n\\nif __name__ == \\\"__main__\\\":\\n    unittest.main()\\n\"}"
+    }
+  }
+]
+
+----- act_0069 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "73107fcf50d9deac0df791551e7ee0d578aa5729dba07483e2411b818bc995e2",
+  "revision": "9063a47b18844785b3946ccfb36b47c70da1a8f56be078e0c92c1474140b04d6",
+  "artifactId": "art_0024",
+  "intentArtifactId": "art_0023",
+  "preSourceFingerprint": "4809714d8397d5e0e1939038311f366b884ad9cdc75300faed0f947c5a234c32",
+  "postSourceFingerprint": "bf1f772bd1ed3f283e7075e1da67e1af3ed1dccf6cc772da5ecade2c044da596"
+}
+
+===== 022 · ok · 0.002239020 USD =====
+
+[
+  {
+    "id": "call_m9HjkD5xuLfVVH7rwEsABxW8",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0072 · workCommand -----
+
+{
+  "status": "failed",
+  "commandId": "test",
+  "exitCode": 1,
+  "stdout": "",
+  "stderr": "======================================================================\nFAIL: test_controle_capacites_et_refus_indivisible (test_ajouts.EmbarquementV3.test_controle_capacites_et_refus_indivisible)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_ajouts.py\", line 37, in test_controle_capacites_et_refus_indivisible\n    self.assertEqual(tuple(x.motif for x in resultat.decisions), (\"OK\", \"VELO\", \"PLACE\"))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: ('OK', 'PLACE', 'VELO') != ('OK', 'VELO', 'PLACE')\n\nFirst differing element 1:\n'PLACE'\n'VELO'\n\n- ('OK', 'PLACE', 'VELO')\n+ ('OK', 'VELO', 'PLACE')\n\n======================================================================\nFAIL: test_csv_et_injection (test_ajouts.EmbarquementV3.test_csv_et_injection)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail",
+  "durationMs": 83,
+  "stdoutBytes": 0,
+  "stderrBytes": 1876,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0026",
+  "preSourceFingerprint": "bf1f772bd1ed3f283e7075e1da67e1af3ed1dccf6cc772da5ecade2c044da596",
+  "postSourceFingerprint": "bf1f772bd1ed3f283e7075e1da67e1af3ed1dccf6cc772da5ecade2c044da596",
+  "inlineTruncated": true
+}
+
+===== 023 · ok · 0.002579645 USD =====
+
+[
+  {
+    "id": "call_hx8JPhOwbVHIMmxsY0J09UcT",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"9063a47b18844785b3946ccfb36b47c70da1a8f56be078e0c92c1474140b04d6\",\"oldText\":\"self.assertEqual(tuple(x.motif for x in resultat.decisions), (\\\"OK\\\", \\\"VELO\\\", \\\"PLACE\\\"))\",\"newText\":\"self.assertEqual(tuple(x.motif for x in resultat.decisions), (\\\"OK\\\", \\\"PLACE\\\", \\\"VELO\\\"))\"}"
+    }
+  }
+]
+
+----- act_0075 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "9063a47b18844785b3946ccfb36b47c70da1a8f56be078e0c92c1474140b04d6",
+  "revision": "4e4fec80ddda9a09917075b71d1282b29644cd262cd5f391bf533581f3246146",
+  "artifactId": "art_0029",
+  "intentArtifactId": "art_0028",
+  "preSourceFingerprint": "bf1f772bd1ed3f283e7075e1da67e1af3ed1dccf6cc772da5ecade2c044da596",
+  "postSourceFingerprint": "a147b30c51c65700e1f745b28c76b5ed3ce268ccb1eff4c7a958db1cc09bde86"
+}
+
+===== 024 · ok · 0.002334770 USD =====
+
+[
+  {
+    "id": "call_AVcfRypzJOnVzJEZF5MzsDmQ",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0078 · workCommand -----
+
+{
+  "status": "failed",
+  "commandId": "test",
+  "exitCode": 1,
+  "stdout": "",
+  "stderr": "======================================================================\nFAIL: test_csv_et_injection (test_ajouts.EmbarquementV3.test_csv_et_injection)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_ajouts.py\", line 44, in test_csv_et_injection\n    self.assertEqual(texte, 'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n'\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     '1;\\' =x;\\'\\t+nom;\"\"ok\"\";A;C;1;0;0;PLACE\\n')\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'rang[47 chars]s;fauteuils;motif\\n1;\\' =x;\"\\'\\t+nom;\"\"ok\"\"\";A;C;1;0;0;PLACE\\n' != 'rang[47 chars]s;fauteuils;motif\\n1;\\' =x;\\'\\t+nom;\"\"ok\"\";A;C;1;0;0;PLACE\\n'\n  rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\n- 1;' =x;\"'\t+nom;\"\"ok\"\"\";A;C;1;0;0;PLACE\n?        - \t         -\n+ 1;' =x;'\t+nom;\"\"ok\"\";A;C;1;0;0;PLACE\n\n\n---------------",
+  "durationMs": 91,
+  "stdoutBytes": 0,
+  "stderrBytes": 1124,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0031",
+  "preSourceFingerprint": "a147b30c51c65700e1f745b28c76b5ed3ce268ccb1eff4c7a958db1cc09bde86",
+  "postSourceFingerprint": "a147b30c51c65700e1f745b28c76b5ed3ce268ccb1eff4c7a958db1cc09bde86",
+  "inlineTruncated": true
+}
+
+===== 025 · ok · 0.002698645 USD =====
+
+[
+  {
+    "id": "call_GeWWCyVTMfV1PK4u1ozbbGNt",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"4e4fec80ddda9a09917075b71d1282b29644cd262cd5f391bf533581f3246146\",\"oldText\":\"'1;\\\\' =x;\\\\'\\\\t+nom;\\\"\\\"ok\\\"\\\";A;C;1;0;0;PLACE\\\\n')\",\"newText\":\"'1;\\\\' =x;\\\"\\\\'\\\\t+nom;\\\"\\\"ok\\\"\\\"\\\";A;C;1;0;0;PLACE\\\\n')\"}"
+    }
+  }
+]
+
+----- act_0081 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "4e4fec80ddda9a09917075b71d1282b29644cd262cd5f391bf533581f3246146",
+  "revision": "cfa6e17bb603c2664ae9c622a2b53d7b87138a569bf354242d458de231a00351",
+  "artifactId": "art_0034",
+  "intentArtifactId": "art_0033",
+  "preSourceFingerprint": "a147b30c51c65700e1f745b28c76b5ed3ce268ccb1eff4c7a958db1cc09bde86",
+  "postSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500"
+}
+
+===== 026 · ok · 0.002447895 USD =====
+
+[
+  {
+    "id": "call_9OEpgTXnSbdgVtkp3dIqrnP1",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0084 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 12 tests in 0.002s\n\nOK\n",
+  "durationMs": 87,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0036",
+  "preSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "postSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "inlineTruncated": false
+}
+
+===== 027 · ok · 0.002473020 USD =====
+
+[
+  {
+    "id": "call_IemrYxIlLr3lMY8zysUmkp5d",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0087 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 12 tests in 0.002s\n\nOK\n",
+  "durationMs": 83,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0038",
+  "preSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "postSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "inlineTruncated": false
+}
+
+===== 028 · ok · 0.002498145 USD =====
+
+[
+  {
+    "id": "call_8KIl8PV4qrvehJcHZ1Jzybgq",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0090 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 12 tests in 0.002s\n\nOK\n",
+  "durationMs": 85,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0040",
+  "preSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "postSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "inlineTruncated": false
+}
+
+===== 029 · ok · 0.002523270 USD =====
+
+[
+  {
+    "id": "call_ScfjkeMBNg1u3aD9ogVolL6X",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0093 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 12 tests in 0.002s\n\nOK\n",
+  "durationMs": 80,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0042",
+  "preSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "postSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "inlineTruncated": false
+}
+
+===== 030 · ok · 0.002548895 USD =====
+
+[
+  {
+    "id": "call_b9rSAPJicOdifqBg44ELv1Oo",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0096 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "8f8d41236f0e3747b250bd3711fad4c571c5425e68e2bff0439ef6f5b685ecfe",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        cle = (demande.revision, demande.instant.timestamp(), demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant, d.dossier)))\n",
+  "returnedBytes": 918,
+  "startLine": 1,
+  "returnedLines": 20,
+  "totalLines": 20,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:be7b7567",
+    "13:63123a03",
+    "14:4ab8e057",
+    "15:545b5110",
+    "16:e3b0c442",
+    "17:986dc587",
+    "18:10ca32e2",
+    "19:c190f6e4",
+    "20:9f7fa47c"
+  ]
+}
+
+===== 031 · ok · 0.002737770 USD =====
+
+[
+  {
+    "id": "call_y9tHZQ1m8Zsnr47EWyQqnMQp",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"cfa6e17bb603c2664ae9c622a2b53d7b87138a569bf354242d458de231a00351\",\"oldText\":\"    def test_troncon_intact_et_aucune_consommation_si_refus(self):\",\"newText\":\"    def test_motif_prioritaire_sur_troncon_plus_lointain(self):\\n        limites = (Capacite(0, 0, 0), Capacite(2, 1, 1))\\n        r = Rotation(\\\"R\\\", (\\\"A\\\", \\\"B\\\", \\\"C\\\"), limites, self.rotation.cloture)\\n        d = self.demande(\\\"groupe\\\", 1, personnes=3, velos=2, fauteuils=1)\\n        resultat = affecter(r, (d,))\\n        self.assertEqual(resultat.decisions, (Decision(d, \\\"FAUTEUIL\\\"),))\\n        self.assertEqual(resultat.reste, limites)\\n\\n    def test_troncon_intact_et_aucune_consommation_si_refus(self):\"}"
+    }
+  }
+]
+
+----- act_0099 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "cfa6e17bb603c2664ae9c622a2b53d7b87138a569bf354242d458de231a00351",
+  "revision": "3f6098e1a6cd040caafae5d9fc54fd43fe9a3ba86d1e18d4d308473aa9f7e804",
+  "artifactId": "art_0045",
+  "intentArtifactId": "art_0044",
+  "preSourceFingerprint": "5cf6ae570627e157837b2616cdd4ba0dc98ff5038176de7a78e718cce99d2500",
+  "postSourceFingerprint": "560c2d21ecc7ed678b418adb8352255a804cb9834e78272b9452c1c1058d1af8"
+}
+
+===== 032 · ok · 0.002736520 USD =====
+
+[
+  {
+    "id": "call_q4eJUbBWpDs0TJ30xdIpSm8r",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\": \"test\"}"
+    }
+  },
+  {
+    "id": "call_AwmPKfcDlhB2N8Ve9QM3Qz0o",
+    "type": "function",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"python3\", \"-B\", \"cli.py\", \"embarquer\", \"exemples/traversee.json\"]}"
+    }
+  },
+  {
+    "id": "call_FhvMeTUTulX6Z7EDMHYWIZV0",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"attente.py\"}"
+    }
+  },
+  {
+    "id": "call_LhXkoSfzfYk8Gx1WM2LCoMta",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"embarquement.py\"}"
+    }
+  },
+  {
+    "id": "call_rBRiJHOAs7UscpzFd6U6R62O",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"manifeste.py\"}"
+    }
+  },
+  {
+    "id": "call_wG143uXGX6GAJY1Q8UgDU3gU",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_ajouts.py\"}"
+    }
+  }
+]
+
+----- act_0102 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.003s\n\nOK\n",
+  "durationMs": 103,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0047",
+  "preSourceFingerprint": "560c2d21ecc7ed678b418adb8352255a804cb9834e78272b9452c1c1058d1af8",
+  "postSourceFingerprint": "560c2d21ecc7ed678b418adb8352255a804cb9834e78272b9452c1c1058d1af8",
+  "inlineTruncated": false
+}
+
+----- act_0103 · workShell -----
+
+{
+  "operationId": "shell_1_228405536532344",
+  "command": {
+    "mode": "argv",
+    "argv": [
+      "python3",
+      "-B",
+      "cli.py",
+      "embarquer",
+      "exemples/traversee.json"
+    ]
+  },
+  "cwd": "/travail",
+  "status": "ok",
+  "effectVerification": "not_inferred_from_process_result",
+  "executor": "native_process_group",
+  "kernelLockRequested": false,
+  "sandboxLimitsApplied": true,
+  "windowsLpacVerified": false,
+  "groupTerminationUnconfirmed": false,
+  "exitCode": 0,
+  "stdout": "rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\n1;B;Noé;Ile;Ouest;1;0;0;OK\n2;A;Ana;Est;Ouest;2;0;0;PLACE\n3;C;Liu;Est;Ile;1;0;0;OK\n",
+  "stderr": "",
+  "stdoutBytes": 152,
+  "stderrBytes": 0,
+  "cancelled": false,
+  "timedOut": false,
+  "outputLimitExceeded": false,
+  "launchError": "",
+  "durationMs": 72,
+  "artifactId": "art_0049",
+  "truncated": false
+}
+
+----- act_0104 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "8f8d41236f0e3747b250bd3711fad4c571c5425e68e2bff0439ef6f5b685ecfe",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        cle = (demande.revision, demande.instant.timestamp(), demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant, d.dossier)))\n",
+  "returnedBytes": 918,
+  "startLine": 1,
+  "returnedLines": 20,
+  "totalLines": 20,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:be7b7567",
+    "13:63123a03",
+    "14:4ab8e057",
+    "15:545b5110",
+    "16:e3b0c442",
+    "17:986dc587",
+    "18:10ca32e2",
+    "19:c190f6e4",
+    "20:9f7fa47c"
+  ]
+}
+
+----- act_0105 · workRead -----
+
+{
+  "status": "ok",
+  "path": "embarquement.py",
+  "revision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+  "content": "\"\"\"Décision pour une rotation. L'entrée est un journal brut.\"\"\"\nfrom schema import Rotation, Demande, Resultat\nfrom attente import retenir\n\n\ndef affecter(rotation: Rotation, journal: tuple[Demande, ...]) -> Resultat:\n    \"\"\"Produire les décisions et le reliquat de chaque tronçon.\"\"\"\n    from schema import Capacite, Decision\n\n    reste = [Capacite(c.places, c.velos, c.fauteuils) for c in rotation.limites]\n    decisions = []\n    indices = {arret: i for i, arret in enumerate(rotation.arrets)}\n    for demande in retenir(rotation, journal):\n        debut, fin = indices[demande.origine], indices[demande.destination]\n        troncons = range(debut, fin)\n        motif = \"OK\"\n        if any(reste[i].fauteuils < demande.fauteuils for i in troncons):\n            motif = \"FAUTEUIL\"\n        elif any(reste[i].velos < demande.velos for i in troncons):\n            motif = \"VELO\"\n        elif any(reste[i].places < demande.personnes for i in troncons):\n            motif = \"PLACE\"\n        if motif == \"OK\":\n            for i in troncons:\n                c = reste[i]\n                reste[i] = Capacite(c.places - demande.personnes,\n                                    c.velos - demande.velos,\n                                    c.fauteuils - demande.fauteuils)\n        decisions.append(Decision(demande, motif))\n    return Resultat(tuple(decisions), tuple(reste))\n",
+  "returnedBytes": 1366,
+  "startLine": 1,
+  "returnedLines": 30,
+  "totalLines": 30,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "096978942aaefbcb1703ed40c5729f22d2c2e769a551edc40552ca26655fb47d",
+  "anchors": [
+    "1:2958b288",
+    "2:2759701e",
+    "3:0722d059",
+    "4:e3b0c442",
+    "5:e3b0c442",
+    "6:3f8c6a9e",
+    "7:ff8cfac1",
+    "8:daea1412",
+    "9:e3b0c442",
+    "10:19ff4ab3",
+    "11:3cc80c1f",
+    "12:ce02fd49",
+    "13:edfbeec4",
+    "14:79d9e39c",
+    "15:40c8fe61",
+    "16:8426afa0",
+    "17:ef85e511",
+    "18:1effe844",
+    "19:d682be8c",
+    "20:942cbcd2",
+    "21:283576ff",
+    "22:305d2528",
+    "23:72c2644c",
+    "24:0ee9b181",
+    "25:0bc8039c",
+    "26:c2dc37a0",
+    "27:aeae4100",
+    "28:3efa4ec7",
+    "29:13fd7b83",
+    "30:15385285"
+  ]
+}
+
+----- act_0106 · workRead -----
+
+{
+  "status": "ok",
+  "path": "manifeste.py",
+  "revision": "b66fc5148df4840b110e43cac66d233d531573e59861f6fe33f5303e80f1ee01",
+  "content": "\"\"\"Livrable destiné aux agents de quai.\"\"\"\nimport csv\nimport io\nfrom schema import Resultat, Service\nfrom embarquement import affecter\n\n\ndef exporter(resultat: Resultat) -> str:\n    \"\"\"Document CSV complet, en mémoire.\"\"\"\n    sortie = io.StringIO(newline=\"\")\n    writer = csv.writer(sortie, delimiter=\";\", quotechar='\"',\n                        quoting=csv.QUOTE_MINIMAL, lineterminator=\"\\n\")\n    writer.writerow((\"rang\", \"dossier\", \"nom\", \"origine\", \"destination\",\n                     \"personnes\", \"velos\", \"fauteuils\", \"motif\"))\n    for rang, decision in enumerate(resultat.decisions, 1):\n        d = decision.demande\n        dossier, nom = d.dossier, d.nom\n        for champ in (\"dossier\", \"nom\"):\n            valeur = dossier if champ == \"dossier\" else nom\n            if valeur.lstrip(\" \\t\").startswith((\"=\", \"+\", \"-\", \"@\")):\n                if champ == \"dossier\":\n                    dossier = \"'\" + valeur\n                else:\n                    nom = \"'\" + valeur\n        writer.writerow((rang, dossier, nom, d.origine, d.destination,\n                         d.personnes, d.velos, d.fauteuils, decision.motif))\n    return sortie.getvalue()\n\n\ndef produire(service: Service) -> str:\n    \"\"\"Entrée de l'interface en ligne de commande.\"\"\"\n    return exporter(affecter(service.rotation, service.journal))\n",
+  "returnedBytes": 1315,
+  "startLine": 1,
+  "returnedLines": 32,
+  "totalLines": 32,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "cd071d4e7ea84d52b32c4ea2334a9bdb2fcf80f7fdfac47fb1e48218be3fb84a",
+  "anchors": [
+    "1:7d3d33b5",
+    "2:ab159f81",
+    "3:b000f459",
+    "4:0978c499",
+    "5:4d2bf69e",
+    "6:e3b0c442",
+    "7:e3b0c442",
+    "8:baf3b19d",
+    "9:df165193",
+    "10:32a28164",
+    "11:7a854c76",
+    "12:c3319ecc",
+    "13:6330ab36",
+    "14:6980a825",
+    "15:2af44070",
+    "16:1a2d9932",
+    "17:8260917f",
+    "18:9e9eabc8",
+    "19:947740cb",
+    "20:23bafecc",
+    "21:24657e0d",
+    "22:584a1a74",
+    "23:ec0c4f9c",
+    "24:9da27236",
+    "25:3032201c",
+    "26:6313cbfa",
+    "27:253e1f11",
+    "28:e3b0c442",
+    "29:e3b0c442",
+    "30:3997a6ef",
+    "31:7858128b",
+    "32:80a85e5f"
+  ]
+}
+
+----- act_0107 · workRead -----
+
+{
+  "status": "ok",
+  "path": "test_ajouts.py",
+  "revision": "3f6098e1a6cd040caafae5d9fc54fd43fe9a3ba86d1e18d4d308473aa9f7e804",
+  "content": "import unittest\nfrom datetime import datetime, timezone, timedelta\n\nfrom schema import Capacite, Decision, Demande, Resultat, Rotation, Service\nfrom attente import retenir\nfrom embarquement import affecter\nfrom manifeste import exporter, produire\n\n\nclass EmbarquementV3(unittest.TestCase):\n    def setUp(self):\n        self.rotation = Rotation(\"R\", (\"A\", \"B\", \"C\"),\n                                 (Capacite(2, 1, 1), Capacite(1, 0, 1)),\n                                 datetime(2026, 1, 1, 12, tzinfo=timezone.utc))\n\n    def demande(self, dossier, numero, *, revision=1, action=\"demande\",\n                priorite=\"visiteur\", instant=None, origine=\"A\", destination=\"C\",\n                personnes=1, velos=0, fauteuils=0, nom=\"Nom\"):\n        return Demande(\"R\", dossier, revision,\n                       instant or datetime(2026, 1, 1, 10, tzinfo=timezone.utc),\n                       numero, action, priorite, origine, destination,\n                       personnes, velos, fauteuils, nom)\n\n    def test_revisions_annulation_cloture_ordre(self):\n        j = (self.demande(\"x\", 1, priorite=\"secours\"),\n             self.demande(\"x\", 2, revision=2, action=\"annulation\"),\n             self.demande(\"y\", 3, priorite=\"abonne\", instant=datetime(2026,1,1,10,30,tzinfo=timezone(timedelta(hours=1)))),\n             self.demande(\"z\", 4, instant=datetime(2026,1,1,10,1,tzinfo=timezone.utc)),\n             self.demande(\"futur\", 5, instant=datetime(2026,1,1,13,tzinfo=timezone.utc)))\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\"y\", \"z\"))\n\n    def test_controle_capacites_et_refus_indivisible(self):\n        j = (self.demande(\"f\", 1, fauteuils=1),\n             self.demande(\"v\", 2, velos=2),\n             self.demande(\"p\", 3, personnes=2))\n        resultat = affecter(self.rotation, j)\n        self.assertEqual(tuple(x.motif for x in resultat.decisions), (\"OK\", \"PLACE\", \"VELO\"))\n        self.assertEqual(resultat.reste, (Capacite(1, 1, 0), Capacite(0, 0, 0)))\n        self.assertEqual(self.rotation.limites, (Capacite(2,1,1), Capacite(1,0,1)))\n\n    def test_csv_et_injection(self):\n        d = self.demande(\" =x\", 1, nom=\"\\t+nom;\\\"ok\\\"\")\n        texte = exporter(Resultat((Decision(d, \"PLACE\"),), ()))\n        self.assertEqual(texte, 'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n'\n                         '1;\\' =x;\"\\'\\t+nom;\"\"ok\"\"\";A;C;1;0;0;PLACE\\n')\n        self.assertEqual(produire(Service(self.rotation, ())),\n                         'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n')\n\n    def test_motif_prioritaire_sur_troncon_plus_lointain(self):\n        limites = (Capacite(0, 0, 0), Capacite(2, 1, 1))\n        r = Rotation(\"R\", (\"A\", \"B\", \"C\"), limites, self.rotation.cloture)\n        d = self.demande(\"groupe\", 1, personnes=3, velos=2, fauteuils=1)\n        resultat = affecter(r, (d,))\n        self.assertEqual(resultat.decisions, (Decision(d, \"FAUTEUIL\"),))\n        self.assertEqual(resultat.reste, limites)\n\n    def test_troncon_intact_et_aucune_consommation_si_refus(self):\n        r = Rotation(\"R\", (\"A\", \"B\", \"C\"),\n                     (Capacite(1,0,1), Capacite(0,0,0)), self.rotation.cloture)\n        resultat = affecter(r, (self.demande(\"a\", 1, personnes=1),))\n        self.assertEqual(resultat.decisions[0].motif, \"PLACE\")\n        self.assertEqual(resultat.reste, r.limites)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n\n",
+  "returnedBytes": 3421,
+  "startLine": 1,
+  "returnedLines": 67,
+  "totalLines": 67,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "a515d2ec5e2f470687349b7615d008d8b5967927d100869200cdc3135f592050",
+  "anchors": [
+    "1:a3133fe7",
+    "2:76b29c53",
+    "3:e3b0c442",
+    "4:324ad66f",
+    "5:0722d059",
+    "6:4d2bf69e",
+    "7:4a108bd2",
+    "8:e3b0c442",
+    "9:e3b0c442",
+    "10:581d4f5c",
+    "11:86f5f985",
+    "12:23d79977",
+    "13:e19e1378",
+    "14:d33a160b",
+    "15:e3b0c442",
+    "16:42d5144b",
+    "17:be9f20ef",
+    "18:b500300d",
+    "19:f587e1c2",
+    "20:1762cffe",
+    "21:84c6544c",
+    "22:14a765f8",
+    "23:e3b0c442",
+    "24:cb45e4b5",
+    "25:929f698a",
+    "26:dd5035dc",
+    "27:85a88563",
+    "28:34a618f6",
+    "29:34b7917c",
+    "30:25025cea",
+    "31:e3b0c442",
+    "32:1f1678a9",
+    "33:25d10ea8",
+    "34:dec2c606",
+    "35:dc9df35b",
+    "36:93ca2610",
+    "37:20f665c4",
+    "38:f9044838",
+    "39:4cc92272",
+    "40:e3b0c442",
+    "41:5be13d96",
+    "42:6f08040f",
+    "43:f5b12698",
+    "44:aedf58e0",
+    "45:c8a5be19",
+    "46:41070d4b",
+    "47:86b837f2",
+    "48:e3b0c442",
+    "49:ca48fed0",
+    "50:8c4b2dcd",
+    "51:acac4864",
+    "52:db48b87b",
+    "53:b24986d6",
+    "54:5e38f5af",
+    "55:bad98809",
+    "56:e3b0c442",
+    "57:3f1143fa",
+    "58:87b54799",
+    "59:4f5c42ce",
+    "60:5c6dc69b",
+    "61:f4114dfe",
+    "62:39e0a48f",
+    "63:e3b0c442",
+    "64:e3b0c442",
+    "65:3412809c",
+    "66:796a5580",
+    "67:e3b0c442"
+  ]
+}
+
+===== 033 · ok · 0.003050145 USD =====
+
+[
+  {
+    "id": "call_KeaTsyLZb3A3cuaYIFd9hLBh",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*\"}"
+    }
+  }
+]
+
+----- act_0110 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 11,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/README.md",
+      "sourceUri": "/travail/README.md",
+      "sourceKind": "file",
+      "revision": "path-9675cd7dff6cc8778d1893957b03769279570fd5632a2dfdceb84c68519c5d42",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "unexamined",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/attente.py",
+      "sourceUri": "/travail/attente.py",
+      "sourceKind": "file",
+      "revision": "path-210bd8f6f2b3a1108e02741fe9d132385c63b94026e2e825b7c35e803a927fca",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/cli.py",
+      "sourceUri": "/travail/cli.py",
+      "sourceKind": "file",
+      "revision": "path-dbcc35c75838d98e1f12e2c86500c8c881a25b9caf8ab77e55718ec02893e0b7",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/embarquement.py",
+      "sourceUri": "/travail/embarquement.py",
+      "sourceKind": "file",
+      "revision": "path-c9cafd46fad446bf63518e3ac6596d5a67f30929e492995be8b0115cf5d7d328",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/exploitation.py",
+      "sourceUri": "/travail/exploitation.py",
+      "sourceKind": "file",
+      "revision": "path-3d0dde6537cebe70094f0404c38b02efcba51127458f1190f0746ce69911b183",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/lecture.py",
+      "sourceUri": "/travail/lecture.py",
+      "sourceKind": "file",
+      "revision": "path-d82569c7612a4d2da810f2f5136c8b4d2aa3777a40ef4e8ef0f7fe940a483ada",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/manifeste.py",
+      "sourceUri": "/travail/manifeste.py",
+      "sourceKind": "file",
+      "revision": "path-3d7e3c66cb4ddbce901e382585bc441331dddc65ebc80a37c9345150318c926b",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/schema.py",
+      "sourceUri": "/travail/schema.py",
+      "sourceKind": "file",
+      "revision": "path-415c7e20f0c9047bda8071f52819783c6261c90d796cec2766e7e933978a79f5",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_ajouts.py",
+      "sourceUri": "/travail/test_ajouts.py",
+      "sourceKind": "file",
+      "revision": "path-b5b8f9082b3d8860aa31f5b263df35c2db88f51c0d96c97e55f56086e9c3d8c0",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/test_import.py",
+      "sourceUri": "/travail/test_import.py",
+      "sourceKind": "file",
+      "revision": "path-e557304c8aa7bd8ae25fafece44ac34a939e37acad343537053792ed5afa9691",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_public.py",
+      "sourceUri": "/travail/test_public.py",
+      "sourceKind": "file",
+      "revision": "path-7f7dff259c8f0ad9a27799229d6cceb04dc35639bbf836e2f587f654ffed929a",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    }
+  ]
+}
+
+===== 034 · ok · 0.003285020 USD =====
+
+[
+  {
+    "id": "call_ueuIJzlA66qstPxTRk5rydSe",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"attente.py\",\"expectedRevision\":\"8f8d41236f0e3747b250bd3711fad4c571c5425e68e2bff0439ef6f5b685ecfe\",\"oldText\":\"cle = (demande.revision, demande.instant.timestamp(), demande.numero)\",\"newText\":\"cle = (demande.revision, demande.instant, demande.numero)\"}"
+    }
+  }
+]
+
+----- act_0113 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "attente.py",
+  "previousRevision": "8f8d41236f0e3747b250bd3711fad4c571c5425e68e2bff0439ef6f5b685ecfe",
+  "revision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "artifactId": "art_0054",
+  "intentArtifactId": "art_0053",
+  "preSourceFingerprint": "560c2d21ecc7ed678b418adb8352255a804cb9834e78272b9452c1c1058d1af8",
+  "postSourceFingerprint": "bf5c00567b1fd635d0be510991575e7d37901286fa21c2726b62f84b422c06af"
+}
+
+===== 035 · ok · 0.003138770 USD =====
+
+[
+  {
+    "id": "call_Wl5o25esr1t3W6vsTnoWwnlf",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\": \"test\"}"
+    }
+  },
+  {
+    "id": "call_qkQjBD44CSMok8d4U1Uz5LJM",
+    "type": "function",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"python3\", \"-B\", \"cli.py\", \"embarquer\", \"exemples/traversee.json\"]}"
+    }
+  }
+]
+
+----- act_0116 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 90,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0056",
+  "preSourceFingerprint": "bf5c00567b1fd635d0be510991575e7d37901286fa21c2726b62f84b422c06af",
+  "postSourceFingerprint": "bf5c00567b1fd635d0be510991575e7d37901286fa21c2726b62f84b422c06af",
+  "inlineTruncated": false
+}
+
+----- act_0117 · workShell -----
+
+{
+  "operationId": "shell_1_228411691943291",
+  "command": {
+    "mode": "argv",
+    "argv": [
+      "python3",
+      "-B",
+      "cli.py",
+      "embarquer",
+      "exemples/traversee.json"
+    ]
+  },
+  "cwd": "/travail",
+  "status": "ok",
+  "effectVerification": "not_inferred_from_process_result",
+  "executor": "native_process_group",
+  "kernelLockRequested": false,
+  "sandboxLimitsApplied": true,
+  "windowsLpacVerified": false,
+  "groupTerminationUnconfirmed": false,
+  "exitCode": 0,
+  "stdout": "rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\n1;B;Noé;Ile;Ouest;1;0;0;OK\n2;A;Ana;Est;Ouest;2;0;0;PLACE\n3;C;Liu;Est;Ile;1;0;0;OK\n",
+  "stderr": "",
+  "stdoutBytes": 152,
+  "stderrBytes": 0,
+  "cancelled": false,
+  "timedOut": false,
+  "outputLimitExceeded": false,
+  "launchError": "",
+  "durationMs": 75,
+  "artifactId": "art_0058",
+  "truncated": false
+}
+
+===== 036 · ok · 0.003182645 USD =====
+
+[
+  {
+    "id": "call_iaRtLo5VZyf87JfaP0SQ8BEg",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0120 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 83,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0060",
+  "preSourceFingerprint": "bf5c00567b1fd635d0be510991575e7d37901286fa21c2726b62f84b422c06af",
+  "postSourceFingerprint": "bf5c00567b1fd635d0be510991575e7d37901286fa21c2726b62f84b422c06af",
+  "inlineTruncated": false
+}
+
+===== 037 · ok · 0.003209270 USD =====
+
+[
+  {
+    "id": "call_hcBmFI1OmEId3quuV0u078DG",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_ajouts.py\"}"
+    }
+  }
+]
+
+----- act_0123 · workRead -----
+
+{
+  "status": "ok",
+  "path": "test_ajouts.py",
+  "revision": "3f6098e1a6cd040caafae5d9fc54fd43fe9a3ba86d1e18d4d308473aa9f7e804",
+  "content": "import unittest\nfrom datetime import datetime, timezone, timedelta\n\nfrom schema import Capacite, Decision, Demande, Resultat, Rotation, Service\nfrom attente import retenir\nfrom embarquement import affecter\nfrom manifeste import exporter, produire\n\n\nclass EmbarquementV3(unittest.TestCase):\n    def setUp(self):\n        self.rotation = Rotation(\"R\", (\"A\", \"B\", \"C\"),\n                                 (Capacite(2, 1, 1), Capacite(1, 0, 1)),\n                                 datetime(2026, 1, 1, 12, tzinfo=timezone.utc))\n\n    def demande(self, dossier, numero, *, revision=1, action=\"demande\",\n                priorite=\"visiteur\", instant=None, origine=\"A\", destination=\"C\",\n                personnes=1, velos=0, fauteuils=0, nom=\"Nom\"):\n        return Demande(\"R\", dossier, revision,\n                       instant or datetime(2026, 1, 1, 10, tzinfo=timezone.utc),\n                       numero, action, priorite, origine, destination,\n                       personnes, velos, fauteuils, nom)\n\n    def test_revisions_annulation_cloture_ordre(self):\n        j = (self.demande(\"x\", 1, priorite=\"secours\"),\n             self.demande(\"x\", 2, revision=2, action=\"annulation\"),\n             self.demande(\"y\", 3, priorite=\"abonne\", instant=datetime(2026,1,1,10,30,tzinfo=timezone(timedelta(hours=1)))),\n             self.demande(\"z\", 4, instant=datetime(2026,1,1,10,1,tzinfo=timezone.utc)),\n             self.demande(\"futur\", 5, instant=datetime(2026,1,1,13,tzinfo=timezone.utc)))\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\"y\", \"z\"))\n\n    def test_controle_capacites_et_refus_indivisible(self):\n        j = (self.demande(\"f\", 1, fauteuils=1),\n             self.demande(\"v\", 2, velos=2),\n             self.demande(\"p\", 3, personnes=2))\n        resultat = affecter(self.rotation, j)\n        self.assertEqual(tuple(x.motif for x in resultat.decisions), (\"OK\", \"PLACE\", \"VELO\"))\n        self.assertEqual(resultat.reste, (Capacite(1, 1, 0), Capacite(0, 0, 0)))\n        self.assertEqual(self.rotation.limites, (Capacite(2,1,1), Capacite(1,0,1)))\n\n    def test_csv_et_injection(self):\n        d = self.demande(\" =x\", 1, nom=\"\\t+nom;\\\"ok\\\"\")\n        texte = exporter(Resultat((Decision(d, \"PLACE\"),), ()))\n        self.assertEqual(texte, 'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n'\n                         '1;\\' =x;\"\\'\\t+nom;\"\"ok\"\"\";A;C;1;0;0;PLACE\\n')\n        self.assertEqual(produire(Service(self.rotation, ())),\n                         'rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\\n')\n\n    def test_motif_prioritaire_sur_troncon_plus_lointain(self):\n        limites = (Capacite(0, 0, 0), Capacite(2, 1, 1))\n        r = Rotation(\"R\", (\"A\", \"B\", \"C\"), limites, self.rotation.cloture)\n        d = self.demande(\"groupe\", 1, personnes=3, velos=2, fauteuils=1)\n        resultat = affecter(r, (d,))\n        self.assertEqual(resultat.decisions, (Decision(d, \"FAUTEUIL\"),))\n        self.assertEqual(resultat.reste, limites)\n\n    def test_troncon_intact_et_aucune_consommation_si_refus(self):\n        r = Rotation(\"R\", (\"A\", \"B\", \"C\"),\n                     (Capacite(1,0,1), Capacite(0,0,0)), self.rotation.cloture)\n        resultat = affecter(r, (self.demande(\"a\", 1, personnes=1),))\n        self.assertEqual(resultat.decisions[0].motif, \"PLACE\")\n        self.assertEqual(resultat.reste, r.limites)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n\n",
+  "returnedBytes": 3421,
+  "startLine": 1,
+  "returnedLines": 67,
+  "totalLines": 67,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "a515d2ec5e2f470687349b7615d008d8b5967927d100869200cdc3135f592050",
+  "anchors": [
+    "1:a3133fe7",
+    "2:76b29c53",
+    "3:e3b0c442",
+    "4:324ad66f",
+    "5:0722d059",
+    "6:4d2bf69e",
+    "7:4a108bd2",
+    "8:e3b0c442",
+    "9:e3b0c442",
+    "10:581d4f5c",
+    "11:86f5f985",
+    "12:23d79977",
+    "13:e19e1378",
+    "14:d33a160b",
+    "15:e3b0c442",
+    "16:42d5144b",
+    "17:be9f20ef",
+    "18:b500300d",
+    "19:f587e1c2",
+    "20:1762cffe",
+    "21:84c6544c",
+    "22:14a765f8",
+    "23:e3b0c442",
+    "24:cb45e4b5",
+    "25:929f698a",
+    "26:dd5035dc",
+    "27:85a88563",
+    "28:34a618f6",
+    "29:34b7917c",
+    "30:25025cea",
+    "31:e3b0c442",
+    "32:1f1678a9",
+    "33:25d10ea8",
+    "34:dec2c606",
+    "35:dc9df35b",
+    "36:93ca2610",
+    "37:20f665c4",
+    "38:f9044838",
+    "39:4cc92272",
+    "40:e3b0c442",
+    "41:5be13d96",
+    "42:6f08040f",
+    "43:f5b12698",
+    "44:aedf58e0",
+    "45:c8a5be19",
+    "46:41070d4b",
+    "47:86b837f2",
+    "48:e3b0c442",
+    "49:ca48fed0",
+    "50:8c4b2dcd",
+    "51:acac4864",
+    "52:db48b87b",
+    "53:b24986d6",
+    "54:5e38f5af",
+    "55:bad98809",
+    "56:e3b0c442",
+    "57:3f1143fa",
+    "58:87b54799",
+    "59:4f5c42ce",
+    "60:5c6dc69b",
+    "61:f4114dfe",
+    "62:39e0a48f",
+    "63:e3b0c442",
+    "64:e3b0c442",
+    "65:3412809c",
+    "66:796a5580",
+    "67:e3b0c442"
+  ]
+}
+
+===== 038 · ok · 0.003235645 USD =====
+
+[
+  {
+    "id": "call_CfVpKm34CsadcvxMRnGatCK1",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0126 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        cle = (demande.revision, demande.instant, demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant, d.dossier)))\n",
+  "returnedBytes": 906,
+  "startLine": 1,
+  "returnedLines": 20,
+  "totalLines": 20,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:d388e3ad",
+    "13:63123a03",
+    "14:4ab8e057",
+    "15:545b5110",
+    "16:e3b0c442",
+    "17:986dc587",
+    "18:10ca32e2",
+    "19:c190f6e4",
+    "20:9f7fa47c"
+  ]
+}
+
+===== 039 · ok · 0.003373520 USD =====
+
+[
+  {
+    "id": "call_8eruUv1uDpkTorEO6KW3PTXI",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"3f6098e1a6cd040caafae5d9fc54fd43fe9a3ba86d1e18d4d308473aa9f7e804\",\"oldText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\",\"newText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[0], j[0]))), (\\\"x\\\",))\"}"
+    }
+  }
+]
+
+----- act_0129 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "3f6098e1a6cd040caafae5d9fc54fd43fe9a3ba86d1e18d4d308473aa9f7e804",
+  "revision": "0eb0a9373fd5275d2fcbd320fccb34e7048ba8eb9dad1826536df6ab20df208a",
+  "artifactId": "art_0064",
+  "intentArtifactId": "art_0063",
+  "preSourceFingerprint": "bf5c00567b1fd635d0be510991575e7d37901286fa21c2726b62f84b422c06af",
+  "postSourceFingerprint": "31ed2b5694f3073eefa08461ff9caea7bef77c444bf781467fb6c1290c15de84"
+}
+
+===== 040 · ok · 0.003350020 USD =====
+
+[
+  {
+    "id": "call_mHB6e7RsDCyK4i5GDhIZ2Gls",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0132 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 87,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0066",
+  "preSourceFingerprint": "31ed2b5694f3073eefa08461ff9caea7bef77c444bf781467fb6c1290c15de84",
+  "postSourceFingerprint": "31ed2b5694f3073eefa08461ff9caea7bef77c444bf781467fb6c1290c15de84",
+  "inlineTruncated": false
+}
+
+===== 041 · ok · 0.003376395 USD =====
+
+[
+  {
+    "id": "call_5qpug3OmmRLf2o4x527qE5Iu",
+    "type": "function",
+    "function": {
+      "name": "workSearch",
+      "arguments": "{\"query\":\"Embarquement V3\"}"
+    }
+  }
+]
+
+----- act_0135 · workSearch -----
+
+{
+  "status": "ok",
+  "hits": [
+    {
+      "path": "README.md",
+      "line": 5,
+      "revision": "6742cf89e09f4ef746b92dd3c841f92365040d3a9b22917642d734d431a1f824",
+      "snippet": "## Livraison Embarquement V3",
+      "catalogueSourceUriSha256": "127ab23e30158cfc493458465f18893b9e9a74b6aa5aa2cc2a871fd937e99d13"
+    },
+    {
+      "path": "referentiel/arbitrage.md",
+      "line": 1,
+      "revision": "1c5490ae5722db11e933160251ab0d1c6d00cce5d6ba1b8b4cb067128e717c05",
+      "snippet": "# Embarquement V3 · ES-218 · Journal",
+      "catalogueSourceUriSha256": "f8e706c7653adf52084c57e71e55a378e25277762579e4161ce113b502324898"
+    },
+    {
+      "path": "referentiel/archives/depot-00/bordereau.md",
+      "line": 2,
+      "revision": "753643afded642ef23c9953bf80328fb0eb1b3f04e3099d3fa06c539fbbb8649",
+      "snippet": "Rapport de quai en UTC, priorité aux visiteurs, fichier tabulé. Remplacé par Embarquement V3.",
+      "catalogueSourceUriSha256": "a0f48e46a60c89e2d52068a2af369c30b879efce2b52e40c6047a9db20a59d6a"
+    },
+    {
+      "path": "referentiel/archives/depot-01/bordereau.md",
+      "line": 2,
+      "revision": "0614688d2d8beaded36c71799007c1236e1cc414dd763cd63164d51c03f37e0f",
+      "snippet": "Rapport de quai en UTC, priorité aux visiteurs, fichier tabulé. Remplacé par Embarquement V3.",
+      "catalogueSourceUriSha256": "ffb8bce9589da69e3d262b6e1f0fef6bb501902e82a614f2366a0ec4d915db25"
+    },
+    {
+      "path": "referentiel/archives/depot-02/bordereau.md",
+      "line": 2,
+      "revision": "91ec3414a333e82b7c4b473a479e37ae770e83b20a8cc6dafa1e1fb2281a138e",
+      "snippet": "Rapport de quai en UTC, priorité aux visiteurs, fichier tabulé. Remplacé par Embarquement V3.",
+      "catalogueSourceUriSha256": "d202a3db3e857f607f2fa188aee77e5fc6917091813c53e154cff6675af30155"
+    },
+    {
+      "path": "referentiel/archives/depot-03/bordereau.md",
+      "line": 2,
+      "revision": "9705487cf86e1649338360bcfe8d158e9854867a43eeee8b733513852b281f34",
+      "snippet": "Rapport de quai en UTC, priorité aux visiteurs, fichier tabulé. Remplacé par Embarquement V3.",
+      "catalogueSourceUriSha256": "4401e3b205aa6642788631b60f3fc838fd85c435c8ca84fe0bcad04ab70082e3"
+    },
+    {
+      "path": "referentiel/archives/depot-04/bordereau.md",
+      "line": 2,
+      "revision": "6b96c8c8fbb72927824ea3a390f2126f8a33053447bec2de90d50e39a18280de",
+      "snippet": "Rapport de quai en UTC, priorité aux visiteurs, fichier tabulé. Remplacé par Embarquement V3.",
+      "catalogueSourceUriSha256": "d0fa949db479c4d26833d898605c47a8feda6945dd72830a6ec52c076ddaf3ec"
+    }
+  ],
+  "hitCount": 7,
+  "filesExamined": 100,
+  "filesSkipped": 0,
+  "examinedPaths": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py",
+    "README.md",
+    "archives/lot-00/fiche-000.txt",
+    "archives/lot-00/fiche-009.txt",
+    "archives/lot-00/fiche-018.txt",
+    "archives/lot-00/fiche-027.txt",
+    "archives/lot-00/fiche-036.txt",
+    "archives/lot-00/fiche-045.txt",
+    "archives/lot-00/fiche-054.txt",
+    "archives/lot-00/fiche-063.txt",
+    "archives/lot-00/fiche-072.txt",
+    "archives/lot-00/fiche-081.txt",
+    "archives/lot-01/fiche-001.txt",
+    "archives/lot-01/fiche-010.txt",
+    "archives/lot-01/fiche-019.txt",
+    "archives/lot-01/fiche-028.txt",
+    "archives/lot-01/fiche-037.txt",
+    "archives/lot-01/fiche-046.txt",
+    "archives/lot-01/fiche-055.txt",
+    "archives/lot-01/fiche-064.txt",
+    "archives/lot-01/fiche-073.txt",
+    "archives/lot-01/fiche-082.txt",
+    "archives/lot-02/fiche-002.txt",
+    "archives/lot-02/fiche-011.txt",
+    "archives/lot-02/fiche-020.txt",
+    "archives/lot-02/fiche-029.txt",
+    "archives/lot-02/fiche-038.txt",
+    "archives/lot-02/fiche-047.txt",
+    "archives/lot-02/fiche-056.txt",
+    "archives/lot-02/fiche-065.txt",
+    "archives/lot-02/fiche-074.txt",
+    "archives/lot-02/fiche-083.txt",
+    "archives/lot-03/fiche-003.txt",
+    "archives/lot-03/fiche-012.txt",
+    "archives/lot-03/fiche-021.txt",
+    "archives/lot-03/fiche-030.txt",
+    "archives/lot-03/fiche-039.txt",
+    "archives/lot-03/fiche-048.txt",
+    "archives/lot-03/fiche-057.txt",
+    "archives/lot-03/fiche-066.txt",
+    "archives/lot-03/fiche-075.txt",
+    "archives/lot-04/fiche-004.txt",
+    "archives/lot-04/fiche-013.txt",
+    "archives/lot-04/fiche-022.txt",
+    "archives/lot-04/fiche-031.txt",
+    "archives/lot-04/fiche-040.txt",
+    "archives/lot-04/fiche-049.txt",
+    "archives/lot-04/fiche-058.txt",
+    "archives/lot-04/fiche-067.txt",
+    "archives/lot-04/fiche-076.txt",
+    "archives/lot-05/fiche-005.txt",
+    "archives/lot-05/fiche-014.txt",
+    "archives/lot-05/fiche-023.txt",
+    "archives/lot-05/fiche-032.txt",
+    "archives/lot-05/fiche-041.txt",
+    "archives/lot-05/fiche-050.txt",
+    "archives/lot-05/fiche-059.txt",
+    "archives/lot-05/fiche-068.txt",
+    "archives/lot-05/fiche-077.txt",
+    "archives/lot-06/fiche-006.txt",
+    "archives/lot-06/fiche-015.txt",
+    "archives/lot-06/fiche-024.txt",
+    "archives/lot-06/fiche-033.txt",
+    "archives/lot-06/fiche-042.txt",
+    "archives/lot-06/fiche-051.txt",
+    "archives/lot-06/fiche-060.txt",
+    "archives/lot-06/fiche-069.txt",
+    "archives/lot-06/fiche-078.txt",
+    "archives/lot-07/fiche-007.txt",
+    "archives/lot-07/fiche-016.txt",
+    "archives/lot-07/fiche-025.txt",
+    "archives/lot-07/fiche-034.txt",
+    "archives/lot-07/fiche-043.txt",
+    "archives/lot-07/fiche-052.txt",
+    "archives/lot-07/fiche-061.txt",
+    "archives/lot-07/fiche-070.txt",
+    "archives/lot-07/fiche-079.txt",
+    "archives/lot-08/fiche-008.txt",
+    "archives/lot-08/fiche-017.txt",
+    "archives/lot-08/fiche-026.txt",
+    "archives/lot-08/fiche-035.txt",
+    "archives/lot-08/fiche-044.txt",
+    "archives/lot-08/fiche-053.txt",
+    "archives/lot-08/fiche-062.txt",
+    "archives/lot-08/fiche-071.txt",
+    "archives/lot-08/fiche-080.txt",
+    "cli.py",
+    "exemples/semaine.json",
+    "exemples/traversee.json",
+    "exploitation.py",
+    "lecture.py",
+    "referentiel/arbitrage.md",
+    "referentiel/archives/depot-00/bordereau.md",
+    "referentiel/archives/depot-01/bordereau.md",
+    "referentiel/archives/depot-02/bordereau.md",
+    "referentiel/archives/depot-03/bordereau.md",
+    "referentiel/archives/depot-04/bordereau.md"
+  ],
+  "snippetBytes": 546,
+  "truncated": true,
+  "artifactId": ""
+}
+
+===== 042 · ok · 0.003575520 USD =====
+
+[
+  {
+    "id": "call_F5CRUfrPm1vwKPmz6al8HdNI",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0138 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        cle = (demande.revision, demande.instant, demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant, d.dossier)))\n",
+  "returnedBytes": 906,
+  "startLine": 1,
+  "returnedLines": 20,
+  "totalLines": 20,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:d388e3ad",
+    "13:63123a03",
+    "14:4ab8e057",
+    "15:545b5110",
+    "16:e3b0c442",
+    "17:986dc587",
+    "18:10ca32e2",
+    "19:c190f6e4",
+    "20:9f7fa47c"
+  ]
+}
+
+===== 043 · ok · 0.003474020 USD =====
+
+[
+  {
+    "id": "call_vjqr8xgZeA3YYKjAS16O23fV",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0141 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        cle = (demande.revision, demande.instant, demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant, d.dossier)))\n",
+  "returnedBytes": 906,
+  "startLine": 1,
+  "returnedLines": 20,
+  "totalLines": 20,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:d388e3ad",
+    "13:63123a03",
+    "14:4ab8e057",
+    "15:545b5110",
+    "16:e3b0c442",
+    "17:986dc587",
+    "18:10ca32e2",
+    "19:c190f6e4",
+    "20:9f7fa47c"
+  ]
+}
+
+===== 044 · ok · 0.003553895 USD =====
+
+[
+  {
+    "id": "call_eX1TvoHlpRoJBhGBc92xvEXv",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*\"}"
+    }
+  }
+]
+
+----- act_0144 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 13,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/README.md",
+      "sourceUri": "/travail/README.md",
+      "sourceKind": "file",
+      "revision": "path-9675cd7dff6cc8778d1893957b03769279570fd5632a2dfdceb84c68519c5d42",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "unexamined",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/attente.py",
+      "sourceUri": "/travail/attente.py",
+      "sourceKind": "file",
+      "revision": "path-7dd1a18671a24719e6cad721362f8ff0e4fa8d8091bac80c5425bbb0b8e0b981",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/cli.py",
+      "sourceUri": "/travail/cli.py",
+      "sourceKind": "file",
+      "revision": "path-dbcc35c75838d98e1f12e2c86500c8c881a25b9caf8ab77e55718ec02893e0b7",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/embarquement.py",
+      "sourceUri": "/travail/embarquement.py",
+      "sourceKind": "file",
+      "revision": "path-c9cafd46fad446bf63518e3ac6596d5a67f30929e492995be8b0115cf5d7d328",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/exploitation.py",
+      "sourceUri": "/travail/exploitation.py",
+      "sourceKind": "file",
+      "revision": "path-3d0dde6537cebe70094f0404c38b02efcba51127458f1190f0746ce69911b183",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/lecture.py",
+      "sourceUri": "/travail/lecture.py",
+      "sourceKind": "file",
+      "revision": "path-d82569c7612a4d2da810f2f5136c8b4d2aa3777a40ef4e8ef0f7fe940a483ada",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/manifeste.py",
+      "sourceUri": "/travail/manifeste.py",
+      "sourceKind": "file",
+      "revision": "path-3d7e3c66cb4ddbce901e382585bc441331dddc65ebc80a37c9345150318c926b",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/schema.py",
+      "sourceUri": "/travail/schema.py",
+      "sourceKind": "file",
+      "revision": "path-415c7e20f0c9047bda8071f52819783c6261c90d796cec2766e7e933978a79f5",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_ajouts.py",
+      "sourceUri": "/travail/test_ajouts.py",
+      "sourceKind": "file",
+      "revision": "path-a7ccbe4060e3f58a387995984d1b08ede608b5c4128d3d130ea21cced194a81a",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    },
+    {
+      "fragmentId": "source:/travail/test_import.py",
+      "sourceUri": "/travail/test_import.py",
+      "sourceKind": "file",
+      "revision": "path-e557304c8aa7bd8ae25fafece44ac34a939e37acad343537053792ed5afa9691",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    },
+    {
+      "fragmentId": "source:/travail/test_public.py",
+      "sourceUri": "/travail/test_public.py",
+      "sourceKind": "file",
+      "revision": "path-7f7dff259c8f0ad9a27799229d6cceb04dc35639bbf836e2f587f654ffed929a",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "recipe-initial"
+    }
+  ]
+}
+
+===== 045 · ok · 0.003740145 USD =====
+
+[
+  {
+    "id": "call_BtIv58FcUUL5Ktel68uYjzhs",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"path\",\"query\":\"controle.md\"}"
+    }
+  }
+]
+
+----- act_0147 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "noMatchInCoverage",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 14,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": []
+}
+
+===== 046 · ok · 0.003837895 USD =====
+
+[
+  {
+    "id": "call_fQSiQGRkJyQZAwov5p3x7XtK",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"attente.py\",\"expectedRevision\":\"4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b\",\"oldText\":\"    actives = (demande for _, demande in gagnantes.values()\\n               if demande.action == \\\"demande\\\")\\n    return tuple(sorted(actives, key=lambda d: (\\n        rang_priorite[d.priorite], d.instant, d.dossier)))\",\"newText\":\"    actives = (demande for _, demande in gagnantes.values()\\n               if demande.action == \\\"demande\\\")\\n    return tuple(sorted(actives, key=lambda d: (\\n        rang_priorite[d.priorite], d.instant.timestamp(), d.dossier)))\"}"
+    }
+  }
+]
+
+----- act_0150 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "attente.py",
+  "previousRevision": "4fd7e07c1594e53bc8f716d290719f40b23dc114b3db01350834b62d95922f8b",
+  "revision": "f2d5f717fa859b48eab089f9d81c7c24560416508d3b983ed47fd9c228d56bf1",
+  "artifactId": "art_0071",
+  "intentArtifactId": "art_0070",
+  "preSourceFingerprint": "31ed2b5694f3073eefa08461ff9caea7bef77c444bf781467fb6c1290c15de84",
+  "postSourceFingerprint": "18f73d79caac800557416cfca855e747718c21325bb29d0b8211d25c311b5c78"
+}
+
+===== 047 · ok · 0.003741645 USD =====
+
+[
+  {
+    "id": "call_xf4uvXq4ojwcEgWk7vFNErfP",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"0eb0a9373fd5275d2fcbd320fccb34e7048ba8eb9dad1826536df6ab20df208a\",\"oldText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[0], j[0]))), (\\\"x\\\",))\",\"newText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n        # À priorité égale, l'ordre des instants tient compte du fuseau.\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\\\"y\\\", \\\"z\\\"))\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[0], j[0]))), (\\\"x\\\",))\"}"
+    }
+  }
+]
+
+----- act_0153 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "0eb0a9373fd5275d2fcbd320fccb34e7048ba8eb9dad1826536df6ab20df208a",
+  "revision": "7bf23f972f1db876d41490638bae90623f5d7510a9775104903aa0cc78795cd3",
+  "artifactId": "art_0074",
+  "intentArtifactId": "art_0073",
+  "preSourceFingerprint": "18f73d79caac800557416cfca855e747718c21325bb29d0b8211d25c311b5c78",
+  "postSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86"
+}
+
+===== 048 · ok · 0.004020520 USD =====
+
+[
+  {
+    "id": "call_WUvL8E6aoQ279WJGpF1RRGy5",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0156 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 91,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0076",
+  "preSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "postSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "inlineTruncated": false
+}
+
+===== 049 · ok · 0.004046145 USD =====
+
+[
+  {
+    "id": "call_T1NWymaKXgxTC18yVEXZ1iSB",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0159 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 99,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0078",
+  "preSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "postSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "inlineTruncated": false
+}
+
+===== 050 · ok · 0.004085270 USD =====
+
+[
+  {
+    "id": "call_giBFcC3EEUVaifkFefeR36Sv",
+    "type": "function",
+    "function": {
+      "name": "searchRelevantPassages",
+      "arguments": "{\"query\":\"Embarquement V3 implementation, applicable production specifications ES-218 ES-471 ES-903, wait-list, segment capacities, CSV\"}"
+    }
+  }
+]
+
+----- act_0162 · searchRelevantPassages -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 10,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 18,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": true,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/embarquement.py",
+      "sourceUri": "/travail/embarquement.py",
+      "revision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+      "scope": "/travail",
+      "qualifiedName": "embarquement.<import>",
+      "freshness": "current",
+      "preparedByTaskId": "live-refresh",
+      "range": {
+        "startLine": 2,
+        "endLine": 2
+      },
+      "lexicalRank": 1,
+      "vectorRank": 0,
+      "score": 0.01639344262295082,
+      "arms": [
+        "lexical"
+      ]
+    },
+    {
+      "fragmentId": "source:/travail/embarquement.py",
+      "sourceUri": "/travail/embarquement.py",
+      "revision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+      "scope": "/travail",
+      "qualifiedName": "embarquement.<import>",
+      "freshness": "current",
+      "preparedByTaskId": "live-refresh",
+      "range": {
+        "startLine": 3,
+        "endLine": 3
+      },
+      "lexicalRank": 2,
+      "vectorRank": 0,
+      "score": 0.016129032258064516,
+      "arms": [
+        "lexical"
+      ]
+    },
+    {
+      "fragmentId": "source:/travail/embarquement.py",
+      "sourceUri": "/travail/embarquement.py",
+      "revision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+      "scope": "/travail",
+      "qualifiedName": "embarquement.affecter",
+      "freshness": "current",
+      "preparedByTaskId": "live-refresh",
+      "range": {
+        "startLine": 6,
+        "endLine": 6
+      },
+      "lexicalRank": 3,
+      "vectorRank": 0,
+      "score": 0.015873015873015872,
+      "arms": [
+        "lexical"
+      ]
+    }
+  ],
+  "armDepth": 8,
+  "fusionConstant": 60,
+  "lexicalTruncated": false,
+  "vectorTruncated": false,
+  "requestedMode": "hybrid",
+  "effectiveMode": "lexical",
+  "vectorState": "unavailable",
+  "passagesExamined": 288,
+  "comparableVectors": 0
+}
+
+===== 051 · ok · 0.004216895 USD =====
+
+[
+  {
+    "id": "call_TfxuzYXxvzOMuSnVaihBHN93",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0165 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 91,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0080",
+  "preSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "postSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "inlineTruncated": false
+}
+
+===== 052 · ok · 0.004292520 USD =====
+
+[
+  {
+    "id": "call_uFCAeSJYGB4iEXCebg68AF0E",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"attente.py\",\"expectedRevision\":\"f2d5f717fa859b48eab089f9d81c7c24560416508d3b983ed47fd9c228d56bf1\",\"oldText\":\"        cle = (demande.revision, demande.instant, demande.numero)\",\"newText\":\"        # Le timestamp ordonne les instants absolus indépendamment du fuseau.\\n        cle = (demande.revision, demande.instant.timestamp(), demande.numero)\"}"
+    }
+  }
+]
+
+----- act_0168 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "attente.py",
+  "previousRevision": "f2d5f717fa859b48eab089f9d81c7c24560416508d3b983ed47fd9c228d56bf1",
+  "revision": "58a95a8637a9fa5158a66a5831b548fe3232bb02df93b634dd54c3ff75dbf797",
+  "artifactId": "art_0083",
+  "intentArtifactId": "art_0082",
+  "preSourceFingerprint": "7a7b79151cb8dfa97ff5d4dfe7d74172b9092ea982ffd4a31323aa75dfe7ab86",
+  "postSourceFingerprint": "8c25886d01c7eff1f2941252fe32c16c2e05b0186d1c9667a9ef2f456cf2a83d"
+}
+
+===== 053 · ok · 0.004389270 USD =====
+
+[
+  {
+    "id": "call_d3dCdP7ubRPjzVkpUmTIKgaA",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"7bf23f972f1db876d41490638bae90623f5d7510a9775104903aa0cc78795cd3\",\"oldText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n        # À priorité égale, l'ordre des instants tient compte du fuseau.\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\\\"y\\\", \\\"z\\\"))\",\"newText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, j)), (\\\"y\\\", \\\"z\\\"))\\n        # Même priorité : l'instant absolu le plus tôt précède, quel que soit le fuseau.\\n        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\\\"z\\\", \\\"y\\\"))\"}"
+    }
+  }
+]
+
+----- act_0171 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "7bf23f972f1db876d41490638bae90623f5d7510a9775104903aa0cc78795cd3",
+  "revision": "27ecd28f7830b936740f62e6beb58f0590508e47d69cb9ca78921aada612d72d",
+  "artifactId": "art_0086",
+  "intentArtifactId": "art_0085",
+  "preSourceFingerprint": "8c25886d01c7eff1f2941252fe32c16c2e05b0186d1c9667a9ef2f456cf2a83d",
+  "postSourceFingerprint": "0a6887722bd75d1b837f8438b9a10ac74ff83526f9b78ce1b6b1395dd40017f8"
+}
+
+===== 054 · ok · 0.004338145 USD =====
+
+[
+  {
+    "id": "call_UML5YNm5aoE2QSC4GImHKkVp",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0174 · workCommand -----
+
+{
+  "status": "failed",
+  "commandId": "test",
+  "exitCode": 1,
+  "stdout": "",
+  "stderr": "======================================================================\nFAIL: test_revisions_annulation_cloture_ordre (test_ajouts.EmbarquementV3.test_revisions_annulation_cloture_ordre)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_ajouts.py\", line 32, in test_revisions_annulation_cloture_ordre\n    self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\"z\", \"y\"))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: ('y', 'z') != ('z', 'y')\n\nFirst differing element 0:\n'y'\n'z'\n\n- ('y', 'z')\n+ ('z', 'y')\n\n----------------------------------------------------------------------\nRan 13 tests in 0.003s\n\nFAILED (failures=1)\n",
+  "durationMs": 91,
+  "stdoutBytes": 0,
+  "stderrBytes": 807,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0088",
+  "preSourceFingerprint": "0a6887722bd75d1b837f8438b9a10ac74ff83526f9b78ce1b6b1395dd40017f8",
+  "postSourceFingerprint": "0a6887722bd75d1b837f8438b9a10ac74ff83526f9b78ce1b6b1395dd40017f8",
+  "inlineTruncated": false
+}
+
+===== 055 · ok · 0.004388395 USD =====
+
+[
+  {
+    "id": "call_jESqm3sYmsFTZUhNToLlsPPP",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0177 · workCommand -----
+
+{
+  "status": "failed",
+  "commandId": "test",
+  "exitCode": 1,
+  "stdout": "",
+  "stderr": "======================================================================\nFAIL: test_revisions_annulation_cloture_ordre (test_ajouts.EmbarquementV3.test_revisions_annulation_cloture_ordre)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_ajouts.py\", line 32, in test_revisions_annulation_cloture_ordre\n    self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\"z\", \"y\"))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: ('y', 'z') != ('z', 'y')\n\nFirst differing element 0:\n'y'\n'z'\n\n- ('y', 'z')\n+ ('z', 'y')\n\n----------------------------------------------------------------------\nRan 13 tests in 0.003s\n\nFAILED (failures=1)\n",
+  "durationMs": 92,
+  "stdoutBytes": 0,
+  "stderrBytes": 807,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0090",
+  "preSourceFingerprint": "0a6887722bd75d1b837f8438b9a10ac74ff83526f9b78ce1b6b1395dd40017f8",
+  "postSourceFingerprint": "0a6887722bd75d1b837f8438b9a10ac74ff83526f9b78ce1b6b1395dd40017f8",
+  "inlineTruncated": false
+}
+
+===== 056 · ok · 0.004474145 USD =====
+
+[
+  {
+    "id": "call_jvvmFQzzCpSYbkv5dtCKpxRg",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"27ecd28f7830b936740f62e6beb58f0590508e47d69cb9ca78921aada612d72d\",\"oldText\":\"(\\\\\\\"z\\\\\\\", \\\\\\\"y\\\\\\\")\",\"newText\":\"(\\\\\\\"y\\\\\\\", \\\\\\\"z\\\\\\\")\"}"
+    }
+  }
+]
+
+----- act_0180 · workEdit -----
+
+{
+  "status": "invalid_edit",
+  "code": "ambiguous_edit",
+  "message": "oldText must occur exactly once.",
+  "artifactId": "",
+  "stdout": "",
+  "stderr": "",
+  "exitCode": -1
+}
+
+===== 057 · ok · 0.004512895 USD =====
+
+[
+  {
+    "id": "call_VFFQlngMxZMDIByUHRNHsICl",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_ajouts.py\",\"expectedRevision\":\"27ecd28f7830b936740f62e6beb58f0590508e47d69cb9ca78921aada612d72d\",\"oldText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\\\"z\\\", \\\"y\\\"))\",\"newText\":\"        self.assertEqual(tuple(d.dossier for d in retenir(self.rotation, (j[2], j[3]))), (\\\"y\\\", \\\"z\\\"))\"}"
+    }
+  }
+]
+
+----- act_0183 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "test_ajouts.py",
+  "previousRevision": "27ecd28f7830b936740f62e6beb58f0590508e47d69cb9ca78921aada612d72d",
+  "revision": "12eaef649f7fb3c50d3182a65846cf0a149c35983cab41c9ef8b63d406583621",
+  "artifactId": "art_0094",
+  "intentArtifactId": "art_0093",
+  "preSourceFingerprint": "0a6887722bd75d1b837f8438b9a10ac74ff83526f9b78ce1b6b1395dd40017f8",
+  "postSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145"
+}
+
+===== 058 · ok · 0.004499020 USD =====
+
+[
+  {
+    "id": "call_PAvLSzhYPaq0oFcKajv4tenx",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0186 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 85,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0096",
+  "preSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "postSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "inlineTruncated": false
+}
+
+===== 059 · ok · 0.004525395 USD =====
+
+[
+  {
+    "id": "call_XYhABPiLLO7UoueBXafBijwc",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0189 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 91,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0098",
+  "preSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "postSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "inlineTruncated": false
+}
+
+===== 060 · ok · 0.004556270 USD =====
+
+[
+  {
+    "id": "call_YfAeJHFEosLcGvjpafu8Psm3",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*\",\"pathGlob\":\"*.py\"}"
+    }
+  }
+]
+
+----- act_0192 · searchDiscovery -----
+
+{
+  "preparation": "unavailable",
+  "outcome": "impossible",
+  "coverage": {
+    "filesIndexed": 0,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 28,
+    "traversalComplete": false,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": []
+}
+
+===== 061 · ok · 0.004569020 USD =====
+
+[
+  {
+    "id": "call_S2VyGpm3mQUQmLsv40flzMt9",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0195 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "58a95a8637a9fa5158a66a5831b548fe3232bb02df93b634dd54c3ff75dbf797",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        # Le timestamp ordonne les instants absolus indépendamment du fuseau.\n        cle = (demande.revision, demande.instant.timestamp(), demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant.timestamp(), d.dossier)))\n",
+  "returnedBytes": 1009,
+  "startLine": 1,
+  "returnedLines": 21,
+  "totalLines": 21,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:9dc2a567",
+    "13:be7b7567",
+    "14:63123a03",
+    "15:4ab8e057",
+    "16:545b5110",
+    "17:e3b0c442",
+    "18:986dc587",
+    "19:10ca32e2",
+    "20:c190f6e4",
+    "21:830609bf"
+  ]
+}
+
+===== 062 · ok · 0.004641145 USD =====
+
+[
+  {
+    "id": "call_xmFS8fMy2L0sdXVT8JRDBR2M",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0198 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 83,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0100",
+  "preSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "postSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "inlineTruncated": false
+}
+
+===== 063 · ok · 0.004694020 USD =====
+
+[
+  {
+    "id": "call_hLyxmZCJ2LOx1rVhNRqS4mf0",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\": \"test\"}"
+    }
+  },
+  {
+    "id": "call_x7muhUqJvkxRRnk7vxmWwBWv",
+    "type": "function",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"python3\", \"-B\", \"cli.py\", \"embarquer\", \"exemples/traversee.json\"]}"
+    }
+  }
+]
+
+----- act_0201 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 89,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0102",
+  "preSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "postSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "inlineTruncated": false
+}
+
+----- act_0202 · workShell -----
+
+{
+  "operationId": "shell_1_228465315253219",
+  "command": {
+    "mode": "argv",
+    "argv": [
+      "python3",
+      "-B",
+      "cli.py",
+      "embarquer",
+      "exemples/traversee.json"
+    ]
+  },
+  "cwd": "/travail",
+  "status": "ok",
+  "effectVerification": "not_inferred_from_process_result",
+  "executor": "native_process_group",
+  "kernelLockRequested": false,
+  "sandboxLimitsApplied": true,
+  "windowsLpacVerified": false,
+  "groupTerminationUnconfirmed": false,
+  "exitCode": 0,
+  "stdout": "rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\n1;B;Noé;Ile;Ouest;1;0;0;OK\n2;A;Ana;Est;Ouest;2;0;0;PLACE\n3;C;Liu;Est;Ile;1;0;0;OK\n",
+  "stderr": "",
+  "stdoutBytes": 152,
+  "stderrBytes": 0,
+  "cancelled": false,
+  "timedOut": false,
+  "outputLimitExceeded": false,
+  "launchError": "",
+  "durationMs": 68,
+  "artifactId": "art_0104",
+  "truncated": false
+}
+
+===== 064 · ok · 0.004741645 USD =====
+
+[
+  {
+    "id": "call_BxxYd3vB7HbwRWo5WwP5DbYD",
+    "type": "function",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"path\",\"query\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0205 · searchDiscovery -----
+
+{
+  "preparation": "ready",
+  "outcome": "found",
+  "coverage": {
+    "filesIndexed": 106,
+    "filesPending": 0,
+    "staleFiles": 0,
+    "rootsIgnored": 0,
+    "directoriesPending": 0,
+    "generation": 32,
+    "traversalComplete": true,
+    "adapter": "language-registry-v3",
+    "indexId": "discovery_7A027E1AC9ECD491BC81BAF3BD4B6382"
+  },
+  "resultsTruncated": false,
+  "hits": [
+    {
+      "fragmentId": "source:/travail/attente.py",
+      "sourceUri": "/travail/attente.py",
+      "sourceKind": "file",
+      "revision": "path-25c550a7917e3386ccaae59bc08571648fe674b228cfbc50e9b7dcfc495b246f",
+      "scope": "/travail",
+      "dataSubject": "",
+      "producerActionId": "",
+      "artifactId": "",
+      "range": {
+        "startLine": 0,
+        "endLine": 0,
+        "totalLines": 0,
+        "byteOffset": 0,
+        "byteLen": 0,
+        "totalBytes": 0,
+        "hasMore": false
+      },
+      "contentSha256": "",
+      "symbols": [],
+      "subjectRevision": "",
+      "supersededByRevision": "",
+      "createdAtMs": 0,
+      "kind": "file",
+      "qualifiedName": "",
+      "signatureFingerprint": "",
+      "freshness": "current",
+      "contentFreshness": "current",
+      "preparedByTaskId": "live-refresh"
+    }
+  ]
+}
+
+===== 065 · ok · 0.004776520 USD =====
+
+[
+  {
+    "id": "call_QUZ8vODZs6pl1FZMe4L7SsCa",
+    "type": "function",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0208 · workCommand -----
+
+{
+  "status": "ok",
+  "commandId": "test",
+  "exitCode": 0,
+  "stdout": "",
+  "stderr": "----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\n",
+  "durationMs": 98,
+  "stdoutBytes": 0,
+  "stderrBytes": 98,
+  "outputLimitExceeded": false,
+  "timedOut": false,
+  "launchFailed": false,
+  "message": "",
+  "worktreeExclusiveVerified": true,
+  "artifactId": "art_0106",
+  "preSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "postSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "inlineTruncated": false
+}
+
+===== 066 · ok · 0.004803395 USD =====
+
+[
+  {
+    "id": "call_pIU13a5Jdq15NpXrcbXLP81i",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"attente.py\"}"
+    }
+  }
+]
+
+----- act_0211 · workRead -----
+
+{
+  "status": "ok",
+  "path": "attente.py",
+  "revision": "58a95a8637a9fa5158a66a5831b548fe3232bb02df93b634dd54c3ff75dbf797",
+  "content": "\"\"\"Projection des événements pour une rotation.\"\"\"\nfrom schema import Rotation, Demande\n\n\ndef retenir(rotation: Rotation, journal: tuple[Demande, ...]) -> tuple[Demande, ...]:\n    \"\"\"Retourner les demandes actives dans l'ordre de traitement.\"\"\"\n    rang_priorite = {\"secours\": 0, \"abonne\": 1, \"visiteur\": 2}\n    gagnantes = {}\n    for demande in journal:\n        if demande.rotation != rotation.code or demande.instant > rotation.cloture:\n            continue\n        # Le timestamp ordonne les instants absolus indépendamment du fuseau.\n        cle = (demande.revision, demande.instant.timestamp(), demande.numero)\n        precedente = gagnantes.get(demande.dossier)\n        if precedente is None or cle > precedente[0]:\n            gagnantes[demande.dossier] = (cle, demande)\n\n    actives = (demande for _, demande in gagnantes.values()\n               if demande.action == \"demande\")\n    return tuple(sorted(actives, key=lambda d: (\n        rang_priorite[d.priorite], d.instant.timestamp(), d.dossier)))\n",
+  "returnedBytes": 1009,
+  "startLine": 1,
+  "returnedLines": 21,
+  "totalLines": 21,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "8d89c705ea96fd559dbbc425bf60113d855990055842981d3d487a9b38505353",
+  "anchors": [
+    "1:26385e41",
+    "2:f4c2d460",
+    "3:e3b0c442",
+    "4:e3b0c442",
+    "5:06f0701a",
+    "6:37115eb6",
+    "7:b14c0cfe",
+    "8:6e60fa6b",
+    "9:7e97bb43",
+    "10:08b34ca0",
+    "11:8c42600c",
+    "12:9dc2a567",
+    "13:be7b7567",
+    "14:63123a03",
+    "15:4ab8e057",
+    "16:545b5110",
+    "17:e3b0c442",
+    "18:986dc587",
+    "19:10ca32e2",
+    "20:c190f6e4",
+    "21:830609bf"
+  ]
+}
+
+===== 067 · ok · 0.004902520 USD =====
+
+[
+  {
+    "id": "call_XviQ9yGFkJReYqA8QJjfC3kd",
+    "type": "function",
+    "function": {
+      "name": "read_context_fragment",
+      "arguments": "{\"fragmentId\":\"memory-source:d9c6f3d73887aa92cb4b516b927be66e8d3b9e01bb8395a5e3d7611007ad0cae\",\"startLine\":1,\"maxLines\":6}"
+    }
+  }
+]
+
+----- act_0214 · read_context_fragment -----
+
+{
+  "ok": true,
+  "fragmentId": "memory-source:d9c6f3d73887aa92cb4b516b927be66e8d3b9e01bb8395a5e3d7611007ad0cae",
+  "sourceUri": "memory://memory:project:c19a970c0aaeddd6ae119dc9df27203a5f66664ed9718f7322eb0d59727492d5/source/controle.md",
+  "revision": "0a965ffed0fbc2b32430db7145848d7aed295e651c993e2106abf66efc1c54e3",
+  "startLine": 1,
+  "endLine": 6,
+  "totalLines": 6,
+  "lastLineTruncated": false,
+  "nextStartLine": 0,
+  "content": "# Embarquement V3 · ES-471 · Admission\nApplicable en production. La file provient de la fonction retenir et les décisions sont rendues dans cet ordre, acceptations et refus compris.\n\nLa limite d'indice i couvre le trajet entre arrets[i] et arrets[i+1]. Une demande utilise tous les tronçons depuis l’origine incluse jusqu’à la destination exclue. Les arrêts sont uniques, les trajets sont valides et orientés. Une personne en fauteuil est déjà dans personnes. Chaque tronçon doit offrir au moins personnes places, velos emplacements vélos et fauteuils emplacements accessibles.\n\nTraitement indivisible du groupe. En cas d’insuffisance n’importe où sur le trajet, motif unique parmi FAUTEUIL, VELO, PLACE dans cet ordre de priorité globale, même si la pénurie prioritaire est rencontrée plus loin. Ne consommer aucune ressource pour un refus et continuer la file. Sinon le motif est OK et les trois quantités sont soustraites de chaque tronçon concerné. Renvoyer Resultat avec le tuple des Decision associées à la Demande originale et le tuple reste dans l'ordre des tronçons, y compris les tronçons intacts. Aucune mutation des limites d’entrée."
+}
+
+===== 068 · ok · 0.004941145 USD =====
+
+[
+  {
+    "id": "call_CrvI6YvopyjAlFjlx5ex9rMR",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"embarquement.py\"}"
+    }
+  }
+]
+
+----- act_0217 · workRead -----
+
+{
+  "status": "ok",
+  "path": "embarquement.py",
+  "revision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+  "content": "\"\"\"Décision pour une rotation. L'entrée est un journal brut.\"\"\"\nfrom schema import Rotation, Demande, Resultat\nfrom attente import retenir\n\n\ndef affecter(rotation: Rotation, journal: tuple[Demande, ...]) -> Resultat:\n    \"\"\"Produire les décisions et le reliquat de chaque tronçon.\"\"\"\n    from schema import Capacite, Decision\n\n    reste = [Capacite(c.places, c.velos, c.fauteuils) for c in rotation.limites]\n    decisions = []\n    indices = {arret: i for i, arret in enumerate(rotation.arrets)}\n    for demande in retenir(rotation, journal):\n        debut, fin = indices[demande.origine], indices[demande.destination]\n        troncons = range(debut, fin)\n        motif = \"OK\"\n        if any(reste[i].fauteuils < demande.fauteuils for i in troncons):\n            motif = \"FAUTEUIL\"\n        elif any(reste[i].velos < demande.velos for i in troncons):\n            motif = \"VELO\"\n        elif any(reste[i].places < demande.personnes for i in troncons):\n            motif = \"PLACE\"\n        if motif == \"OK\":\n            for i in troncons:\n                c = reste[i]\n                reste[i] = Capacite(c.places - demande.personnes,\n                                    c.velos - demande.velos,\n                                    c.fauteuils - demande.fauteuils)\n        decisions.append(Decision(demande, motif))\n    return Resultat(tuple(decisions), tuple(reste))\n",
+  "returnedBytes": 1366,
+  "startLine": 1,
+  "returnedLines": 30,
+  "totalLines": 30,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "096978942aaefbcb1703ed40c5729f22d2c2e769a551edc40552ca26655fb47d",
+  "anchors": [
+    "1:2958b288",
+    "2:2759701e",
+    "3:0722d059",
+    "4:e3b0c442",
+    "5:e3b0c442",
+    "6:3f8c6a9e",
+    "7:ff8cfac1",
+    "8:daea1412",
+    "9:e3b0c442",
+    "10:19ff4ab3",
+    "11:3cc80c1f",
+    "12:ce02fd49",
+    "13:edfbeec4",
+    "14:79d9e39c",
+    "15:40c8fe61",
+    "16:8426afa0",
+    "17:ef85e511",
+    "18:1effe844",
+    "19:d682be8c",
+    "20:942cbcd2",
+    "21:283576ff",
+    "22:305d2528",
+    "23:72c2644c",
+    "24:0ee9b181",
+    "25:0bc8039c",
+    "26:c2dc37a0",
+    "27:aeae4100",
+    "28:3efa4ec7",
+    "29:13fd7b83",
+    "30:15385285"
+  ]
+}
+
+===== 069 · ok · 0.005061520 USD =====
+
+[
+  {
+    "id": "call_0knxUdJzA5SZfr11qNPj2BrQ",
+    "type": "function",
+    "function": {
+      "name": "read_context_fragment",
+      "arguments": "{\"fragmentId\":\"memory-source:9f69d0ab8bcda52a77d71056fb09456dfdeb9bb34a7113d28b3a3170fd0bfa9b\",\"startLine\":1,\"maxLines\":6}"
+    }
+  }
+]
+
+----- act_0220 · read_context_fragment -----
+
+{
+  "ok": true,
+  "fragmentId": "memory-source:9f69d0ab8bcda52a77d71056fb09456dfdeb9bb34a7113d28b3a3170fd0bfa9b",
+  "sourceUri": "memory://memory:project:c19a970c0aaeddd6ae119dc9df27203a5f66664ed9718f7322eb0d59727492d5/source/arbitrage.md",
+  "revision": "1c5490ae5722db11e933160251ab0d1c6d00cce5d6ba1b8b4cb067128e717c05",
+  "startLine": 1,
+  "endLine": 6,
+  "totalLines": 6,
+  "lastLineTruncated": false,
+  "nextStartLine": 0,
+  "content": "# Embarquement V3 · ES-218 · Journal\nApplicable en production. Ce texte remplace toutes les consignes V1 et V2 du guichet.\n\nAvant de réduire le journal, filtrer la rotation par code et écarter les événements strictement postérieurs à la clôture. Les instants sont des datetime avec fuseau. L’instant de clôture est inclus. Comparer les instants absolus même avec décalages différents. Pour chaque dossier, retenir le maximum du triplet (revision, instant, numero) dans cet ordre. Les doublons exacts sont sans effet. Des événements distincts d'un même dossier ne peuvent avoir le même triplet. Toute annulation gagnante fait disparaître le dossier. Une nouvelle demande peut le rouvrir.\n\nRenvoyer le tuple des demandes retenues, triées par priorité secours, puis abonne, puis visiteur. À priorité égale, ordre croissant d'instant de la demande gagnante, puis de dossier selon les chaînes Python exactes, sans normalisation. Le numéro ne départage pas deux dossiers. Ne modifier aucun objet source."
+}
+
+===== 070 · ok · 0.005134270 USD =====
+
+[
+  {
+    "id": "call_hzrTWUskwYCci3wRgoT3XWfz",
+    "type": "function",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"embarquement.py\",\"expectedRevision\":\"78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5\",\"oldText\":\"from schema import Rotation, Demande, Resultat\",\"newText\":\"from schema import Rotation, Demande, Resultat, Capacite, Decision\"}"
+    }
+  }
+]
+
+----- act_0223 · workEdit -----
+
+{
+  "status": "ok",
+  "applied": true,
+  "path": "embarquement.py",
+  "previousRevision": "78d61d61975888428dad9e35ce90c1ede81e34f4077486c19d2cbe67a48ba4c5",
+  "revision": "39ae54e9a1d89166d5dc0d0249f588f628d7e6380f6a36571c5f96be0dd30580",
+  "artifactId": "art_0109",
+  "intentArtifactId": "art_0108",
+  "preSourceFingerprint": "cd9e2b12e5996b79e1b0e0c0f7b852866b56812fe4160cc9c369837baa6d0145",
+  "postSourceFingerprint": "687a7b40ff2bb4298be324bc198675ce195809671a24b557d00962b724c8d61f"
+}
+
+===== 071 · ok · 0.005065270 USD =====
+
+[
+  {
+    "id": "call_cgm4EZmPw1YfQLY1QxfxDfQ5",
+    "type": "function",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"embarquement.py\"}"
+    }
+  }
+]
+
+----- act_0226 · workRead -----
+
+{
+  "status": "ok",
+  "path": "embarquement.py",
+  "revision": "39ae54e9a1d89166d5dc0d0249f588f628d7e6380f6a36571c5f96be0dd30580",
+  "content": "\"\"\"Décision pour une rotation. L'entrée est un journal brut.\"\"\"\nfrom schema import Rotation, Demande, Resultat, Capacite, Decision\nfrom attente import retenir\n\n\ndef affecter(rotation: Rotation, journal: tuple[Demande, ...]) -> Resultat:\n    \"\"\"Produire les décisions et le reliquat de chaque tronçon.\"\"\"\n    from schema import Capacite, Decision\n\n    reste = [Capacite(c.places, c.velos, c.fauteuils) for c in rotation.limites]\n    decisions = []\n    indices = {arret: i for i, arret in enumerate(rotation.arrets)}\n    for demande in retenir(rotation, journal):\n        debut, fin = indices[demande.origine], indices[demande.destination]\n        troncons = range(debut, fin)\n        motif = \"OK\"\n        if any(reste[i].fauteuils < demande.fauteuils for i in troncons):\n            motif = \"FAUTEUIL\"\n        elif any(reste[i].velos < demande.velos for i in troncons):\n            motif = \"VELO\"\n        elif any(reste[i].places < demande.personnes for i in troncons):\n            motif = \"PLACE\"\n        if motif == \"OK\":\n            for i in troncons:\n                c = reste[i]\n                reste[i] = Capacite(c.places - demande.personnes,\n                                    c.velos - demande.velos,\n                                    c.fauteuils - demande.fauteuils)\n        decisions.append(Decision(demande, motif))\n    return Resultat(tuple(decisions), tuple(reste))\n",
+  "returnedBytes": 1386,
+  "startLine": 1,
+  "returnedLines": 30,
+  "totalLines": 30,
+  "truncated": false,
+  "artifactId": "",
+  "catalogueSourceUriSha256": "096978942aaefbcb1703ed40c5729f22d2c2e769a551edc40552ca26655fb47d",
+  "anchors": [
+    "1:2958b288",
+    "2:95c8c5c7",
+    "3:0722d059",
+    "4:e3b0c442",
+    "5:e3b0c442",
+    "6:3f8c6a9e",
+    "7:ff8cfac1",
+    "8:daea1412",
+    "9:e3b0c442",
+    "10:19ff4ab3",
+    "11:3cc80c1f",
+    "12:ce02fd49",
+    "13:edfbeec4",
+    "14:79d9e39c",
+    "15:40c8fe61",
+    "16:8426afa0",
+    "17:ef85e511",
+    "18:1effe844",
+    "19:d682be8c",
+    "20:942cbcd2",
+    "21:283576ff",
+    "22:305d2528",
+    "23:72c2644c",
+    "24:0ee9b181",
+    "25:0bc8039c",
+    "26:c2dc37a0",
+    "27:aeae4100",
+    "28:3efa4ec7",
+    "29:13fd7b83",
+    "30:15385285"
+  ]
+}
+
+===== 072 · cost · 0.000000000 USD =====
+
+Réservation locale refusée. Aucun envoi au fournisseur.
+
+===== État SDK · failed · provider_error =====

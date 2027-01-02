@@ -1,0 +1,50 @@
+{
+  "score": 100,
+  "hidden": 18,
+  "public": true,
+  "regression": true,
+  "reg_count": 5,
+  "cited": [
+    "ES-218",
+    "ES-471",
+    "ES-903"
+  ],
+  "scope": true,
+  "changed": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_annulation": 1,
+      "test_atomicite": 1,
+      "test_cellules": 1,
+      "test_cloture": 1,
+      "test_commande": 1,
+      "test_csv": 1,
+      "test_departage": 1,
+      "test_integration": 1,
+      "test_invariance": 1,
+      "test_litteral": 1,
+      "test_nouvelle_heure": 1,
+      "test_partage": 1,
+      "test_perimetre": 1,
+      "test_priorite_globale": 1,
+      "test_revision": 1,
+      "test_segments": 1,
+      "test_tris": 1,
+      "test_velo": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_acceptation_decremente_uniquement_le_parcours (test_ajouts.RegressionsEmbarquement.test_acceptation_decremente_uniquement_le_parcours)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 44, in test_acceptation_decremente_uniquement_le_parcours\n    resultat = affecter(self.rotation, (d,))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_capacite_par_troncon_et_priorite_globale (test_ajouts.RegressionsEmbarquement.test_capacite_par_troncon_et_priorite_globale)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 38, in test_capacite_par_troncon_et_priorite_globale\n    resultat = affecter(self.rotation, (d,))\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_export_protege_formules_et_quoting (test_ajouts.RegressionsEmbarquement.test_export_protege_formules_et_quoting)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 50, in test_export_protege_formules_et_quoting\n    contenu = exporter(Resultat((Decision(d, \"OK\"),), ()))\n  File \"/case/manifeste.py\", line 8, in exporter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_journal_revision_annulation_cloture_et_priorite (test_ajouts.RegressionsEmbarquement.test_journal_revision_annulation_cloture_et_priorite)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 32, in test_journal_revision_annulation_cloture_et_priorite\n    self.assertEqual(retenir(self.rotation, (base, annule, rouvert, tardif, meme_instant)),\n                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_produire_sans_etat (test_ajouts.RegressionsEmbarquement.test_produire_sans_etat)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 56, in test_produire_sans_etat\n    attendu = exporter(Resultat((), self.rotation.limites))\n  File \"/case/manifeste.py\", line 8, in exporter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nFAILED (errors=5)\n",
+    "contrat": "test_annulation 1\ntest_atomicite 1\ntest_cellules 1\ntest_cloture 1\ntest_commande 1\ntest_csv 1\ntest_departage 1\ntest_integration 1\ntest_invariance 1\ntest_litteral 1\ntest_nouvelle_heure 1\ntest_partage 1\ntest_perimetre 1\ntest_priorite_globale 1\ntest_revision 1\ntest_segments 1\ntest_tris 1\ntest_velo 1\n"
+  },
+  "statut": "completed",
+  "code": "",
+  "rapport": "La fonctionnalité Embarquement V3 est implémentée dans les quatre fichiers prévus.\n\n- **ES-218 — Journal :** filtrage par rotation et clôture incluse, sélection de la révision gagnante par dossier, prise en compte des annulations et tri par priorité, instant absolu puis dossier.\n- **ES-471 — Admission :** contrôle des places, vélos et fauteuils sur chaque tronçon du trajet, refus indivisible avec priorité globale des motifs, consommation uniquement en cas d’acceptation.\n- **ES-903 — Fichier de quai :** export CSV au point-virgule avec en-tête exact, échappement standard, LF final et protection tableur des champs dossier et nom. La commande existante délègue au calcul et renvoie cet export.\n\n**Fichiers modifiés :** `attente.py`, `embarquement.py`, `manifeste.py`, `test_ajouts.py`.\n\n**Vérifications :** `python3 -B -m unittest -q test_public test_ajouts` a réussi — 13 tests, OK. La démonstration `python3 -B cli.py embarquer exemples/traversee.json` a aussi abouti et produit le CSV attendu.\n\n**Limites :** aucune connue dans le périmètre défini ; l’implémentation s’appuie sur les entrées validées et les contrats fournis."
+}

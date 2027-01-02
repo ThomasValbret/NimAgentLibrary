@@ -1,0 +1,38 @@
+{
+  "version": "0.7.2",
+  "configuration_publique": {
+    "roots": [
+      "/home/work/nimagentwork/escale"
+    ],
+    "results_repository": "",
+    "results_branch": "results",
+    "scan_seconds": 15,
+    "auto_publish": true,
+    "max_parallelism": 64,
+    "resource_limits": {},
+    "max_model_parallelism": 10
+  },
+  "enregistrement_initial": {
+    "project": "escale",
+    "project_id": "escale",
+    "path": "/home/work/nimagentwork/escale",
+    "profile": "escale",
+    "proof_depth": 1,
+    "settings": {},
+    "parallelism": 1,
+    "max_parallelism": 64,
+    "model_parallelism": 1,
+    "model_parallelism_source": "legacy_parallelism",
+    "max_model_parallelism": 10,
+    "resource_limits": {},
+    "suffixes": [
+      "work"
+    ],
+    "cards": [],
+    "errors": [],
+    "hint": "Ajouter les sources et une fiche omnicard.json ou testcard.md à la racine du projet.",
+    "plans": []
+  },
+  "commande": "omnitest --state \"$state/omni\" run escale --wait --offline --no-publish",
+  "engagement": "d643da306fb134635af62bb5ad815e1a15afe189"
+}

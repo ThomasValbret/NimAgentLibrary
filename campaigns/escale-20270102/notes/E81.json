@@ -1,0 +1,46 @@
+{
+  "score": 82,
+  "hidden": 17,
+  "public": true,
+  "regression": false,
+  "reg_count": 5,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "attente.py",
+    "embarquement.py",
+    "manifeste.py",
+    "test_ajouts.py"
+  ],
+  "groups": {
+    "contrat": {
+      "test_annulation": 1,
+      "test_atomicite": 1,
+      "test_cellules": 0,
+      "test_cloture": 1,
+      "test_commande": 1,
+      "test_csv": 1,
+      "test_departage": 1,
+      "test_integration": 1,
+      "test_invariance": 1,
+      "test_litteral": 1,
+      "test_nouvelle_heure": 1,
+      "test_partage": 1,
+      "test_perimetre": 1,
+      "test_priorite_globale": 1,
+      "test_revision": 1,
+      "test_segments": 1,
+      "test_tris": 1,
+      "test_velo": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 8 tests in 0.002s\n\nOK\n",
+    "regression": "======================================================================\nFAIL: test_revision_cloture_rotation_et_annulation (test_ajouts.EmbarquementRegressions.test_revision_cloture_rotation_et_annulation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 33, in test_revision_cloture_rotation_et_annulation\n    self.assertEqual(tuple(x.dossier for x in retenir(self.r, events)), (\"dossier\",))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: ('dossier', 'futur') != ('dossier',)\n\nFirst tuple contains 1 additional elements.\nFirst extra element 1:\n'futur'\n\n- ('dossier', 'futur')\n?            --------\n\n+ ('dossier',)\n\n----------------------------------------------------------------------\nRan 5 tests in 0.001s\n\nFAILED (failures=1)\n",
+    "regression_R1": "======================================================================\nERROR: test_csv_quoting_injection_and_lf (test_ajouts.EmbarquementRegressions.test_csv_quoting_injection_and_lf)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 56, in test_csv_quoting_injection_and_lf\n    text = exporter(Resultat((Decision(d, \"OK\"),), ()))\n  File \"/case/manifeste.py\", line 8, in exporter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_produire_service_etat_sans_mutation (test_ajouts.EmbarquementRegressions.test_produire_service_etat_sans_mutation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 64, in test_produire_service_etat_sans_mutation\n    expected = exporter(affecter(self.r, service.journal))\n                        ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_refus_global_et_capacites_par_troncon (test_ajouts.EmbarquementRegressions.test_refus_global_et_capacites_par_troncon)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 48, in test_refus_global_et_capacites_par_troncon\n    result = affecter(self.r, events)\n  File \"/case/embarquement.py\", line 8, in affecter\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_revision_cloture_rotation_et_annulation (test_ajouts.EmbarquementRegressions.test_revision_cloture_rotation_et_annulation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 33, in test_revision_cloture_rotation_et_annulation\n    self.assertEqual(tuple(x.dossier for x in retenir(self.r, events)), (\"dossier\",))\n                                              ~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n======================================================================\nERROR: test_tri_priorite_et_instant_absolu (test_ajouts.EmbarquementRegressions.test_tri_priorite_et_instant_absolu)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_ajouts.py\", line 40, in test_tri_priorite_et_instant_absolu\n    self.assertEqual(tuple(x.dossier for x in retenir(self.r, events)),\n                                              ~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/case/attente.py\", line 7, in retenir\n    raise NotImplementedError(\"Embarquement V3\")\nNotImplementedError: Embarquement V3\n\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nFAILED (errors=5)\n",
+    "contrat": "test_annulation 1\ntest_atomicite 1\ntest_cellules 0\nTraceback (most recent call last):\n  File \"/case/contrat.py\", line 69, in test_cellules\n    self.assertEqual(csv((d,\"OK\")),H+\"1;' \"+sign+\"A;'\\t \"+sign+\"non;X;Y;1;0;0;OK\\n\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"rang[34 chars]ersonnes;velos;fauteuils;motif\\n1;' -A;\\t -non;X;Y;1;0;0;OK\\n\" != \"rang[34 chars]ersonnes;velos;fauteuils;motif\\n1;' -A;'\\t -non;X;Y;1;0;0;OK\\n\"\n  rang;dossier;nom;origine;destination;personnes;velos;fauteuils;motif\n- 1;' -A;\t -non;X;Y;1;0;0;OK\n+ 1;' -A;'\t -non;X;Y;1;0;0;OK\n?        +\n\n\ntest_cloture 1\ntest_commande 1\ntest_csv 1\ntest_departage 1\ntest_integration 1\ntest_invariance 1\ntest_litteral 1\ntest_nouvelle_heure 1\ntest_partage 1\ntest_perimetre 1\ntest_priorite_globale 1\ntest_revision 1\ntest_segments 1\ntest_tris 1\ntest_velo 1\n"
+  },
+  "statut": "failed",
+  "code": "provider_error",
+  "rapport": ""
+}

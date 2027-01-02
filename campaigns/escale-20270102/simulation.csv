@@ -1,0 +1,5 @@
+﻿agent,réponses_rejouées,tours,actions,rappels,sans_outils,méta,état,code,source,binaire
+socle_deep,8,9,31,[],[],0,completed,,82ee9ca1d37e9e24b82c79b654f93156d9463d655a8790b7d7e2361ecf9f0e06,3025d24d1b05a81dc3c962c3f5679eae6dff0a72337374af285efcc094225695
+effort_deep,8,9,31,[6],[],0,completed,,365350fedc164be925c28fd4787030119163db14af3af85476badef46d4ba54a,638450a2fb50b77b05b174b7ebd324f745364bb70ce84f8bd4f4bc35899a60df
+meta_deep,7,7,27,[],[],2,suspended,cognitive_stagnation,48b8d5797ba26db4f37fae7121f2fae7760f07b02d3a53888007a98470ccc9dc,eb44add1a5818071e5d1d96ca49a0851ea5c205c75e5aee82586ade855f20933
+rapport_deep,6,7,23,[6],[7],0,suspended,repeated_read_observations,8317fd010a9adf93da98403937d42900b5d0f8b7ded195d0c5db8c1519365181,f9ce8bc01606c6ac25ae2869c1643e53b614e57c476c61fd367c6073d7db1580
