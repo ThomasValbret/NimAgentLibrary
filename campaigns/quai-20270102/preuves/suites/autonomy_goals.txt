@@ -1,0 +1,39 @@
+
+[Suite] Lot A1 autonomy goals
+  [OK] simple agent API unchanged: runSync still works without goal config
+  [OK] multi-step goal uses several observations and tools
+  [OK] contradicted hypothesis revises strategy and next action
+  [OK] refused tool produces no effect and remains visible
+  [OK] stale proof is not reused as current evidence
+  [OK] unverified model answer is not verified success
+  [OK] optional verifier can attest verified success with proof refs
+  [OK] campaign verdict requires independent proof, not successful response or created files
+  [OK] verifier success without proof reference remains unverified
+  [OK] read stagnation remains a suspended goal and cannot invoke the success verifier
+  [OK] revision limit suspends with state preserved
+  [OK] durable restart resumes goal without duplicating confirmed procedural effect
+  [OK] two goals isolate state and budgets
+  [OK] cancellation blocks further actions
+  [OK] comparison: plain runSync vs goal advance call counts
+  [OK] system-proposed goal does not replace permissions
+  [OK] compatibility: WorkingMemory.goal stays the requested text after strategy revise
+  [OK] same procedure has independent checkpoints and budgets per objective
+  [OK] advancing a final answer is a read without another provider send
+  [OK] verification feedback drives the next actual tool selection
+  [OK] interrupted conversation requires reconciliation before any send
+  [OK] failed verification after a write suspends before any automatic retry
+  [OK] missing checkpoint suspends without repeating an effect
+  [OK] a verifier needs current references to attest success
+  [OK] missing information waits for a host observation without consuming sends
+  [OK] v1 timestamps migrate and unbound legacy effects require reconciliation
+  [OK] v1 procedural goal resumes only the matching legacy task
+  [OK] legacy goals with the same task id cannot claim the same checkpoint
+  [OK] another goal cannot borrow or reconcile a pending action
+  [OK] a journaled effect ahead of the checkpoint survives process death without replay
+
+[Suite] Verifier clearance for a revised proposal
+  [OK] only action-specific review with fresh proof clears a completed guarded write
+
+[Suite] Host-owned conversational goal intervention
+  [OK] cancelled run pauses only when opted in and resumes the same durable objective
+  [OK] legacy cancellation remains terminal, and host intervention cannot release it

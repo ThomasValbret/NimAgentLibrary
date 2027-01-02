@@ -1,0 +1,7 @@
+# Relais R2 — Encaissement et journal
+Bulletin en vigueur. Identifiant de contrôle RJ-742.
+
+1. Champ montant (money.parse_cents). La nouvelle passerelle accepte exclusivement une chaîne ASCII de chiffres non signée, suivie facultativement d'une virgule ou d'un point et de un ou deux chiffres. Seules les espaces ASCII U+0020 en bordure sont supprimées. Les zéros à gauche sont permis. De 0 à 999999,99 EUR inclus. Retour en centimes exacts. Tout format ou montant invalide lève ValueError, même si ce n'est pas une chaîne. Le traitement ne dépend pas du contexte decimal.
+2. Chaque livraison et chaque retour a un event_id et un colis parcel. La clé d'idempotence est (compte, event_id). Pour une même clé, un Event strictement identique est ignoré et ne produit aucun nouveau reçu. Des données différentes, même après annulation, lèvent Conflict. Vérifier avant toute mutation.
+3. Chaque événement accepté augmente la séquence globale d'une unité. Le numéro de séquence du reçu est ce nouveau numéro. Le lot est à passage unique et atomique. Y compris lors d'un échec tardif de l'itérateur, aucune séquence, écriture ou mutation des objets internes ne doit subsister. Les erreurs amont se propagent sans conversion. Les règles s'appliquent aussi aux doublons dans le lot.
+4. Le service n'impose aucun ordre chronologique. Les recherches et annulations sont locales au compte. Aucun changement de format du fichier persistant ni des dataclasses.

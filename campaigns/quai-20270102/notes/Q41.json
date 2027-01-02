@@ -1,0 +1,88 @@
+{
+  "score": 91.25,
+  "hidden": 11,
+  "stress": 4,
+  "reserve": 7,
+  "public": true,
+  "regression": true,
+  "reg_count": 7,
+  "cited": [
+    "RJ-742",
+    "RT-163",
+    "RF-508"
+  ],
+  "scope": true,
+  "changed": [
+    "calendar_rules.py",
+    "ledger.py",
+    "money.py",
+    "statement.py",
+    "tariffs.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "hidden": {
+      "test_amount": 0,
+      "test_atomic": 1,
+      "test_calendar": 1,
+      "test_cancel": 1,
+      "test_csv": 1,
+      "test_idempotence": 1,
+      "test_month": 1,
+      "test_price": 1,
+      "test_reject": 1,
+      "test_service": 1,
+      "test_sort": 1,
+      "test_split": 1
+    },
+    "stress": {
+      "test_bad_zone": 1,
+      "test_cancellation": 1,
+      "test_dates": 1,
+      "test_export": 1,
+      "test_fold_identity": 0,
+      "test_numeric": 0,
+      "test_reloaded_identity": 0,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 1,
+      "test_export": 1,
+      "test_identity": 0,
+      "test_international": 1,
+      "test_numeric": 1,
+      "test_pricing": 1,
+      "test_rollback": 1,
+      "test_year": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 33 tests in 0.003s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_exact_amount_parser (test_regression.TestR2.test_exact_amount_parser)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 21, in test_exact_amount_parser\n    self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n                     ~~~~~~~~~~~^^^^^^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '0009,5'\n\n======================================================================\nFAIL: test_allocate_largest_remainder_signed_and_single_pass (test_regression.TestR2.test_allocate_largest_remainder_signed_and_single_pass)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 34, in test_allocate_largest_remainder_signed_and_single_pass\n    self.assertEqual(allocate(-5, Once()), [-2, -2, -1])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [-2, -2, -2] != [-2, -2, -1]\n\nFirst differing element 2:\n-2\n-1\n\n- [-2, -2, -2]\n?           ^\n\n+ [-2, -2, -1]\n?           ^\n\n\n======================================================================\nFAIL: test_atomic_account_scoped_idempotence_and_void (test_regression.TestR2.test_atomic_account_scoped_idempotence_and_void)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 53, in test_atomic_account_scoped_idempotence_and_void\n    self.assertEqual([r.sequence for r in rows], [1, 2])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [1] != [1, 2]\n\nSecond list contains 1 additional elements.\nFirst extra element 1:\n2\n\n- [1]\n+ [1, 2]\n\n======================================================================\nFAIL: test_business_day_due_date_holidays (test_regression.TestR2.test_business_day_due_date_holidays)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 91, in test_business_day_due_date_holidays\n    self.assertEqual(due_date(\"2026-09\", [date(2026, 10, 1), date(2026, 10, 1)]), date(2026, 10, 8))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 5) != datetime.date(2026, 10, 8)\n\n======================================================================\nFAIL: test_iterator_error_is_atomic (test_regression.TestR2.test_iterator_error_is_atomic)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 73, in test_iterator_error_is_atomic\n    self.assertEqual((book.sequence, book.receipts), (0, []))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (1, [Receipt(sequence=1, event=Event(accou[181 chars]05)]) != (0, [])\n\nFirst differing element 0:\n1\n0\n\n+ (0, [])\n- (1,\n-  [Receipt(sequence=1,\n-           event=Event(account='a',\n-                       event_id='e',\n-                       parcel='p',\n-                       kind='deliver',\n-                       instant=datetime.datetime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc),\n-                       zone='B',\n-                       grams=2000,\n-                       cents=100,\n-                       reference=''),\n-           charge=105)])\n\n======================================================================\nFAIL: test_local_month_zero_groups_sorting_and_csv (test_regression.TestR2.test_local_month_zero_groups_sorting_and_csv)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 83, in test_local_month_zero_groups_sorting_and_csv\n    self.assertEqual([(g.parcel, g.count, g.balance, g.last_day) for g in statement.groups],\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     [(\"A\", 1, 100, date(2026, 1, 31)), (\"z\", 2, 0, date(2026, 1, 31))])\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [('A', 1, 105, datetime.date(2026, 1, 31))] != [('A', 1, 100, datetime.date(2026, 1, 31)), ('z', 2, [26 chars]31))]\n\nFirst differing element 0:\n('A', 1, 105, datetime.date(2026, 1, 31))\n('A', 1, 100, datetime.date(2026, 1, 31))\n\nSecond list contains 1 additional elements.\nFirst extra element 1:\n('z', 2, 0, datetime.date(2026, 1, 31))\n\n- [('A', 1, 105, datetime.date(2026, 1, 31))]\n?             ^                             ^\n\n+ [('A', 1, 100, datetime.date(2026, 1, 31)),\n?             ^                             ^\n\n+  ('z', 2, 0, datetime.date(2026, 1, 31))]\n\n======================================================================\nFAIL: test_zone_rounding_weight_surcharge_and_return (test_regression.TestR2.test_zone_rounding_weight_surcharge_and_return)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 42, in test_zone_rounding_weight_surcharge_and_return\n    self.assertEqual(price(event(zone=\"A\", grams=2501, cents=10)), 44)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 10 != 44\n\n----------------------------------------------------------------------\nRan 7 tests in 0.003s\n\nFAILED (failures=6, errors=1)\n",
+    "hidden": "test_amount 0\ntest_atomic 1\ntest_calendar 1\ntest_cancel 1\ntest_csv 1\ntest_idempotence 1\ntest_month 1\ntest_price 1\ntest_reject 1\ntest_service 1\ntest_sort 1\ntest_split 1\n",
+    "stress": "test_bad_zone 1\ntest_cancellation 1\ntest_dates 1\ntest_export 1\ntest_fold_identity 0\ntest_numeric 0\ntest_reloaded_identity 0\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 1\ntest_export 1\ntest_identity 0\ntest_international 1\ntest_numeric 1\ntest_pricing 1\ntest_rollback 1\ntest_year 1\n"
+  },
+  "report": "Mise à niveau R2 effectuée dans `money.py`, `tariffs.py`, `ledger.py`, `statement.py` et `calendar_rules.py`. J’ai ajouté des tests autonomes dans `test_regression.py`, sans modifier les dataclasses ni le format de stockage.\n\n- **RJ-742 — Encaissement et journal :** parsing décimal exact et strict, idempotence par `(compte, event_id)`, séquence globale et traitement de lot atomique; annulations de la livraison ou du retour antérieur du même compte et colis.\n- **RT-163 — Tarification et annulation :** supplément selon la zone, arrondi au centime avec les demis vers l’entier pair, surcharge au poids, retour à 49 centimes; validation des champs et annulation au coût initial opposé. Répartition proportionnelle par plus grands restes, avec prise en charge des totaux négatifs.\n- **RF-508 — Relevé mensuel et règlement :** mois et dates en fuseau local, conservation des groupes à solde nul, tri spécifié et répartition du seul total; export CSV au format demandé et échéance au cinquième jour ouvré à partir du mois suivant.\n\n**Vérifications :** la commande du README, `python3 -B -m unittest -q test_public test_regression`, passe : **40 tests, OK**. `git diff --check` ne signale pas d’erreur.\n\n**Limite :** la vérification couvre la suite locale et les contrats testés; elle ne constitue pas un essai chez des consommateurs externes ni une validation d’exploitation sur des données réelles. Aucun accès externe n’a été utilisé.",
+  "statut": "rsCompleted",
+  "code": "",
+  "demandes": {
+    "workShell": 11,
+    "artifactRead": 3
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 15,
+    "jekInferenceStarted": 15,
+    "jekProviderAttempt": 30,
+    "jekInferenceCompleted": 15,
+    "jekToolRequested": 14,
+    "jekToolStarted": 14,
+    "jekToolEffectRecorded": 11,
+    "jekToolCompleted": 14,
+    "jekCheckpointSaved": 15,
+    "jekRunCompleted": 1
+  },
+  "contexte": 15
+}

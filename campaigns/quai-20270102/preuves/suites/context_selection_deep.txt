@@ -1,0 +1,59 @@
+
+[Suite] Lot 1 - Targeted passages unit contracts
+  [OK] decisive line after line 60 is selected over lexical near-misses
+  [OK] identifier-like tokens become exact signals, plain words do not
+  [OK] no signal means no passage (caller keeps its default window)
+  [OK] contradiction relevance: on-topic > 0, off-topic == 0
+  [OK] default policy is the legacy head window: output identical to explicit cspHeadWindow
+
+[Suite] Lot 1 - Partially overlapping required ranges & budget/compaction manifest guarantees
+  [OK] partially overlapping required ranges 20..39 and 25..44 on the same revision preserve lines 40..44
+  [OK] under tight budget: compacted or omitted required range explicitly reports missing lines and manifest matches sent slice
+
+[Suite] Lot 1 - Deep late proof, short-doc control, and real runDeepTask mission
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0001] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [33m[1m[AGENT] [DeepV0] [39mInference (10ms): jekInferenceCompleted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0005] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001 done in 32ms] jekRunCompleted[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0001] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [33m[1m[AGENT] [DeepV0] [39mInference (14ms): jekInferenceCompleted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0005] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001 done in 38ms] jekRunCompleted[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0001] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [33m[1m[AGENT] [DeepV0] [39mInference (9ms): jekInferenceCompleted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0005] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001 done in 29ms] jekRunCompleted[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0001] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [33m[1m[AGENT] [DeepV0] [39mInference (14ms): jekInferenceCompleted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0004] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[act=act_0005] jekToolStarted[0m
+[30m[2m04:55:03 [35m[1m[ACTION] [DeepV0] [39m[run=run_0001 verified] jekStepVerified[0m
+[30m[2m04:55:03 [36m[1m[INFO] [DeepV0] [39m[run=run_0001 done in 36ms] jekRunCompleted[0m
+  [OK] runDeepTask finds late proof (> line 60) at both bench budgets (8192 and 3072) and passes verifyDeepSynthesisReport
+  [OK] short-document direct read and off-topic contradiction demotion remain stable

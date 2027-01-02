@@ -1,0 +1,133 @@
+
+[Suite] Runtime usage_costs emitter schema v2 (offline)
+  [OK] nimagent alias → nimagnet
+  [OK] nimagnet stays nimagnet
+  [OK] prompt_tokens flat field
+  [OK] completion_tokens flat field
+  [OK] cached_tokens emitted on wire
+  [OK] do not emit legacy cache_tokens on wire
+  [OK] reasoning_tokens emitted
+  [OK] usage_unknown false when reported
+  [OK] usage_unknown when counters missing
+  [OK] omit prompt_tokens when unknown
+  [OK] read legacy cache_tokens from old queue entry
+  [OK] collector requires both counters for a known split
+  [OK] sparse counter coverage and export survive queue encoding
+  [OK] collector requires both counters for a known split
+  [OK] sparse counter coverage and export survive queue encoding
+  [OK] collector requires both counters for a known split
+  [OK] sparse counter coverage and export survive queue encoding
+  [OK] collector requires both counters for a known split
+  [OK] sparse counter coverage and export survive queue encoding
+  [OK] collector requires both counters for a known split
+  [OK] sparse counter coverage and export survive queue encoding
+  [OK] explicitly unknown legacy allocation stays unknown
+  [OK] partial split does not become a full run split
+  [OK] disjoint receipts have no complete aggregate counter
+  [OK] default ingest URL empty when unconfigured
+  [OK] default queue dir under <runDir>/usage_costs
+  [OK] NIMAGENT_COSTS_ENDPOINT fallback resolved
+  [OK] NIMAGENT_COSTS_INGEST_URL takes precedence over NIMAGENT_COSTS_ENDPOINT
+  [OK] NIMAGENT_COSTS_TOKEN fallback resolved
+  [OK] NIMAGENT_COSTS_WRITE_TOKEN takes precedence
+  [OK] loadRuntimeConfig exposes cost_telemetry
+  [OK] cost_telemetry.endpoint populated
+  [OK] cost_telemetry never leaks secret write token
+  [OK] newUsageCostEmitter uses NIMAGENT_COSTS_QUEUE_DIR
+  [OK] newUsageCostEmitter uses NIMAGENT_COSTS_SERVER_ID
+  [OK] newUsageCostEmitter uses NIMAGENT_COSTS_RUNNER_ID
+  [OK] newUsageCostEmitter normalizes NIMAGENT_COSTS_PROJECT
+  [OK] parseOpenAIUsage sets isReported
+  [OK] cached_tokens parsed
+  [OK] reasoning_tokens parsed
+  [OK] request id parsed
+  [OK] empty 200 body rejected
+  [OK] mode=memory rejected
+  [OK] invalid JSON rejected
+  [OK] wrong run_id rejected
+  [OK] missing attempt_id rejected
+  [OK] 409 stays pending
+  [OK] complete durable ACK accepted
+  [OK] duplicated durable ACK accepted
+  [OK] isAckResponse without expected run_id is false
+  [OK] Attempt persisted before send
+  [OK] Interrupted recipe → status=incomplete
+  [OK] Batch kept pending while collector down
+  [OK] No ACK while collector down
+  [OK] POST schema_version=2
+  [OK] POST project_id=nimagnet
+  [OK] POST targets ai-costs ingest path
+  [OK] attempt emits cached_tokens or usage_unknown
+  [OK] Drain empties queue when collector returns
+  [OK] Pending dir empty after ACK
+  [OK] Drain resent the same run_id
+  [OK] Drain resent the same attempt_id
+  [OK] Each provider attempt gets its own attempt_id
+  [OK] Two attempts can share the same step_id
+  [OK] First send lost ACK → still pending
+  [OK] Lost ACK leaves diagnostic
+  [OK] Resend eventually ACKed (duplicated ok)
+  [OK] Exactly two POSTs (lost ACK + resend)
+  [OK] Collector saw a single run_id
+  [OK] Collector saw exactly two attempt_ids
+  [OK] Same run_id resent once
+  [OK] Queue empty after ACK
+  [OK] report links attempt_id IO #1
+  [OK] report links attempt_id IO #2
+  [OK] case 0 stays unacked
+  [OK] case 0 remains pending
+  [OK] case 0 has diagnostic
+  [OK] case 0 diag file written
+  [OK] case 1 stays unacked
+  [OK] case 1 remains pending
+  [OK] case 1 has diagnostic
+  [OK] case 1 diag file written
+  [OK] case 2 stays unacked
+  [OK] case 2 remains pending
+  [OK] case 2 has diagnostic
+  [OK] case 2 diag file written
+  [OK] case 3 stays unacked
+  [OK] case 3 remains pending
+  [OK] case 3 has diagnostic
+  [OK] case 3 diag file written
+  [OK] case 4 stays unacked
+  [OK] case 4 remains pending
+  [OK] case 4 has diagnostic
+  [OK] case 4 diag file written
+  [OK] Witness body absent from disk attempt
+  [OK] Secrets redacted on disk
+  [OK] Authorized question kept
+  [OK] Tool name kept
+  [OK] Source tool args projected
+  [OK] untrusted_data + citation removed
+  [OK] Authorized passages kept
+  [OK] Batch schema_version string 2
+  [OK] Batch project_id nimagnet
+  [OK] Complete recipe status
+  [OK] Secrets redacted
+  [OK] Witness absent from HTTP payload
+  [OK] Non-secret notes kept
+  [OK] usage_unknown when unreported
+  [OK] unknown-usage attempt still carries prompt
+  [OK] unknown-usage attempt still carries response
+  [OK] first attempt counters exact
+  [OK] second attempt usage unknown but exchange present
+  [OK] conforming lot drained
+  [OK] legacy/broken lots remain failed
+  [OK] schema 1 lot still pending
+  [OK] broken json still pending
+  [OK] schema 1 diagnostic present
+  [OK] conforming lot acked
+  [OK] diagnostics mention legacy/broken reason
+  [OK] concurrent emitter configurations stay isolated
+  [OK] concurrent emitter configurations stay isolated
+  [OK] concurrent emitter configurations stay isolated
+  [OK] redacting key names preserves all siblings
+  [OK] redacting key names preserves all siblings
+  [OK] legacy projected bytes remain available
+  [OK] unmarked schema-v2 queue accepts durable ACK
+  [OK] unknown projection is diagnosed before transport
+usage_costs drain: queue=/tmp/usage_costs_drain_cli_2545814 sent=0 acked=0 failed=0
+  [OK] drain-costs exit 0 on empty queue
+
+[Summary] passed=128 failed=0

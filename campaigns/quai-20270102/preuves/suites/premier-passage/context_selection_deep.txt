@@ -1,0 +1,1 @@
+/tmp/tmp.v8VNmcshfx/tests/test_context_selection_deep.nim(25, 24) Error: cannot open file: ../examples/deep/agent_app

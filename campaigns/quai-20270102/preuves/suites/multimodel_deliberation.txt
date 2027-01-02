@@ -1,0 +1,11 @@
+
+[Suite] Governed optional multimodel deliberation
+  [OK] all four protocols, blind first layer, exact Best-of-N selection, shared usage
+  [OK] confirmation denial and budget preserve final parent inference
+  [OK] unowned dispatch, invalid mode or tool-producing advisor cannot execute anything
+  [OK] invalid assembly and plain agent do not call providers
+  [OK] session and disjoint auxiliary POST ledgers both reserve before send
+  [OK] arbiter cannot invent a winning slot
+
+[Suite] Default single-provider composition
+  [OK] zero argument module uses the active provider only when called

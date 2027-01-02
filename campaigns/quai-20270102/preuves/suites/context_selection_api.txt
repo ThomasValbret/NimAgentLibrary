@@ -1,0 +1,71 @@
+
+[Suite] Advisory context reference forecast
+  [OK] contributor reorder preserves only the existing current ranks
+  [OK] exact revision hint reorders ordinary hits but cannot introduce content
+
+[Suite] Documentary observation feedback (C03)
+  [OK] actual tool read becomes a current range and a reference expansion anchor
+  [OK] unattested tool messages and mismatched payloads do not seed recall
+  [OK] normalized calls can recover verified effective arguments without journal preimages
+
+[Suite] Relevance and explicit reference coverage (C01-C02)
+  [OK] exact compound identifier beats generic overlap and prefix collision
+  [OK] five required current sources at both corpus sizes without oracle input
+
+[Suite] Public relevant context API
+  [OK] independent axes receive a fair chance within the same retrieval limit
+  [OK] distinct distant passages of the same revision and negative recall are retained
+  [OK] ordinary agent binding decomposes explicit multiple questions without another inference
+  [OK] local calibrated context exposes only supplied excerpts and constraints
+  [OK] late evidence, revisions and prepared snapshots use the shared store
+  [OK] budget accounts for messages, envelopes and selected tool schemas
+  [OK] authorization, explicit failure and invalid inputs remain inspectable
+  [OK] serialized section overhead cannot silently exceed a boundary budget
+  [OK] ordinary agent refreshes context across a tool roundtrip and preserves history
+  [OK] irrelevant tool schemas do not exhaust the generic history budget before selection
+  [OK] optional completed dialogue yields to live evidence without changing retained history
+
+[Suite] Optional generic cognition
+  [OK] host catalogue is discriminating and has a zero-call direct fallback
+  [OK] constructor composition is optional, independent and headless
+  [OK] simple request takes one ordinary inference and no method guidance
+  [OK] same agent and budget, optional cognitive guidance reaches actual inference
+  [OK] observed tool result enables complementary verification without another call
+  [OK] compositional selector recognizes paraphrases and preserves direct requests
+  [OK] default routing reaches real inference without extra sends
+  [OK] semantic vector selector is host bounded, ambiguous matches fall back
+
+[Suite] Bounded metacognition in ordinary ReAct
+  [OK] pure controller distinguishes new evidence, repeated observations and authority
+  [OK] changed contract attempts are bounded separately from identical failures
+  [OK] actual argument correction can succeed after three distinct no-effect refusals
+  [OK] changing invalid calls cannot evade the hard contract-failure ceiling
+  [OK] actual repeated reads change method in the next existing inference and then stop
+  [OK] disabled policy preserves the consultative loop
+  [OK] read locator mismatch is recoverable but real scope denial still suspends
+  [OK] authority denial suspends instead of prompting a substitute
+  [OK] run-local counters do not carry a previous read into the next invocation
+  [OK] explicit earlier read ceiling remains authoritative
+
+[Suite] Cognitive computation in the existing ReAct dispatcher
+  [OK] standard cognition exposes a governed calculation and receives its result in two sends
+  [OK] restricted method cannot execute and advisory mode does not expose a tool
+
+[Suite] Adaptive cognitive computation admission
+  [OK] registered calculations are absent from ordinary direct and short deduction schemas
+  [OK] an unsolicited hidden computation is denied before execution
+  [OK] policy admission is bounded, explicit and independent of complementary verification
+
+[Suite] Budget-aware cognitive finalization
+  [OK] pure decision distinguishes host readiness, finite allowance and disabled policy
+  [OK] last step gives a report without another tool, without claiming completion
+  [OK] host readiness leads to an answer-only turn within the ordinary run
+  [OK] an unsolicited tool call in the final response never reaches dispatch
+  [OK] last finite inference reservation is used for reporting rather than more tools
+  [OK] disabled finalization preserves normal tool schema and protocol completion
+
+[Suite] Bounded polymorphic working postures
+  [OK] pure transitions preserve the selected method and cap changes
+  [OK] host restriction and opt-out do not alter method selection
+  [OK] same run changes posture while preserving role, provider, history, tools and reservations
+  [OK] finalization takes precedence over posture guidance

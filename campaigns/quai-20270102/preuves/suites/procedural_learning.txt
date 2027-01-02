@@ -1,0 +1,29 @@
+
+[Suite] Scoped procedural learning
+  [OK] induce, hold-out qualify, progressive recall, reopen and withdraw
+  [OK] an ordinary completed answer without a host oracle is not an episode
+
+[Suite] Procedural parameter induction
+  [OK] same parameter across independently varied objects, no saved values
+  [OK] a recovered native read failure splits the successful subsequences
+
+[Suite] Semantic induction and contrast evidence
+[30m[2m04:51:09 [33m[1m[AGENT] [semantic] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:51:09 [33m[1m[AGENT] [semantic] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:51:09 [31m[1m[ERROR] [semantic] [39m[run=run_0003] jekInferenceFailed[0m
+  [OK] one explicit isolated inference creates only an unpromoted candidate
+
+[Suite] Procedural utility and curation
+  [OK] consultation is not use; immutable verified feedback suppresses bad revisions
+  [OK] consolidation reinduces over all parent episodes and leaves parents intact
+
+[Suite] Optional settlement-driven procedural learning
+  [OK] verified events capture and induce across fresh agent instances without extra calls
+  [OK] unverified runs and disabled learning do not capture; observer errors do not change success
+  [OK] negative verification is captured separately and never induces alone
+
+[Suite] Procedural evidence to automaton bridge
+  [OK] verified episodes retain their structural alphabet and recovered-failure order
+
+[Suite] Qualified procedural compilation through existing TaskRuntime
+  [OK] read-only compiled routine runs native steps, verifies results, and refuses stale evidence

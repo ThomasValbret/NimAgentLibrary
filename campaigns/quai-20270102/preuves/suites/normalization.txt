@@ -1,0 +1,101 @@
+
+[Suite] Bounded structural normalization
+  [OK] literal envelopes, schema, exact capture, ordering, size and idempotence
+  [OK] final object normalization is opt-in, exact and bounded
+  [OK] ordinary run module levels, raw history and full versus metadata journal
+  [OK] schema preflight blocks before planning, sending or retrying and releases the session
+  [OK] schema preflight uses the effective request and preserves provider defaults
+  [OK] schema preflight rejects malformed raw contracts without any provider call
+  [OK] final schema refuses unsupported constraints and final refusals are not accepted
+  [OK] explicit structured retry requests an answer only, with full rejected evidence
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+  [OK] structured retry honors explicit limits, opt-out and refusal boundaries
+  [OK] typed structured retry and deterministically repairable replies
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [35m[1m[ACTION] [NimAgent] [39m[act=act_0002] jekToolStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+  [OK] structured retry never promotes a budget report
+  [OK] structured retry cannot execute a tool returned during answer-only recovery
+  [OK] opt-in ReAct truncation recovery discards partial calls and spends a fresh turn
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (1ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 0ms] jekRunCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001] jekRunStarted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (1ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [33m[1m[AGENT] [NimAgent] [39mInference (0ms): jekInferenceCompleted[0m
+[30m[2m04:49:28 [36m[1m[INFO] [NimAgent] [39m[run=run_0001 done in 1ms] jekRunCompleted[0m
+  [OK] truncation recovery is bounded and does not change default or structured contracts
+  [OK] final contracts do not promote partial runs or change work organization
+  [OK] direct config, reusable config, typed and raw boundaries use the same policy
+  [OK] default tool normalization, lower levels and direct opt-out
+  [OK] schema-derived correction hints contain no unknown keys, values or enum members
+  [OK] declared decimal representations are exact, all-or-nothing and never repair identities
+  [OK] real pagination preserves exact line, limits, private before/after and scopes
+  [OK] a start beyond the actual fragment never yields a clamped last line
+  [OK] corrected arguments still pass through the original authorizer
+  [OK] procedural structured decisions share the configured recovery threshold
+  [OK] legacy regex envelope preserves multiline bytes and treats metacharacters literally
+  [OK] standard-library JSON extensions cannot enter the dispatch
+  [OK] text and tool-result payloads have no execution semantics
+  [OK] selecting skills and omitting their fragments changes the next provider request
+  [OK] explicit opt-out survives guided defaults and idle guards protect both bindings
+  [OK] multiple structured calls retain identity and order
+  [OK] persistent options require the original registry after restart
+  [OK] protocols preserve text and finished tool calls, truncated decisions have no effect
+  [OK] ordered multimodal and tool blocks survive a session round trip
+  [OK] host presentation survives adaptation and rejects an unexposed known tool
+
+[Suite] Exact preimage and workspace publication through the normal runtime
+  [OK] normalized patches are checked against actual file bytes
+
+[Suite] Composition fidelity
+  [OK] object transports reject ambiguous history before sending
+  [OK] assistant record keeps the received envelope alongside the executed call
+  [OK] editing binding rejects a conflicting independent switch
+  [OK] session artifact description and manifest follow presentation
+  [OK] skills can contribute a common instruction with no registered tools
+
+[Suite] Persist before effect and build actual protocol bodies
+  [OK] failed preimage persistence fences the entire batch
+  [OK] corrected projection preserves JSON value, bytes on string wire and result identity
+  [OK] a refused call in object-wire history stops before the next send

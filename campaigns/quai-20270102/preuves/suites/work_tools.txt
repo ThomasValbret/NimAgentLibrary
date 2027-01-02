@@ -1,0 +1,40 @@
+
+[Suite] Reusable working tools, public namespace and shared dispatch
+  [OK] read/search bounds, exact revisions and scope refusal
+  [OK] preferred read window preserves explicit wider reads and revisions
+  [OK] catalogue locator is not a filesystem path or a write capability
+  [OK] progressive coverage binds committed complete workRead lines to exact workspace
+  [OK] progressive search feedback uses distinct exact-edition workSearch hits
+  [OK] revision-checked edit preserves a newer edit and uses the patch profile
+  [OK] command streams, failure, timeout and hard capture limit remain distinct
+  [OK] catalogue recovery recognizes a failed command without reading an artifact
+  [OK] large structured output is inspectable by the standard session artifact reader
+  [OK] command argv and directories remain host-declared; direct model overrides fail validation
+  [OK] durable artifact failures propagate during calls and history reconstruction
+
+[Suite] Host editing strategy selection
+  [OK] switching keeps one schema, the binding and the host security policy
+  [OK] a patch cannot smuggle a readable file past its declared target
+  [OK] switch keeps previously copied registries consistent with their own schemas
+  [OK] unresolved work prohibits a switch and reattachment after reopening
+  [OK] a missing completion receipt fences the next edit
+  [OK] a command with a missing audit receipt cannot run twice
+
+[Suite] Conversation with multiple editor contracts
+  [OK] old turns remain readable while only the active contract executes
+
+[Suite] One workEdit contract declares the concrete format per call
+  [OK] exact, hashline and patch without a selector; mixed fields and stale anchors refuse
+
+[Suite] Automatically admitted catalogue anchors
+  [OK] all editor contracts see catalogue before first inference and edit without workRead
+
+[Suite] Hashline replacement boundary
+  [OK] preserve consumed newline on an inclusive line replacement
+  [OK] terminal LF, CRLF and unterminated file
+  [OK] byte budget includes preserved terminator
+
+[Suite] Optional editor presentations
+  [OK] paired reads preserve source bytes, use absolute anchors and leave partial lines unanchored
+  [OK] compact defaults preserve explicit ranges, revisions and line endings
+  [OK] three named editors share one checked worktree without a fourth selector

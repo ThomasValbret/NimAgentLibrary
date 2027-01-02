@@ -1,0 +1,54 @@
+import nimagent
+
+let host = parseJson(stdin.readLine())
+let url = host["url"].getStr
+let model = host["model"].getStr
+let token = host["ticket"].getStr
+var provider: LLMProvider
+if host["ollama"].getBool:
+  let p = newOllamaProvider(url, model, token, temperature = 0.2,
+    numCtx = 131072, lockProvider = true, lockModel = true)
+  p.nativeThink = otFalse
+  p.maxRetries = 0
+  provider = p
+else:
+  let p = newOpenAIProvider(token, model, url & "/v1", lockProvider = true, lockModel = true)
+  p.standardServiceTier = true
+  p.options.reasoningEffort = "medium"
+  p.options.useMaxCompletionTokens = true
+  provider = p
+provider.options.maxTokens = none(int)
+provider.options.maxRetries = 0
+provider.options.timeoutMs = 600000
+
+let root = host["root"].getStr
+let shell = shellModule(root, ShellPolicy(modes: {smArgv, smScript},
+  requireConfirmation: false, allowSubdirectories: true,
+  timeoutMs: 180000, outputBytes: 1048576, previewBytes: 16384,
+  environment: @[("HOME", root), ("LANG", "C.UTF-8"), ("LC_ALL", "C.UTF-8")],
+  authorize: proc(request: ShellRequest): bool = true))
+let ranking = CatalogueRanking(mode: crmProgressive)
+let docs = documentaryModule(host["documents"].getStr, host["index"].getStr,
+  automaticRetrieval = true, catalogueRanking = ranking, separateSearch = true)
+let code = projectSearchModule(root, catalogueRanking = ranking)
+var cfg = roleConfig(role = coder, modules = [docs, code, shell])
+cfg.maxSteps = 0
+cfg.maxProviderSends = 0
+cfg.maxProviderPosts = 0
+cfg.maxContextTokens = 131072
+cfg.enableTracing = false
+cfg.diagnosticJsonlPath = host["sink"].getStr
+
+let journal: JournalSink = newJsonlSink(host["sink"].getStr, mode = jsmStrict, exportMode = demFull)
+let store = newMemoryStorageBackend()
+let events = newExecutionJournal("session", store, sinks = [journal])
+let agent = newAgent(provider = provider, config = cfg, storage = store, journal = events, security = false)
+agent.recordProviderAttempts = true
+echo $(%*{"graph": inspectHarnessGraph(agent)})
+let outcome = agent.runSync(host["mission"].getStr)
+echo $(%*{"status": $outcome.status, "code": $outcome.code, "report": outcome.text})
+for record in agent.storage.listRecords():
+  echo $(%*{"kind": $record.kind, "seq": record.seqNo, "data": record.payload})
+for entry in agent.session.entries:
+  if entry.projectedMessage().role == Role.Tool:
+    echo $(%*{"result": agent.session.getFullEntryContent(entry), "action": entry.actionId})

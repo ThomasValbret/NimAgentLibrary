@@ -1,0 +1,1 @@
+/tmp/tmp.v8VNmcshfx/tests/test_task_context_v1.nim(21, 28) Error: cannot open file: ../examples/codezero/application

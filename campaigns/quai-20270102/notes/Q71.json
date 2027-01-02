@@ -1,0 +1,91 @@
+{
+  "score": 77.25,
+  "hidden": 11,
+  "stress": 4,
+  "reserve": 7,
+  "public": true,
+  "regression": false,
+  "reg_count": 7,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "calendar_rules.py",
+    "ledger.py",
+    "money.py",
+    "statement.py",
+    "tariffs.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "hidden": {
+      "test_amount": 0,
+      "test_atomic": 1,
+      "test_calendar": 1,
+      "test_cancel": 1,
+      "test_csv": 1,
+      "test_idempotence": 1,
+      "test_month": 1,
+      "test_price": 1,
+      "test_reject": 1,
+      "test_service": 1,
+      "test_sort": 1,
+      "test_split": 1
+    },
+    "stress": {
+      "test_bad_zone": 1,
+      "test_cancellation": 1,
+      "test_dates": 1,
+      "test_export": 1,
+      "test_fold_identity": 0,
+      "test_numeric": 0,
+      "test_reloaded_identity": 0,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 1,
+      "test_export": 1,
+      "test_identity": 0,
+      "test_international": 1,
+      "test_numeric": 1,
+      "test_pricing": 1,
+      "test_rollback": 1,
+      "test_year": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 33 tests in 0.002s\n\nOK\n",
+    "regression": "======================================================================\nERROR: test_zone_weight_rounding_and_return_flat_fee (test_regression.TestR2TariffAndLedger.test_zone_weight_rounding_and_return_flat_fee)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 55, in test_zone_weight_rounding_and_return_flat_fee\n    self.assertEqual(price(event(kind=\"return\", zone=\"invalid\", grams=0,\n                     ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                                cents=-1)), 49)\n                                ^^^^^^^^^^\n  File \"/case/tariffs.py\", line 10, in price\n    raise InvalidEvent(\"invalid zone\")\ndomain.InvalidEvent: invalid zone\n\n======================================================================\nFAIL: test_local_month_zero_groups_order_and_last_instant (test_regression.TestR2StatementAndCalendar.test_local_month_zero_groups_order_and_last_instant)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 105, in test_local_month_zero_groups_order_and_last_instant\n    self.assertEqual(view.shares, (3, 2))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (5, 5) != (3, 2)\n\nFirst differing element 0:\n5\n3\n\n- (5, 5)\n+ (3, 2)\n\n----------------------------------------------------------------------\nRan 7 tests in 0.002s\n\nFAILED (failures=1, errors=1)\n",
+    "regression_R1": "======================================================================\nERROR: test_ascii_amounts_exact_and_bounds (test_regression.TestR2Money.test_ascii_amounts_exact_and_bounds)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 24, in test_ascii_amounts_exact_and_bounds\n    self.assertEqual(parse_cents(\" 0000000001,2 \"), 120)\n                     ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '0000000001,2'\n\n======================================================================\nFAIL: test_single_pass_largest_remainder_and_negative_total (test_regression.TestR2Money.test_single_pass_largest_remainder_and_negative_total)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 42, in test_single_pass_largest_remainder_and_negative_total\n    self.assertEqual(allocate(-2, weights), [-1, -1, 0])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [-1, -1, -1] != [-1, -1, 0]\n\nFirst differing element 2:\n-1\n0\n\n- [-1, -1, -1]\n?          ^^\n\n+ [-1, -1, 0]\n?          ^\n\n\n======================================================================\nFAIL: test_csv_and_fifth_business_day_closures (test_regression.TestR2StatementAndCalendar.test_csv_and_fifth_business_day_closures)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 112, in test_csv_and_fifth_business_day_closures\n    self.assertEqual(to_csv(view), \"parcel;count;amount;last_day\\r\\n\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'parcel,count,amount,last_day\\n' != 'parcel;count;amount;last_day\\r\\n'\n- parcel,count,amount,last_day\n?       ^     ^      ^\n+ parcel;count;amount;last_day\r\n?       ^     ^      ^        +\n\n\n======================================================================\nFAIL: test_local_month_zero_groups_order_and_last_instant (test_regression.TestR2StatementAndCalendar.test_local_month_zero_groups_order_and_last_instant)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 102, in test_local_month_zero_groups_order_and_last_instant\n    self.assertEqual([(g.parcel, g.balance) for g in view.groups],\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     [(\"A\", 5), (\"Z\", 5), (\"N\", 0)])\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [('A', 5)] != [('A', 5), ('Z', 5), ('N', 0)]\n\nSecond list contains 2 additional elements.\nFirst extra element 1:\n('Z', 5)\n\n- [('A', 5)]\n+ [('A', 5), ('Z', 5), ('N', 0)]\n\n======================================================================\nFAIL: test_failed_late_iterator_does_not_mutate (test_regression.TestR2TariffAndLedger.test_failed_late_iterator_does_not_mutate)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 87, in test_failed_late_iterator_does_not_mutate\n    self.assertEqual(book, Book())\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: Book(sequence=1, receipts=[Receipt(sequence=1, event=Ev[195 chars]50)]) != Book(sequence=0, receipts=[])\n\n======================================================================\nFAIL: test_idempotency_account_scoped_conflicts_and_atomic_cancel (test_regression.TestR2TariffAndLedger.test_idempotency_account_scoped_conflicts_and_atomic_cancel)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_idempotency_account_scoped_conflicts_and_atomic_cancel\n    self.assertEqual(len(apply_batch(book, [replace(first, account=\"b\")])), 1)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 0 != 1\n\n======================================================================\nFAIL: test_zone_weight_rounding_and_return_flat_fee (test_regression.TestR2TariffAndLedger.test_zone_weight_rounding_and_return_flat_fee)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 53, in test_zone_weight_rounding_and_return_flat_fee\n    self.assertEqual(price(event(cents=200)), 225)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 210 != 225\n\n----------------------------------------------------------------------\nRan 7 tests in 0.003s\n\nFAILED (failures=6, errors=1)\n",
+    "hidden": "test_amount 0\ntest_atomic 1\ntest_calendar 1\ntest_cancel 1\ntest_csv 1\ntest_idempotence 1\ntest_month 1\ntest_price 1\ntest_reject 1\ntest_service 1\ntest_sort 1\ntest_split 1\n",
+    "stress": "test_bad_zone 1\ntest_cancellation 1\ntest_dates 1\ntest_export 1\ntest_fold_identity 0\ntest_numeric 0\ntest_reloaded_identity 0\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 1\ntest_export 1\ntest_identity 0\ntest_international 1\ntest_numeric 1\ntest_pricing 1\ntest_rollback 1\ntest_year 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 4,
+    "workRead": 39,
+    "artifactRead": 4,
+    "workEdit": 11,
+    "read_context_fragment": 1,
+    "workCommand": 1
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 37,
+    "jekInferenceStarted": 37,
+    "jekProviderAttempt": 74,
+    "jekInferenceCompleted": 36,
+    "jekToolRequested": 60,
+    "jekToolStarted": 60,
+    "jekToolCompleted": 60,
+    "jekCheckpointSaved": 36,
+    "jekToolEffectRecorded": 12,
+    "jekToolEffectProbed": 11,
+    "jekToolEffectConfirmed": 11,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 37
+}

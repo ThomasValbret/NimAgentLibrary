@@ -1,0 +1,1 @@
+{"schema_version":1,"name":"quai","environment":{"required":[],"map":{},"values":{}},"prepare":[],"tests":[{"id":"qualifier","argv":["python3","-B","campagne.py"],"timeout_seconds":86400,"depends_on":[]}],"suites":[],"workspace":{"ignore_paths":[]}}

@@ -1,0 +1,3 @@
+
+[Suite] Code-oriented compaction (E3)
+  [OK] compaction on code fixture preserves paths, signatures, and citations

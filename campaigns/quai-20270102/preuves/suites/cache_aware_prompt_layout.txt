@@ -1,0 +1,22 @@
+
+[Suite] E1 cache-aware prompt layout
+  [OK] segment order stable across two consecutive mission turns
+
+[Suite] C05f dedicated catalogue layout
+  [OK] same complete catalogue before growing history; placement ablation and stable prefix receipt
+  [OK] non-plain user and no history fall back without changing any message fields
+  [OK] deferred preparation is optional, late and deterministic; ordinary evidence is not displaced
+  [OK] scope subject freshness and whole-source rejection; no report promotion or forged envelope
+  [OK] multiple catalogues order deterministically and do not duplicate a report
+
+[Suite] C05f ordinary ReAct projection
+  [OK] actual inference sees catalogue but session only contains genuine dialogue
+
+[Suite] Anticipatory catalogue source ranking
+  [OK] stable default, lexical baseline and exact qualified learned profile
+  [OK] reactive ranking preserves baseline and matches exact editions only
+  [OK] progressive coverage joins adjacent pages but never fills gaps or changes editions
+  [OK] inventory relevance is bounded, deduplicated and progressive-only
+  [OK] cycle projection budgets do not change the progressive ordering
+  [OK] objective ranking keeps global mission and raises the locally relevant declaration
+  [OK] working-set focus never crosses locations or revisions and verification is advisory

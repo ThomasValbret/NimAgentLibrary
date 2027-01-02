@@ -1,0 +1,85 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quai · Essais d’autonomie et revue du SDK</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142d37;background:#f5f4ee;font:16px/1.5 system-ui,sans-serif}
+header{background:#102f3b;color:white;padding:2.2rem max(4%,(100vw - 1300px)/2)}main{max-width:1360px;margin:auto;padding:1.6rem 3% 4rem}
+h1,h2,h3,p{margin:0 0 .7rem}h1,h2{font:normal clamp(1.7rem,3.8vw,3.4rem)/1.14 Georgia,serif}h2{font-size:1.65rem}
+small,footer,.muted{font-size:.87rem;color:#48616b}header small{color:#8fe5cb;letter-spacing:.13em}
+nav,.filters{display:flex;flex-wrap:wrap;gap:.55rem;align-items:end}nav{margin-top:1.25rem}
+button,select,input{font:inherit;padding:.45rem .7rem;border:1px solid #90a5a9;border-radius:6px;color:#152f3a;background:white}
+button{cursor:pointer}button.active,tr.active,.active td{background:#caeee1;color:#0d4536}button:hover,tr[data-id]:hover{background:#dcf6ec}
+label{display:flex;flex-direction:column;font-size:.88rem;font-weight:600;gap:.25rem}
+.grid{display:grid;grid-template-columns:1.18fr 1fr;gap:1.1rem;margin:1.1rem 0}.box,.stats{padding:1.15rem;background:#fff;border:1px solid #dadfdc;border-radius:10px;min-width:0}
+.stats{display:flex;justify-content:space-between;gap:1.1rem;flex-wrap:wrap;margin:0 0 1.3rem}.stats b{font:normal 1.7rem Georgia;display:block}
+table{width:100%;border-collapse:collapse;font-size:.89rem;text-align:right;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid #e0e6e2;padding:.48rem .38rem}td:first-child,th:first-child{text-align:left}
+th{background:#edf1ef;position:sticky;top:0;color:#405b61}tr[data-id]{cursor:pointer}td button{font-size:.82rem;padding:.15rem .4rem}
+.scroll{overflow:auto;max-height:34rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.54 ui-monospace,monospace;color:#e3faf7;background:#143542;padding:1rem;border-radius:6px;max-height:40rem;overflow:auto}summary{cursor:pointer;color:#115e60;font-weight:600;padding:.5rem 0}
+a{color:#125d78;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:1fr 2fr;gap:.55rem}dt{font-weight:bold}dd{margin:0}
+.box,article{overflow-wrap:anywhere}svg{width:100%;height:auto}svg text{font:13px system-ui;fill:#304b56}
+svg g[data-id]{cursor:pointer}svg g[data-id]:hover circle{stroke:#d36936;stroke-width:4}
+#modules td{text-align:left}#modules td:first-child{max-width:245px}progress{width:115px;accent-color:#248265}
+@media(max-width:900px){.grid{grid-template-columns:1fr}td,th{font-size:.82rem}.box{padding:.75rem}dl{grid-template-columns:1fr}dd{margin-bottom:.55rem}input,select{max-width:84vw}}
+</style>
+<header><small>QUAI &nbsp; / &nbsp; 02 JAN 2027 &nbsp; / &nbsp; NIMAGENTLIBRARY · 7D8AF1AA</small>
+<h1>Relais, du bulletin au correctif</h1>
+<p>Sept harnais, deux environnements et une même mission de facturation.</p>
+<nav><button class="active" data-page="runs">Essais cloud</button><button data-page="sdk">Inventaire du SDK</button><button data-page="code">Agents et consigne</button></nav>
+</header><main><section id="runs">
+<div class="stats" id="stats"></div>
+<div class="filters"><label>Modèle<select id="model"><option value="luna">Luna · medium</option><option value="deep">DeepSeek · Ollama</option></select></label>
+<label>Environnement<select id="env"><option value="court">21 fichiers</option><option value="chargé">294 fichiers</option></select></label><small>Un essai par ligne. Coûts estimés, hors taxes.</small></div>
+<div class="grid"><article class="box"><h2>Qualité et coût</h2><p class="muted">Les points en vert n’ont pas d’alternative moins chère à qualité égale ou supérieure, ni de meilleure à prix égal. Cliquez sur un point ou une ligne.</p><div id="chart"></div><div class="scroll"><table><thead><tr><th>Agent</th><th>/100</th><th>Métier /72</th><th>USD</th><th>Appels</th><th>Durée</th></tr></thead><tbody id="lines"></tbody></table></div></article>
+<article class="box" id="detail"></article></div>
+<article class="box"><h2>Effet de l’ajout de 273 fichiers</h2><p class="muted">Écart entre l’arbre chargé et l’arbre court pour le modèle sélectionné. Les jetons d’entrée incluent les lectures du cache.</p><div class="scroll"><table><thead><tr><th>Harnais</th><th>Points</th><th>USD</th><th>Entrée</th><th>Sortie</th><th>Appels</th><th>Secondes</th></tr></thead><tbody id="deltas"></tbody></table></div></article></section>
+<section id="sdk" hidden><h2>Les 320 fichiers du SDK</h2><p>La colonne « Lié » compte les binaires de campagne contenant un objet propre au fichier. Une inclusion, une réexportation ou un gabarit peuvent ne produire aucun objet distinct. La présence d’un objet ne démontre pas son activation.</p>
+<div class="filters"><label>Recherche<input type="search" id="q" placeholder="Hashline, mémoire, coût…"></label><label>Famille<select id="fam"><option value="">Toutes</option></select></label>
+<label>Portée<select id="scope"><option value="">Toutes</option><option>Objet commun</option><option>Objet différentiel</option><option>Objet de canal</option><option>Aucun objet propre identifié</option></select></label><strong id="count"></strong></div>
+<div class="grid"><article class="box"><div class="scroll"><table id="modules"><thead><tr><th>Module</th><th>Accès</th><th>Lié</th></tr></thead><tbody id="inventory"></tbody></table></div></article><article class="box" id="card"></article></div></section>
+<section id="code" hidden><article class="box"><h2>Consigne et code exacts</h2><p>Les sept agents cloud reçoivent le champ mission par l’entrée standard puis l’utilisent avec runSync. Le SDK prépare le rôle et le contexte. Les deux agents de contrôle des canaux sont pilotés séparément sur un serveur simulé.</p><label>Fichier<select id="source"></select></label><h3>Consigne</h3><div id="prompt"></div><h3>Source</h3><pre id="nim"></pre></article></section>
+<footer>Lecture locale et hors ligne. Les liens vers les transcriptions et les preuves fonctionnent depuis l’archive décompressée. &nbsp; <a href="README.md">Rapport</a> · <a href="PROTOCOLE.md">Protocole</a> · <a href="mesures.csv">Données</a></footer>
+</main><script>
+const D=/*DONNEES*/null, $=id=>document.getElementById(id), E=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"','&quot;'), num=(x,n=0)=>Number(x).toLocaleString('fr-FR',{maximumFractionDigits:n}),diff=(x,n=0)=>(x>0?'+':'')+num(x,n);
+let uid='',mid='';const by=(list,key)=>list.reduce((v,r)=>v+Number(r[key]),0);
+function page(id){for(let s of document.querySelectorAll('section'))s.hidden=s.id!=id;for(let b of document.querySelectorAll('nav button'))b.classList.toggle('active',b.dataset.page==id)}
+document.querySelector('nav').onclick=e=>{if(e.target.dataset.page)page(e.target.dataset.page)};
+function showRuns(){
+ const m=D.runs.filter(r=>r.modèle==$('model').value), a=m.filter(r=>r.arbre==$('env').value).sort((x,y)=>x.usd-y.usd),r=a.find(x=>x.id==uid)||a.find(x=>x.agent=='temoin');uid=r.id;
+ $('stats').innerHTML=[[D.runs.length,'essais réels'],[num(by(D.runs,'reçus')),'appels comptabilisés'],[num(by(D.runs,'usd')/1.0585,3)+' €','coût estimé hors taxes'],[D.modules.length,'fichiers Nim étudiés']].map(([n,t])=>'<div><b>'+n+'</b>'+t+'</div>').join('');
+ let max=Math.max(...a.map(v=>+v.usd))*1.12,x=v=>42+v/max*490,y=v=>252-2.25*v;
+ let graph='<svg viewBox="0 0 560 294" role="img" aria-label="Coût en dollars en abscisse et qualité sur 100 en ordonnée">';
+ for(let k=0;k<=100;k+=25)graph+='<path d="M42 '+y(k)+'h490" stroke="#dededb"/><text x="34" y="'+(y(k)+4)+'" text-anchor="end">'+k+'</text>';
+ for(let k=0;k<=4;k++)graph+='<text x="'+x(k*max/4)+'" y="278" text-anchor="middle">'+num(k*max/4,3)+'</text>';
+ let labels=[];
+ for(let v of a){
+  let good=!a.some(u=>+u.usd<=+v.usd&&+u.qualité>=+v.qualité&&(+u.usd<+v.usd||+u.qualité>+v.qualité));
+  let cx=x(+v.usd),cy=y(+v.qualité),ty=cy-10;
+  while(labels.some(([px,py])=>Math.abs(cx-px)<38&&Math.abs(ty-py)<17))ty+=18;
+  labels.push([cx,ty]);
+  graph+='<g data-id="'+v.id+'"><title>'+v.id+' · '+v.agent+' · '+v.qualité+' / 100 · '+v.usd+' USD</title><path d="M'+cx+' '+cy+'V'+ty+'" stroke="#baced2"/><circle cx="'+cx+'" cy="'+cy+'" r="6.8" fill="'+(good?'#007557':'#8c9fa7')+'" stroke="'+(uid==v.id?'#c9541b':'white')+'" stroke-width="2.7"/><text x="'+cx+'" y="'+ty+'" text-anchor="middle">'+v.id+'</text></g>';
+ }
+ $('chart').innerHTML=graph+'</svg>';
+ $('lines').innerHTML=a.map(v=>'<tr data-id="'+v.id+'" class="'+(v.id==uid?'active':'')+'"><td><button>'+v.id+'</button> '+v.agent+'</td><td>'+num(v.qualité,2)+'</td><td>'+num(v.métier,2)+'</td><td>'+num(v.usd,4)+'</td><td>'+v.reçus+'</td><td>'+num(v.secondes)+' s</td></tr>').join('');
+ const vs=m.find(x=>x.arbre==r.arbre&&x.agent=='temoin');
+ $('detail').innerHTML='<h2>'+r.id+' · '+r.agent+'</h2><p><strong>'+num(r.qualité,2)+' / 100</strong> · '+num(r.usd,5)+' USD · '+r.état+' '+E(r.motif)+'</p><p>Écart au témoin de '+diff(r.qualité-vs.qualité,2)+' points et '+diff(r.usd-vs.usd,5)+' USD.</p>'+
+ '<dl>'+[['Règles',r.règles+'/12 · robustesse '+r.robustesse+'/8 · limites '+r.limites+'/8'],['Tests publics',+r.publics?'33 réussis':'échec ou incomplet'],['Régression',r.tests+' tests · '+(+r.régression?'distinguent R1':'critère non atteint')],['Citations',r.citations+'/3 · périmètre '+(+r.périmètre?'respecté':'non validé')],['Jetons',num(r.entrée)+' en entrée dont '+num(r.cache)+' en cache, '+num(r.sortie)+' en sortie'],['Contexte',r.catalogue+'/'+r.contextes+' manifestes avec catalogue, '+r.références_initiales+'/3 codes présents au premier tour outillé'],['Pilotage',r.plans+' plan(s), '+r.revues+' revue(s), '+r.finalisations+' finalisation(s)'],['Outils',Object.entries(r.demandes).map(([k,v])=>k+' × '+v).join(', ')||'aucun'],['Fichiers',r.modifiés.join(', ')||'aucun']].map(([k,v])=>'<dt>'+k+'</dt><dd>'+E(v)+'</dd>').join('')+'</dl>'+
+ '<details><summary>Cas cachés en échec ('+r.échecs_oracle.length+')</summary>'+r.échecs_oracle.map(E).join('<br>')+'</details><details><summary>Réponse finale</summary><pre>'+E(r.bilan||'Aucune réponse finale.')+'</pre></details><p><a href="echanges/'+r.id+'.txt">Échanges</a> · <a href="echanges/'+r.id+'.zip">Archive complète</a> · <a href="notes/'+r.id+'.json">Oracles</a></p><button id="goto">Voir le code de cet agent</button>';
+ $('goto').onclick=()=>{$('source').value=r.agent;source();page('code');scrollTo(0,0)};
+ $('deltas').innerHTML=a.map(v=>{let b=m.find(q=>q.agent==v.agent&&q.arbre=='chargé'), c=m.find(q=>q.agent==v.agent&&q.arbre=='court');return '<tr><td>'+v.agent+'</td>'+['qualité','usd','entrée','sortie','reçus','secondes'].map((k,i)=>'<td>'+diff(b[k]-c[k],[2,5,0,0,0,1][i])+'</td>').join('')+'</tr>'}).join('')
+}
+for(let id of ['model','env'])$(id).onchange=showRuns;
+for(let id of ['lines','chart'])$(id).onclick=e=>{let el=e.target.closest('[data-id]');if(el){uid=el.dataset.id;showRuns()}};
+function norm(t){return t.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"")}
+function catalog(){
+ const a=D.modules.filter(m=>(!$('fam').value||m.Famille==$('fam').value)&&(!$('scope').value||m['Preuve structurelle']==$('scope').value)&&norm(Object.values(m).join(' ')).includes(norm($('q').value)));
+ $('count').textContent=a.length+' / 320';const r=a.find(m=>m.Module==mid)||a[0];mid=r?.Module;
+ $('inventory').innerHTML=a.map(v=>'<tr data-id="'+E(v.Module)+'" class="'+(mid==v.Module?'active':'')+'"><td><button>'+E(v.Module)+'</button></td><td>'+E(v.Accès)+'</td><td>'+v['Objets liés en campagne']+'/7</td></tr>').join('');
+ $('card').innerHTML=r?'<h2>'+E(r.Module)+'</h2><a href="'+E(r['Source SDK'])+'">Source GitHub · '+r['Lignes vérifiées']+' lignes</a><dl>'+['Quand le choisir','Conditions d’utilisation','Apport attendu','Effets visés','Recouvrement','Besoin du harnais','Standard','Étendu','Minimal hors ligne','Preuve structurelle','Binaires réels concernés','Suites exécutées avec référence directe','Contrôle proposé'].map(k=>'<dt>'+E(k=='Recouvrement'?'Recouvrement avec H3':k)+'</dt><dd>'+E(r[k]||'—')+'</dd>').join('')+'</dl>':'Aucun module trouvé.';
+}
+$('fam').innerHTML+=D.familles.map(f=>'<option>'+E(f.famille)+'</option>').join('');
+for(let id of ['fam','scope','q'])$(id).oninput=catalog;
+$('inventory').onclick=e=>{let row=e.target.closest('tr');if(row){mid=row.dataset.id;catalog()}};
+function source(){let k=$('source').value;$('nim').textContent=D.agents[k];$('prompt').textContent=k.startsWith('interface')?'Affiche le mot quai.':D.mission}
+$('source').innerHTML=Object.keys(D.agents).map(k=>'<option value="'+k+'">'+k+'.nim</option>').join('');
+$('source').value='temoin';$('source').onchange=source;source();catalog();showRuns();
+</script></html>

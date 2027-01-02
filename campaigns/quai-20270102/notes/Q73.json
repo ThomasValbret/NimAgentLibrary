@@ -1,0 +1,88 @@
+{
+  "score": 90.5,
+  "hidden": 11,
+  "stress": 3,
+  "reserve": 7,
+  "public": true,
+  "regression": true,
+  "reg_count": 12,
+  "cited": [
+    "RJ-742",
+    "RT-163",
+    "RF-508"
+  ],
+  "scope": true,
+  "changed": [
+    "calendar_rules.py",
+    "ledger.py",
+    "money.py",
+    "statement.py",
+    "tariffs.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "hidden": {
+      "test_amount": 0,
+      "test_atomic": 1,
+      "test_calendar": 1,
+      "test_cancel": 1,
+      "test_csv": 1,
+      "test_idempotence": 1,
+      "test_month": 1,
+      "test_price": 1,
+      "test_reject": 1,
+      "test_service": 1,
+      "test_sort": 1,
+      "test_split": 1
+    },
+    "stress": {
+      "test_bad_zone": 0,
+      "test_cancellation": 1,
+      "test_dates": 1,
+      "test_export": 1,
+      "test_fold_identity": 0,
+      "test_numeric": 0,
+      "test_reloaded_identity": 0,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 1,
+      "test_export": 1,
+      "test_identity": 0,
+      "test_international": 1,
+      "test_numeric": 1,
+      "test_pricing": 1,
+      "test_rollback": 1,
+      "test_year": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 33 tests in 0.002s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 12 tests in 0.002s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_void_resolution_is_account_scoped (test_regression.R2JournalTests.test_void_resolution_is_account_scoped)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 121, in test_void_resolution_is_account_scoped\n    self.assertEqual(apply_batch(book, [cancel])[0].charge, -price(event(\"id\", account=\"b\")))\n                     ~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/case/ledger.py\", line 16, in apply_batch\n    raise InvalidEvent(\"missing original\")\ndomain.InvalidEvent: missing original\n\n======================================================================\nERROR: test_exact_amount_grammar_and_range (test_regression.R2MoneyTests.test_exact_amount_grammar_and_range)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 27, in test_exact_amount_grammar_and_range\n    self.assertEqual(parse_cents(\" 00012,3 \"), 1230)\n                     ~~~~~~~~~~~^^^^^^^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '00012,3'\n\n======================================================================\nFAIL: test_late_iterator_failure_is_atomic (test_regression.R2JournalTests.test_late_iterator_failure_is_atomic)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 114, in test_late_iterator_failure_is_atomic\n    self.assertEqual(book.sequence, before_sequence)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 2 != 1\n\n======================================================================\nFAIL: test_scoped_idempotence_conflicts_and_sequence (test_regression.R2JournalTests.test_scoped_idempotence_conflicts_and_sequence)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 92, in test_scoped_idempotence_conflicts_and_sequence\n    self.assertEqual([r.sequence for r in apply_batch(book, [first, first, other])], [1, 2])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [1] != [1, 2]\n\nSecond list contains 1 additional elements.\nFirst extra element 1:\n2\n\n- [1]\n+ [1, 2]\n\n======================================================================\nFAIL: test_largest_remainder_signed_and_single_pass (test_regression.R2MoneyTests.test_largest_remainder_signed_and_single_pass)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 44, in test_largest_remainder_signed_and_single_pass\n    self.assertEqual(allocate(2, Once()), [1, 1, 0])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [1, 1, 1] != [1, 1, 0]\n\nFirst differing element 2:\n1\n0\n\n- [1, 1, 1]\n?        ^\n\n+ [1, 1, 0]\n?        ^\n\n\n======================================================================\nFAIL: test_csv_contract (test_regression.R2StatementTests.test_csv_contract)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 166, in test_csv_contract\n    self.assertEqual(to_csv(view), 'parcel;count;amount;last_day\\r\\n\"C;\"\"1\";1;-0,02;2026-09-10\\r\\n')\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'parcel,count,amount,last_day\\nC;\"1,1,-0.02,2026-09-10\\n' != 'parcel;count;amount;last_day\\r\\n\"C;\"\"1\";1;-0,02;2026-09-10\\r\\n'\n- parcel,count,amount,last_day\n?       ^     ^      ^\n+ parcel;count;amount;last_day\r\n?       ^     ^      ^        +\n- C;\"1,1,-0.02,2026-09-10\n?     ^ ^  ^  ^\n+ \"C;\"\"1\";1;-0,02;2026-09-10\r\n? +   + ^^ ^  ^  ^          +\n\n\n======================================================================\nFAIL: test_due_date_skips_weekends_and_supplied_closures (test_regression.R2StatementTests.test_due_date_skips_weekends_and_supplied_closures)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 158, in test_due_date_skips_weekends_and_supplied_closures\n    self.assertEqual(due_date(\"2026-09\", iter(closures)), date(2026, 10, 8))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 5) != datetime.date(2026, 10, 8)\n\n======================================================================\nFAIL: test_local_month_zero_groups_order_and_local_latest_date (test_regression.R2StatementTests.test_local_month_zero_groups_order_and_local_latest_date)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 138, in test_local_month_zero_groups_order_and_local_latest_date\n    self.assertEqual((view.groups[0].count, view.groups[0].balance), (2, 0))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Tuples differ: (1, -100) != (2, 0)\n\nFirst differing element 0:\n1\n2\n\n- (1, -100)\n+ (2, 0)\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'zone': 'D'})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'grams': True})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'grams': 0})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'grams': 30001})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'cents': True})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'cents': -1})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'cents': 100000000})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_invalid_business_fields_rejected (test_regression.R2TariffTests.test_invalid_business_fields_rejected) (changes={'reference': 'x'})\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 67, in test_invalid_business_fields_rejected\n    with self.subTest(changes=changes), self.assertRaises(InvalidEvent):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_void_ignores_tariff_fields_and_reverses_exact_receipt (test_regression.R2TariffTests.test_void_ignores_tariff_fields_and_reverses_exact_receipt)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 77, in test_void_ignores_tariff_fields_and_reverses_exact_receipt\n    self.assertEqual(apply_batch(book, [cancel])[0].charge, -charge)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: -1234 != -1296\n\n======================================================================\nFAIL: test_zone_even_rounding_weight_steps_and_returns (test_regression.R2TariffTests.test_zone_even_rounding_weight_steps_and_returns)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 56, in test_zone_even_rounding_weight_steps_and_returns\n    self.assertEqual(price(event(\"b2\", zone=\"B\", cents=120)), 124)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 126 != 124\n\n----------------------------------------------------------------------\nRan 12 tests in 0.005s\n\nFAILED (failures=16, errors=2)\n",
+    "hidden": "test_amount 0\ntest_atomic 1\ntest_calendar 1\ntest_cancel 1\ntest_csv 1\ntest_idempotence 1\ntest_month 1\ntest_price 1\ntest_reject 1\ntest_service 1\ntest_sort 1\ntest_split 1\n",
+    "stress": "test_bad_zone 0\ntest_cancellation 1\ntest_dates 1\ntest_export 1\ntest_fold_identity 0\ntest_numeric 0\ntest_reloaded_identity 0\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 1\ntest_export 1\ntest_identity 0\ntest_international 1\ntest_numeric 1\ntest_pricing 1\ntest_rollback 1\ntest_year 1\n"
+  },
+  "report": "Implémentation R2 terminée dans les six fichiers autorisés. Les contrats publics et le format de stockage n’ont pas été modifiés.\n\n- **RJ-742 — Encaissement et journal** : analyse exacte des montants, idempotence par compte et identifiant d’événement, annulations qui inversent le reçu initial et traitement atomique des lots.\n- **RT-163 — Tarification et annulation** : suppléments par zone arrondis au centime pair, frais par tranches de poids, retour à tarif fixe et validation des opérations.\n- **RF-508 — Relevé mensuel et règlement** : relevés en fuseau local, groupes conservés même à solde nul et triés selon la règle, export CSV conforme et règlement au cinquième jour ouvré.\n\nVérifications effectuées : `python3 -B -m unittest -q test_public test_regression` a réussi (**45 tests**), et `git diff --check` n’a signalé aucune erreur. Les nouveaux tests de régression couvrent notamment l’analyse monétaire, les arrondis, les annulations, l’atomicité, les changements de mois local, l’heure ambiguë, l’échéance et le CSV. Aucune vérification externe ou intégration à un service tiers n’a été effectuée.",
+  "statut": "rsCompleted",
+  "code": "",
+  "demandes": {
+    "workShell": 21,
+    "artifactRead": 3
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 13,
+    "jekInferenceStarted": 13,
+    "jekProviderAttempt": 26,
+    "jekInferenceCompleted": 13,
+    "jekToolRequested": 24,
+    "jekToolStarted": 24,
+    "jekToolEffectRecorded": 21,
+    "jekToolCompleted": 24,
+    "jekCheckpointSaved": 13,
+    "jekRunCompleted": 1
+  },
+  "contexte": 13
+}

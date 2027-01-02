@@ -1,0 +1,38 @@
+﻿famille,fichiers,lignes,standard,liaison,communs,canaux_seuls,direct_H3,proposition,contrôle
+façade,1,194,1,0,0,0,0,Vérifier,Conserver un import unique. Documenter les symboles ajoutés par chaque drapeau et ceux qui nécessitent un import distinct.
+adaptation,8,837,1,1,1,0,0,Vérifier,Comparer les suggestions après erreur aux décisions réellement prises lors de la prochaine action. Tester une erreur réparable et une annulation incertaine.
+core,21,12957,20,12,12,0,8,Mesurer,"Séparer la fin de conversation, la réussite de la tâche et le dernier état vérifié. Rejouer les interruptions de transport pendant le plan et en boucle."
+cli,13,2231,0,0,0,10,0,Vérifier,"Contrôler les chemins réseau réels pour la même demande depuis un pseudo-terminal et depuis --prompt, y compris les réponses incomplètes."
+cognition,8,1986,7,6,3,0,0,Mesurer,"Isoler la relecture après observation et la finalisation. Compter les activations, les réponses corrigées et les dépenses avant d'ajouter un profil."
+compat,1,222,0,0,0,0,0,Maintenir,Préserver les constructeurs existants tant que les consommateurs en dépendent. Tester leur équivalence avec les parcours génériques.
+composition,3,581,3,1,1,0,0,Mesurer,Comparer les configurations autorisées via le constructeur et par attachement explicite. Refuser les conflits indépendamment de l'ordre.
+context,34,11549,24,18,18,0,6,Mesurer,"Mesurer la présence des trois bulletins avant la première décision, la place du catalogue, les répétitions et le coût après une modification."
+controls,6,600,4,3,3,2,0,Vérifier,"Rendre visible le périmètre de chaque autorisation, notamment la coexistence d'un mandat Git étroit et d'un shell large."
+delegation,3,655,3,0,0,0,1,Différer,"Comparer le coût de transmission et de consolidation sur une mission réellement divisible, avec un budget parent et des preuves distinctes."
+diagnostics,6,838,0,1,1,0,0,Vérifier,"Rapprocher le graphe, les reçus de transport, la conformité externe et les coûts. Ne pas déduire une activation de la seule présence du module."
+discovery,10,3015,7,7,7,0,0,Mesurer,Vérifier le rang des sources courantes parmi les versions retirées. Distinguer recherche explicite et sources visibles sans recherche.
+docworkers,5,624,0,0,0,0,0,Différer,"Prévoir des fichiers binaires hétérogènes, une panne de conversion et l'isolation du processus. Les documents Markdown ne sollicitent pas ce contrat."
+experimental,6,833,0,0,0,0,0,Différer,Garder l'accès explicite. Exiger une recette séparée de reprise et de consentement avant toute utilisation à distance.
+interface,9,2217,1,0,0,2,0,Vérifier,"Rejouer les mêmes réglages sur terminal, panneau et entrée directe. Vérifier le contrat de diffusion progressive."
+jobs,5,446,0,0,0,0,0,Différer,"Tester reprise de tâche longue après redémarrage, approbation expirée et idempotence. Une mission synchrone ne suffit pas."
+lab,3,727,0,0,0,0,0,Maintenir,Comparer les modèles de coût du laboratoire aux compteurs réels et figer les jeux de validation.
+mcp,2,638,0,0,0,0,0,Différer,Tester un serveur factice séparé et des appels interrompus. Aucune connexion externe requise ici.
+memory,21,5696,4,4,4,0,1,Vérifier,"Séparer la session volatile de l'apprentissage entre missions. Mesurer promotion, révocation et non-contamination avec des tâches inédites."
+mission_trace,4,737,0,0,0,0,0,Vérifier,"Rejouer une trace interrompue hors ligne, comparer les identités d'action et les effets enregistrés, vérifier les occultations."
+normalization,3,339,2,2,2,0,1,Vérifier,Conserver les arguments avant et après normalisation et isoler la validation stricte du format. Contrôler les refus à arguments ambigus.
+optional_tools,10,862,0,0,0,0,0,Gelé,"Maintenir hors façade. Pour une intégration justifiée, examiner un client MCP ou un paquet externe et son contrat d'autorité."
+providers,13,3441,8,8,8,0,3,Mesurer,"Comparer corps préparés et transmis, reçu d'usage, cache et motif de fin. Vérifier la parité des transports natif et compatible sur des réponses fixes."
+workspace,33,7741,14,13,10,0,4,Mesurer,"Identifier la dernière révision vérifiée, y compris après script ou création de fichier. Vérifier les refus d'édition et les préconditions de commande."
+remote,10,2427,0,0,0,0,0,Différer,"Qualifier séparément autorisation de la connexion, choix du fournisseur, coupures et reprise. Aucun contrôle distant pendant cette campagne."
+retrieval,2,330,2,2,2,0,0,Vérifier,"Comparer rappel des sources valides par requête et coût d'indexation sur un corpus qui dépasse la fenêtre, à règle métier inchangée."
+roles,2,230,2,1,1,0,1,Maintenir,Conserver un rôle codeur commun. Vérifier que le changement de fiche ne modifie aucun droit.
+runtime,18,3973,8,8,8,0,2,Mesurer,"Corréler appels, contexte, observation, motifs d'arrêt et budget réservé. Traiter explicitement les effets incertains."
+scheduler,6,1298,0,0,0,0,0,Différer,Éprouver les baux et échéances sur plusieurs processus avec interruption forcée dans une recette dédiée.
+secrets,6,690,0,0,0,0,0,Maintenir,Conserver l'autorité du transport chez l'hôte. Tester les refus de portée avec des identifiants factices hors campagne réelle.
+skills,2,165,1,1,1,0,0,Différer,"Comparer la sélection autonome d'une procédure à une source documentaire équivalente, sans préorienter le modèle."
+state_machine,6,1048,0,0,0,0,0,Différer,Réserver à des procédures répétées avec états vérifiables. Une trajectoire unique ne démontre pas l'intérêt d'une induction.
+storage,4,1929,3,3,3,0,2,Vérifier,Comparer le journal externe strict à la session en mémoire sur arrêt brutal et vérifier l'accès aux pièces volumineuses.
+testing,2,47,0,0,0,0,0,Maintenir,Conserver des réponses programmées pour les contrats et séparer leurs métriques des dépenses réelles.
+tools,22,4466,17,9,7,0,3,Mesurer,"Mesurer les actions demandées, exécutées, refusées et effectivement appliquées. Vérifier quand le shell remplace l'éditeur ancré."
+utils,10,1284,9,7,7,0,1,Vérifier,"Comparer l'estimation des jetons au reçu du fournisseur, par type de message et taille de schéma."
+validation,2,490,2,2,2,0,0,Maintenir,Vérifier les erreurs de forme et les refus sur données contradictoires. L'acceptation JSON ne valide pas les règles métier.

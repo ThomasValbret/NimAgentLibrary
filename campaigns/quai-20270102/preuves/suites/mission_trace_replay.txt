@@ -1,0 +1,14 @@
+
+[Suite] Mission Trace Replay / offline validator
+  [OK] valid debug trace
+  [OK] missing missionId
+  [OK] never executes tools or promotion
+  [OK] rag absent is not treated as evidence
+  [OK] rag explicit true is unsafe
+  [OK] unknown format is unverified
+  [OK] markdown path is unverified
+  [OK] current journal event validates; unknown kind unverified
+  [OK] hostile: promotion without gate / forbidden path / secret
+
+[Suite] Shared token boundary for journal redaction
+  [OK] redacted markers and ordinary task words do not invalidate a journal event

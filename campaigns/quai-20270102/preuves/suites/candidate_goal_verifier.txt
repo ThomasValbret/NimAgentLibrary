@@ -1,0 +1,9 @@
+
+[Suite] Bounded Markdown draft contract
+  [OK] sections must be real, unique, ordered and substantive
+  [OK] host path escapes and missing bounds are refused
+
+[Suite] Candidate goal verifier and independent execution
+  [OK] false completion, actual compilation failure, goal revision, runtime output proof
+  [OK] false document completion, missing section, governed repair and independent review
+  [OK] mutation on a rejected projection is unavailable, not a repair trigger

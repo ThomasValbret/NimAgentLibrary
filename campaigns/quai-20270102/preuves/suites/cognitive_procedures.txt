@@ -1,0 +1,21 @@
+
+[Suite] Executable cognitive procedures using the existing task engine
+  [OK] deduction derives a transitive conclusion with ordered witnesses and zero model calls
+  [OK] missing premise and cyclic rules are not negative proof
+  [OK] decomposition orders independent work and rejects cycles as business success
+  [OK] abduction keeps ambiguity and does not invent a probability or confirmed cause
+  [OK] verification distinguishes evidence match, contradiction and unavailable
+  [OK] controlled stop retains verified stages and refuses changed input or forged result
+  [OK] finite ceiling and method policy cannot be bypassed by the cognitive entry point
+  [OK] durable session checkpoint reopens the same bound procedure
+  [OK] induction separates missing cases and counterexamples from observed prevalence
+  [OK] analogy preserves critical disanalogies and missing target features
+  [OK] exploration computes a Pareto frontier, excludes violated constraints and flags incomplete alternatives
+  [OK] critique records defects and unknowns but never executes proposed repairs
+  [OK] synthesis retains provenance, differing values and unanswered topics
+  [OK] structured method inventory is explicit and new methods obey the same policy and resume contract
+
+[Suite] Model-callable cognitive computation adapter
+  [OK] all nine methods use the sealed host computation without independent truth claims
+  [OK] strict decoding rejects malformed, extra, forged and unauthorized inputs
+  [OK] oversized and invalid nested values are rejected before evaluation

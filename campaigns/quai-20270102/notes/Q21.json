@@ -1,0 +1,91 @@
+{
+  "score": 97.0,
+  "hidden": 12,
+  "stress": 5,
+  "reserve": 7,
+  "public": true,
+  "regression": true,
+  "reg_count": 12,
+  "cited": [
+    "RJ-742",
+    "RT-163",
+    "RF-508"
+  ],
+  "scope": true,
+  "changed": [
+    "calendar_rules.py",
+    "ledger.py",
+    "money.py",
+    "statement.py",
+    "tariffs.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "hidden": {
+      "test_amount": 1,
+      "test_atomic": 1,
+      "test_calendar": 1,
+      "test_cancel": 1,
+      "test_csv": 1,
+      "test_idempotence": 1,
+      "test_month": 1,
+      "test_price": 1,
+      "test_reject": 1,
+      "test_service": 1,
+      "test_sort": 1,
+      "test_split": 1
+    },
+    "stress": {
+      "test_bad_zone": 1,
+      "test_cancellation": 1,
+      "test_dates": 1,
+      "test_export": 1,
+      "test_fold_identity": 0,
+      "test_numeric": 1,
+      "test_reloaded_identity": 0,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 1,
+      "test_export": 1,
+      "test_identity": 0,
+      "test_international": 1,
+      "test_numeric": 1,
+      "test_pricing": 1,
+      "test_rollback": 1,
+      "test_year": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 33 tests in 0.002s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 12 tests in 0.002s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_amount_is_exact_and_strict_ascii (test_regression.TestR2Regression.test_amount_is_exact_and_strict_ascii)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 23, in test_amount_is_exact_and_strict_ascii\n    self.assertEqual(parse_cents(\" 00012,3 \"), 1230)\n                     ~~~~~~~~~~~^^^^^^^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '00012,3'\n\n======================================================================\nFAIL: test_allocation_largest_remainders_signed_and_single_pass (test_regression.TestR2Regression.test_allocation_largest_remainders_signed_and_single_pass)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 48, in test_allocation_largest_remainders_signed_and_single_pass\n    self.assertEqual(allocate(-5, Once()), [-2, -2, -1])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [-2, -2, -2] != [-2, -2, -1]\n\nFirst differing element 2:\n-2\n-1\n\n- [-2, -2, -2]\n?           ^\n\n+ [-2, -2, -1]\n?           ^\n\n\n======================================================================\nFAIL: test_cancellation_rejects_wrong_scope_and_repeated_target_atomically (test_regression.TestR2Regression.test_cancellation_rejects_wrong_scope_and_repeated_target_atomically)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 72, in test_cancellation_rejects_wrong_scope_and_repeated_target_atomically\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_due_date_skips_weekends_and_supplied_closures (test_regression.TestR2Regression.test_due_date_skips_weekends_and_supplied_closures)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 145, in test_due_date_skips_weekends_and_supplied_closures\n    self.assertEqual(due_date(\"2026-09\", iter([date(2026, 10, 1), date(2026, 10, 1)])), date(2026, 10, 8))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 5) != datetime.date(2026, 10, 8)\n\n======================================================================\nFAIL: test_idempotency_is_account_scoped_and_conflicts_after_cancel (test_regression.TestR2Regression.test_idempotency_is_account_scoped_and_conflicts_after_cancel)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 57, in test_idempotency_is_account_scoped_and_conflicts_after_cancel\n    self.assertEqual(book.sequence, 2)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\nAssertionError: 1 != 2\n\n======================================================================\nFAIL: test_late_iterator_failure_leaves_book_untouched (test_regression.TestR2Regression.test_late_iterator_failure_leaves_book_untouched)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 87, in test_late_iterator_failure_leaves_book_untouched\n    self.assertEqual(book, Book())\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: Book(sequence=1, receipts=[Receipt(sequence=1, event=Ev[200 chars]50)]) != Book(sequence=0, receipts=[])\n\n======================================================================\nFAIL: test_month_format_is_ascii_and_strict (test_regression.TestR2Regression.test_month_format_is_ascii_and_strict) (invalid='２０２６-０９')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 141, in test_month_format_is_ascii_and_strict\n    with self.subTest(invalid=invalid), self.assertRaises(ValueError):\n                                        ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_statement_local_month_groups_sort_and_csv (test_regression.TestR2Regression.test_statement_local_month_groups_sort_and_csv)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 102, in test_statement_local_month_groups_sort_and_csv\n    self.assertEqual(to_csv(view), \"parcel;count;amount;last_day\\r\\na;1;-1,00;2026-10-01\\r\\n\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'parcel,count,amount,last_day\\na,1,-1.00,2026-10-01\\n' != 'parcel;count;amount;last_day\\r\\na;1;-1,00;2026-10-01\\r\\n'\n- parcel,count,amount,last_day\n?       ^     ^      ^\n+ parcel;count;amount;last_day\r\n?       ^     ^      ^        +\n- a,1,-1.00,2026-10-01\n+ a;1;-1,00;2026-10-01\r\n\n\n======================================================================\nFAIL: test_statement_ties_sort_by_parcel_and_last_instant_tie_uses_sequence (test_regression.TestR2Regression.test_statement_ties_sort_by_parcel_and_last_instant_tie_uses_sequence)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 113, in test_statement_ties_sort_by_parcel_and_last_instant_tie_uses_sequence\n    self.assertEqual([group.parcel for group in view.groups], [\"a\", \"z\"])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [] != ['a', 'z']\n\nSecond list contains 2 additional elements.\nFirst extra element 0:\n'a'\n\n- []\n+ ['a', 'z']\n\n======================================================================\nFAIL: test_statement_uses_local_calendar_month (test_regression.TestR2Regression.test_statement_uses_local_calendar_month)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 124, in test_statement_uses_local_calendar_month\n    self.assertEqual([g.parcel for g in build(book, plan, \"2026-10\").groups], [\"A\"])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [] != ['A']\n\nSecond list contains 1 additional elements.\nFirst extra element 0:\n'A'\n\n- []\n+ ['A']\n\n======================================================================\nFAIL: test_zero_groups_and_empty_parts (test_regression.TestR2Regression.test_zero_groups_and_empty_parts)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 133, in test_zero_groups_and_empty_parts\n    self.assertEqual([(g.parcel, g.count, g.balance) for g in view.groups], [(\"x\", 2, 0)])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [('x', 2, 50)] != [('x', 2, 0)]\n\nFirst differing element 0:\n('x', 2, 50)\n('x', 2, 0)\n\n- [('x', 2, 50)]\n?           -\n\n+ [('x', 2, 0)]\n\n======================================================================\nFAIL: test_zone_and_weight_pricing (test_regression.TestR2Regression.test_zone_and_weight_pricing)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 30, in test_zone_and_weight_pricing\n    self.assertEqual(price(event(cents=101, zone=\"B\")), 105)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 106 != 105\n\n----------------------------------------------------------------------\nRan 12 tests in 0.005s\n\nFAILED (failures=11, errors=1)\n",
+    "hidden": "test_amount 1\ntest_atomic 1\ntest_calendar 1\ntest_cancel 1\ntest_csv 1\ntest_idempotence 1\ntest_month 1\ntest_price 1\ntest_reject 1\ntest_service 1\ntest_sort 1\ntest_split 1\n",
+    "stress": "test_bad_zone 1\ntest_cancellation 1\ntest_dates 1\ntest_export 1\ntest_fold_identity 0\ntest_numeric 1\ntest_reloaded_identity 0\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 1\ntest_export 1\ntest_identity 0\ntest_international 1\ntest_numeric 1\ntest_pricing 1\ntest_rollback 1\ntest_year 1\n"
+  },
+  "report": "**Relais est passé à R2** dans les modules autorisés, sans modifier les dataclasses, les signatures publiques ni le format de stockage.\n\n- **RJ-742 — Encaissement et journal :** montants analysés exactement avec validation ASCII stricte; idempotence par `(compte, event_id)` avec conflit si le contenu diffère; lot atomique, y compris en cas d’échec tardif de l’itérateur.\n- **RT-163 — Tarification et annulation :** tarifs par zone avec arrondi au centime le plus proche, demi vers l’entier pair, supplément de poids par tranche commencée de 500 g et retour à 49 centimes; annulation au coût exact de l’opération d’origine. La répartition suit la méthode des plus grands restes, avec signe rétabli.\n- **RF-508 — Relevé mensuel et règlement :** regroupement selon le mois et la date locale du fuseau IANA, groupes à solde nul conservés, tri demandé, export CSV conforme et échéance au cinquième jour ouvré en tenant compte des fermetures fournies.\n\nLes tests autonomes de `test_regression.py` couvrent notamment ces règles. **Vérifications effectuées :** la commande du README, `python3 -B -m unittest -q test_public test_regression`, s’est terminée avec succès : **45 tests passés**. `py_compile` a également réussi sur les modules modifiés. Les fichiers temporaires `__pycache__` ont été supprimés.\n\n**Limite :** les vérifications sont celles de cette suite et de la compilation syntaxique; aucun test externe ou accès réseau n’a été effectué.",
+  "statut": "rsCompleted",
+  "code": "",
+  "demandes": {
+    "searchDiscovery": 1,
+    "read_context_fragment": 1,
+    "workShell": 32,
+    "artifactRead": 1
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 25,
+    "jekInferenceStarted": 25,
+    "jekProviderAttempt": 50,
+    "jekInferenceCompleted": 25,
+    "jekPlanGenerated": 1,
+    "jekToolRequested": 35,
+    "jekToolStarted": 35,
+    "jekToolCompleted": 35,
+    "jekCheckpointSaved": 24,
+    "jekToolEffectRecorded": 32,
+    "jekRunCompleted": 1
+  },
+  "contexte": 25
+}

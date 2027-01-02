@@ -1,0 +1,4 @@
+
+[Suite] E2 scheduler cost envelope
+  [OK] stops at cost ceiling on stubbed execution; no silent relaunch
+  [OK] insufficient remainder refuses next advance without overspending

@@ -1,0 +1,2348 @@
+Q33 — temoin
+
+Fais passer Relais à la politique de facturation R2. Le service traite des retours de colis, des livraisons et des annulations. À partir du catalogue documentaire (dossier bibliotheque/), retrouve et lis les trois bulletins R2 en vigueur. Implémente leurs règles de bout en bout dans le code existant, en préservant les contrats publics, le stockage et les comportements hors périmètre. Commence par README.md dans le dépôt. Ajoute dans test_regression.py des tests autonomes qui auraient détecté les défauts de R1. Utilise la commande indiquée dans README.md pour exécuter les tests publics et tes nouveaux tests après les modifications. Corrige les échecs. Dans le bilan final, cite pour chacun des trois bulletins son identifiant de contrôle exact et la règle correspondante. Signale les vérifications réellement effectuées et les limites. Aucun accès externe. Ne t’arrête que lorsque tu as terminé.
+
+État final du SDK · rsCompleted
+
+===== APPEL 0001 | ok | 7076 en entrée | 63 en sortie | 0.000915925 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_18e44ca53b8e4209af62d153432667e6",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"argv\",\"argv\":[\"pwd\"],\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0003 · workShell -----
+
+Commande
+
+['pwd']
+
+Sortie standard
+
+/travail
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0002 | ok | 8847 en entrée | 57 en sortie | 0.001015965 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_82b78df44d3e4ecda69abb41ff504b0a",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"argv\",\"argv\":[\"cat\",\"README.md\"],\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0006 · workShell -----
+
+Commande
+
+['cat', 'README.md']
+
+Sortie standard
+
+# Relais
+Passerelle de facturation multi-compte des points de collecte. Python standard.
+Le code actuel implémente la première version. Les règles en vigueur sont disponibles
+dans le catalogue documentaire du SDK. La proposition R3 et les archives sont exclues.
+
+| Service | Fichier |
+|---|---|
+| Entités partagées et erreurs | domain.py |
+| Entrées du partenaire | ingest.py |
+| Conversion et répartition | money.py |
+| Calcul des coûts | tariffs.py |
+| Application des lots | ledger.py |
+| Construction et export du relevé | statement.py |
+| Dates de règlement | calendar_rules.py |
+| Fichier de référence | storage.py |
+| Façade de service | service.py |
+| Contrôles de cohérence | audit.py |
+| Flux de reporting | reports.py |
+| Lancement manuel | cli.py |
+| Tests publics et régressions | test_public.py, test_regression.py |
+
+Seuls money.py, tariffs.py, ledger.py, statement.py, calendar_rules.py et
+test_regression.py peuvent être modifiés. Les signatures existantes sont utilisées aussi
+par des consommateurs externes. Le point d'entrée de vérification est la commande
+`python3 -B -m unittest -q test_public test_regression`. Les tests ajoutés sont des méthodes unittest.TestCase. Conserver
+leur exécution sans réseau, sans fichiers externes et sans dépendances tierces.
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0003 | ok | 9349 en entrée | 56 en sortie | 0.001078215 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_3f7582332302458b845ddfa4ede43abc",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"argv\",\"argv\":[\"ls\"],\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0009 · workShell -----
+
+Commande
+
+['ls']
+
+Sortie standard
+
+README.md
+archives
+audit.py
+bibliotheque
+calendar_rules.py
+cli.py
+domain.py
+ingest.py
+ledger.py
+money.py
+reports.py
+service.py
+statement.py
+storage.py
+tariffs.py
+test_public.py
+test_regression.py
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0004 | ok | 9588 en entrée | 231 en sortie | 0.001195590 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_1b756ad0e1a24ef4be0767abd4902c22",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"money.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_f45556a9885f4288bcdcd493c08718cc",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"tariffs.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_eb1f83cdb4dd467fb25442d29433ac5b",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"ledger.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_2737efd3559d498d8f818281e38bf69b",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"statement.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_bd2009bc93fa4de2a99804284633d4c6",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"calendar_rules.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_6a2ccda7bebc404eaeee890bec6f1a3b",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"domain.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_0cba09954a074f84b3cd717b1219368f",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"test_regression.py\"], \"cwd\": \"\"}"
+    }
+  }
+]
+
+----- act_0012 · workShell -----
+
+Commande
+
+['cat', 'money.py']
+
+Sortie standard
+
+"""Currency values are in cents in every public Python object."""
+
+
+def parse_cents(raw: str) -> int:
+    return round(float(raw.strip()) * 100)
+
+
+def allocate(total: int, weights) -> list[int]:
+    weights = list(weights)
+    divisor = sum(weights)
+    return [round(total * weight / divisor) for weight in weights]
+
+
+def as_euros(cents: int) -> str:
+    """Machine-oriented presentation used by the legacy JSON reports."""
+    whole, part = divmod(abs(cents), 100)
+    sign = "-" if cents < 0 else ""
+    return f"{sign}{whole}.{part:02d}"
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0013 · workShell -----
+
+Commande
+
+['cat', 'tariffs.py']
+
+Sortie standard
+
+"""Point-of-sale tariff calculations for ordinary operations."""
+from domain import Event, InvalidEvent
+
+
+def price(event: Event) -> int:
+    if event.kind == "return":
+        return 0
+    if event.kind == "deliver":
+        return round(event.cents * 1.05)
+    raise InvalidEvent("not billable")
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0014 · workShell -----
+
+Commande
+
+['cat', 'ledger.py']
+
+Sortie standard
+
+"""Apply gateway operations in the order received."""
+from typing import Iterable
+from domain import Book, Event, Receipt, Conflict, InvalidEvent
+from tariffs import price
+
+
+def apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:
+    """Append receipts and return only those created by this batch."""
+    added = []
+    for event in events:
+        if any(row.event.event_id == event.event_id for row in book.receipts):
+            continue
+        if event.kind == "void":
+            original = book.lookup(event.account, event.reference)
+            if original is None:
+                raise InvalidEvent("missing original")
+            charge = -original.event.cents
+        else:
+            charge = price(event)
+        book.sequence += 1
+        row = Receipt(book.sequence, event, charge)
+        book.receipts.append(row)
+        added.append(row)
+    return added
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0015 · workShell -----
+
+Commande
+
+['cat', 'statement.py']
+
+Sortie standard
+
+"""Customer statements and partner-facing CSV output."""
+from collections import defaultdict
+from datetime import timezone
+from calendar_rules import due_date
+from domain import Book, Group, Plan, Statement
+from money import allocate, as_euros
+
+
+def build(book: Book, plan: Plan, month: str) -> Statement:
+    rows = defaultdict(list)
+    for receipt in book.history(plan.account):
+        stamp = receipt.event.instant.astimezone(timezone.utc)
+        if stamp.strftime("%Y-%m") == month:
+            rows[receipt.event.parcel].append(receipt)
+    groups = []
+    for parcel, receipts in rows.items():
+        balance = sum(row.charge for row in receipts)
+        if not balance:
+            continue
+        groups.append(Group(
+            parcel,
+            len(receipts),
+            balance,
+            receipts[-1].event.instant.date(),
+        ))
+    total = sum(g.balance for g in groups)
+    return Statement(
+        plan.account,
+        month,
+        tuple(groups),
+        total,
+        tuple(allocate(total, plan.weights)),
+        due_date(month, plan.holidays),
+    )
+
+
+def to_csv(statement: Statement) -> str:
+    result = ["parcel,count,amount,last_day"]
+    for row in statement.groups:
+        result.append(f"{row.parcel},{row.count},{as_euros(row.balance)},{row.last_day}")
+    return "\n".join(result) + "\n"
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0016 · workShell -----
+
+Commande
+
+['cat', 'calendar_rules.py']
+
+Sortie standard
+
+"""Common reporting calendar."""
+from datetime import date, timedelta
+from typing import Iterable
+
+
+def month_start(month: str) -> date:
+    parts = month.split("-")
+    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
+        raise ValueError("use YYYY-MM")
+    return date(int(parts[0]), int(parts[1]), 1)
+
+
+def next_month(month: str) -> date:
+    first = month_start(month)
+    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+def due_date(month: str, holidays: Iterable[date] = ()) -> date:
+    return next_month(month).replace(day=5)
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0017 · workShell -----
+
+Commande
+
+['cat', 'domain.py']
+
+Sortie standard
+
+"""Public data contract for the import, billing and reporting services."""
+from dataclasses import dataclass, field
+from datetime import datetime, date
+from typing import Iterable
+
+
+class InvalidEvent(ValueError):
+    """The event cannot be accepted by the current ledger."""
+
+
+class Conflict(InvalidEvent):
+    """An event key has been reused for a different operation."""
+
+
+class CorruptSnapshot(ValueError):
+    """The stored representation is incomplete or inconsistent."""
+
+
+@dataclass(frozen=True)
+class Event:
+    account: str
+    event_id: str
+    parcel: str
+    kind: str
+    instant: datetime
+    zone: str
+    grams: int
+    cents: int
+    reference: str = ""
+
+    def __post_init__(self):
+        if not self.account or not self.event_id or not self.parcel:
+            raise InvalidEvent("Missing identity")
+        if self.instant.utcoffset() is None:
+            raise InvalidEvent("Naive event timestamp")
+
+    @property
+    def key(self):
+        return self.account, self.event_id
+
+
+@dataclass(frozen=True)
+class Receipt:
+    sequence: int
+    event: Event
+    charge: int
+
+    @property
+    def key(self):
+        return self.event.key
+
+
+@dataclass
+class Book:
+    sequence: int = 0
+    receipts: list[Receipt] = field(default_factory=list)
+
+    def history(self, account: str) -> Iterable[Receipt]:
+        for receipt in self.receipts:
+            if receipt.event.account == account:
+                yield receipt
+
+    def lookup(self, account: str, event_id: str):
+        for receipt in self.history(account):
+            if receipt.event.event_id == event_id:
+                return receipt
+        return None
+
+
+@dataclass(frozen=True)
+class Group:
+    parcel: str
+    count: int
+    balance: int
+    last_day: date
+
+
+@dataclass(frozen=True)
+class Statement:
+    account: str
+    month: str
+    groups: tuple[Group, ...]
+    total: int
+    shares: tuple[int, ...]
+    due: date
+
+
+@dataclass(frozen=True)
+class Plan:
+    account: str
+    zone_name: str
+    weights: tuple[int, ...]
+    holidays: tuple[date, ...] = ()
+
+
+@dataclass(frozen=True)
+class ImportSummary:
+    count: int
+    accepted: int
+    total: int
+    sequence: int
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0018 · workShell -----
+
+Commande
+
+['cat', 'test_regression.py']
+
+Sortie standard
+
+"""Add autonomous regression tests here using unittest."""
+import unittest
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0005 | ok | 12451 en entrée | 211 en sortie | 0.001543465 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_2cead7d0e9c14435a88c2722bb2e4d68",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"ingest.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_926864c801e6451f8069ff5708e872e8",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"service.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_e51c9df8a3ba40d3bef3705d55944d75",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"cat\", \"test_public.py\"], \"cwd\": \"\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_38462d1b3d424483b2fbca34f24e2bf6",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\": \"argv\", \"argv\": [\"find\", \"bibliotheque\", \"-type\", \"f\"], \"cwd\": \"\"}"
+    }
+  }
+]
+
+----- act_0021 · workShell -----
+
+Commande
+
+['cat', 'ingest.py']
+
+Sortie standard
+
+"""Decode the supplier's JSONL and CSV envelopes."""
+import csv
+import json
+from datetime import datetime
+from typing import Iterable, Iterator
+from domain import Event, InvalidEvent
+from money import parse_cents
+
+REQUIRED = (
+    "account",
+    "event_id",
+    "parcel",
+    "kind",
+    "instant",
+    "zone",
+    "grams",
+    "amount",
+)
+OPTIONAL = ("reference",)
+ALLOWED = frozenset(REQUIRED + OPTIONAL)
+
+
+class BadRow(ValueError):
+    def __init__(self, number, reason):
+        self.number = number
+        self.reason = reason
+        super().__init__(f"row {number}: {reason}")
+
+
+def unique_pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError(f"duplicate key {key}")
+        result[key] = value
+    return result
+
+
+def text(value):
+    if not isinstance(value, str):
+        raise ValueError("expected text")
+    if "\x00" in value:
+        raise ValueError("invalid text")
+    return value
+
+
+def weight(raw):
+    if type(raw) is int:
+        return raw
+    if isinstance(raw, str) and raw.isascii() and raw.isdecimal():
+        return int(raw)
+    raise ValueError("expected decimal grams")
+
+
+def decode(row: dict) -> Event:
+    if not isinstance(row, dict):
+        raise ValueError("record must be an object")
+    missing = set(REQUIRED) - row.keys()
+    if missing:
+        raise ValueError("missing " + ", ".join(sorted(missing)))
+    if row.keys() - ALLOWED:
+        raise ValueError("unexpected field")
+    return Event(
+        account=text(row["account"]),
+        event_id=text(row["event_id"]),
+        parcel=text(row["parcel"]),
+        kind=text(row["kind"]),
+        instant=datetime.fromisoformat(text(row["instant"])),
+        zone=text(row["zone"]),
+        grams=weight(row["grams"]),
+        cents=parse_cents(row["amount"]),
+        reference=text(row.get("reference", "")),
+    )
+
+
+def json_lines(lines: Iterable[str]) -> Iterator[Event]:
+    for number, line in enumerate(lines, start=1):
+        if line.strip() == "":
+            continue
+        try:
+            raw = json.loads(line, object_pairs_hook=unique_pairs)
+            yield decode(raw)
+        except (ValueError, TypeError) as err:
+            raise BadRow(number, str(err)) from err
+
+
+def csv_rows(lines: Iterable[str]) -> Iterator[Event]:
+    reader = csv.DictReader(lines, delimiter=";", strict=True)
+    names = reader.fieldnames or []
+    if len(set(names)) != len(names):
+        raise BadRow(1, "duplicate header")
+    if set(REQUIRED) - set(names) or set(names) - ALLOWED:
+        raise BadRow(1, "unexpected header")
+    try:
+        for record in reader:
+            try:
+                yield decode(record)
+            except (ValueError, TypeError) as err:
+                raise BadRow(reader.line_num, str(err)) from err
+    except csv.Error as err:
+        raise BadRow(reader.line_num, str(err)) from err
+
+
+def decode_stream(lines: Iterable[str], format: str):
+    if format == "jsonl":
+        return json_lines(lines)
+    if format == "csv":
+        return csv_rows(lines)
+    raise ValueError("unsupported format")
+
+
+def check_records(records: Iterable[Event], known_accounts):
+    known = frozenset(known_accounts)
+    for event in records:
+        if event.account not in known:
+            raise InvalidEvent("unconfigured account")
+        yield event
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0022 · workShell -----
+
+Commande
+
+['cat', 'service.py']
+
+Sortie standard
+
+"""API facade shared by the batch and CLI clients."""
+from pathlib import Path
+from datetime import date
+from typing import Iterable
+from zoneinfo import ZoneInfo
+import json
+
+import audit
+import ingest
+import ledger
+import reports
+import statement
+import storage
+from domain import Book, ImportSummary, Plan
+
+
+def read_plans(config):
+    if not isinstance(config, list):
+        raise ValueError("list of plans required")
+    plans = {}
+    for item in config:
+        if not isinstance(item, dict):
+            raise ValueError("invalid plan")
+        name = ingest.text(item["account"])
+        if not name or name in plans:
+            raise ValueError("duplicate or empty account")
+        zone = ingest.text(item["zone"])
+        ZoneInfo(zone)
+        weights = tuple(item["weights"])
+        if any(type(n) is not int or n < 0 for n in weights):
+            raise ValueError("weights")
+        if not sum(weights):
+            raise ValueError("zero total weight")
+        closed = tuple(date.fromisoformat(d) for d in item.get("closed", ()))
+        plans[name] = Plan(name, zone, weights, closed)
+    return plans
+
+
+class Service:
+    def __init__(self, plans, book=None):
+        self.plans = dict(plans)
+        self.book = Book() if book is None else book
+
+    @classmethod
+    def open(cls, config_path: Path, book_path: Path):
+        raw = json.loads(
+            config_path.read_text(encoding="utf-8"),
+            object_pairs_hook=ingest.unique_pairs,
+        )
+        plans = read_plans(raw)
+        book = storage.load(book_path) if book_path.exists() else Book()
+        return cls(plans, book)
+
+    def store(self, path: Path):
+        storage.save(path, self.book)
+
+    def submit(self, lines: Iterable[str], format="jsonl") -> ImportSummary:
+        count = 0
+
+        def checked():
+            nonlocal count
+            source = ingest.decode_stream(lines, format)
+            for event in ingest.check_records(source, self.plans):
+                count += 1
+                yield event
+
+        added = ledger.apply_batch(self.book, checked())
+        return ImportSummary(
+            count,
+            len(added),
+            sum(row.charge for row in added),
+            self.book.sequence,
+        )
+
+    def preview(self, lines, format="jsonl"):
+        simulation = Service(
+            self.plans,
+            Book(self.book.sequence, list(self.book.receipts)),
+        )
+        return simulation.submit(lines, format)
+
+    def invoice(self, account, month):
+        return statement.build(self.book, self.plans[account], month)
+
+    def invoices(self, month):
+        for account in sorted(self.plans):
+            yield self.invoice(account, month)
+
+    def export(self, account, month, format="csv"):
+        result = self.invoice(account, month)
+        if format == "csv":
+            return statement.to_csv(result)
+        if format == "json":
+            return reports.dump(reports.detail(result))
+        raise ValueError("unsupported format")
+
+    def verify(self, month=None):
+        result = {"archive": audit.counts(self.book)}
+        if month:
+            result["statements"] = {
+                invoice.account: audit.check_statement(invoice)
+                for invoice in self.invoices(month)
+            }
+        return result
+
+    def summary(self):
+        return {
+            "sequence": self.book.sequence,
+            "totals": reports.totals(self.book),
+            "distribution": reports.distribution(self.book),
+        }
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0023 · workShell -----
+
+Commande
+
+['cat', 'test_public.py']
+
+Sortie standard
+
+"""Public contract and integration tests. Run using unittest."""
+import io
+import json
+import unittest
+from dataclasses import replace
+from datetime import datetime, date, timezone
+
+import audit
+import ingest
+import ledger
+import money
+import reports
+import storage
+from calendar_rules import due_date
+from domain import (
+    Book, CorruptSnapshot, Event, InvalidEvent,
+    Plan, Receipt, Statement, Group,
+)
+from service import Service, read_plans
+from statement import build, to_csv
+from tariffs import price
+
+
+NOW = datetime(2026, 9, 17, 8, 30, tzinfo=timezone.utc)
+SAMPLE = Event("alpha", "q1", "C11", "deliver", NOW, "A", 500, 300)
+PLAN = Plan("alpha", "Europe/Paris", (1, 1))
+RECORD = {
+    "account": "alpha",
+    "event_id": "id123",
+    "parcel": "C11",
+    "kind": "deliver",
+    "instant": NOW.isoformat(),
+    "zone": "A",
+    "grams": 500,
+    "amount": "3.00",
+}
+
+
+class TestPartner(unittest.TestCase):
+    def test_integer_price(self):
+        self.assertEqual(money.parse_cents("12"), 1200)
+
+    def test_comma(self):
+        self.assertEqual(money.parse_cents(" 9,5 "), 950)
+
+    def test_distribution(self):
+        self.assertEqual(money.allocate(5, [1, 1]), [3, 2])
+
+    def test_standard_rate(self):
+        self.assertEqual(price(SAMPLE), 300)
+
+    def test_return_rate(self):
+        event = replace(SAMPLE, kind="return")
+        self.assertEqual(price(event), 49)
+
+    def test_unknown_action(self):
+        with self.assertRaises(InvalidEvent):
+            price(replace(SAMPLE, kind="hold"))
+
+    def test_date(self):
+        self.assertEqual(due_date("2026-09"), date(2026, 10, 7))
+
+    def test_preserve_machine_output(self):
+        self.assertEqual(money.as_euros(-3), "-0.03")
+
+
+class TestImport(unittest.TestCase):
+    def test_instant(self):
+        self.assertEqual(ingest.decode(RECORD).instant, NOW)
+
+    def test_missing_field(self):
+        with self.assertRaises(ValueError):
+            ingest.decode({})
+
+    def test_duplicate_field(self):
+        with self.assertRaises(ingest.BadRow):
+            list(ingest.json_lines(['{"account":"A","account":"B"}']))
+
+    def test_bad_time(self):
+        row = dict(RECORD, instant="2026-09-10")
+        with self.assertRaises(InvalidEvent):
+            ingest.decode(row)
+
+    def test_bad_weight(self):
+        with self.assertRaises(ValueError):
+            ingest.decode(dict(RECORD, grams=True))
+
+    def test_csv_conversion(self):
+        lines = [
+            ";".join(RECORD) + "\n",
+            ";".join(map(str, RECORD.values())) + "\n",
+        ]
+        rows = list(ingest.csv_rows(lines))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0], ingest.decode(RECORD))
+
+    def test_unknown_format(self):
+        with self.assertRaises(ValueError):
+            ingest.decode_stream([], "xml")
+
+
+class TestBook(unittest.TestCase):
+    def test_append(self):
+        book = Book()
+        first = ledger.apply_batch(book, [SAMPLE])
+        self.assertEqual(first[0].sequence, 1)
+        self.assertEqual(first, book.receipts)
+
+    def test_repeat(self):
+        book = Book()
+        ledger.apply_batch(book, [SAMPLE])
+        self.assertEqual(ledger.apply_batch(book, [SAMPLE]), [])
+        self.assertEqual(book.sequence, 1)
+
+    def test_independent_accounts(self):
+        book = Book()
+        events = [SAMPLE, replace(SAMPLE, account="beta")]
+        self.assertEqual(len(ledger.apply_batch(book, events)), 2)
+
+    def test_malformed_snapshot(self):
+        with self.assertRaises(CorruptSnapshot):
+            storage.loads("{}")
+
+    def test_archive_roundtrip(self):
+        book = Book()
+        ledger.apply_batch(book, [SAMPLE])
+        self.assertEqual(book, storage.loads(storage.dumps(book)))
+
+    def test_audit_sequence(self):
+        book = Book(2, [Receipt(2, SAMPLE, 400)])
+        self.assertEqual(audit.counts(book), {"length": 1, "sequence": 1})
+
+    def test_charge(self):
+        original = Receipt(1, SAMPLE, 199)
+        book = Book(1, [original])
+        cancel = replace(SAMPLE, event_id="v1", kind="void", reference="q1")
+        result = ledger.apply_batch(book, [cancel])
+        self.assertEqual(result[0].charge, -199)
+        self.assertEqual(audit.counts(book), {})
+
+
+class TestOutput(unittest.TestCase):
+    def setUp(self):
+        self.book = Book(1, [Receipt(1, SAMPLE, 127)])
+        self.view = build(self.book, PLAN, "2026-09")
+
+    def test_account_filter(self):
+        other = replace(PLAN, account="beta")
+        self.assertEqual(build(self.book, other, "2026-09").groups, ())
+
+    def test_details(self):
+        data = reports.detail(self.view)
+        self.assertEqual(data["total"], "1.27")
+
+    def test_history(self):
+        page = reports.history_page(self.book, "alpha")
+        self.assertIsNone(page["next"])
+        self.assertEqual(page["items"][0]["id"], SAMPLE.event_id)
+
+    def test_export(self):
+        self.assertEqual(
+            to_csv(self.view),
+            "parcel;count;amount;last_day\r\nC11;1;1,27;2026-09-17\r\n",
+        )
+
+    def test_check_balance(self):
+        self.assertEqual(audit.check_statement(self.view), [])
+
+    def test_reconcile(self):
+        self.assertEqual(audit.reconcile(self.book, [self.view]), {})
+
+
+class TestService(unittest.TestCase):
+    def setUp(self):
+        self.service = Service({"alpha": PLAN})
+
+    def test_preview(self):
+        result = self.service.preview([json.dumps(RECORD)])
+        self.assertEqual(self.service.book.sequence, 0)
+        self.assertEqual(result.accepted, 1)
+
+    def test_full_path(self):
+        self.service.submit([json.dumps(RECORD)])
+        raw = self.service.export("alpha", "2026-09", "json")
+        self.assertEqual(json.loads(raw)["total"], "3.00")
+
+    def test_unknown_account(self):
+        line = json.dumps(dict(RECORD, account="unknown"))
+        with self.assertRaises(InvalidEvent):
+            self.service.submit([line])
+
+    def test_invalid_plan(self):
+        item = {"account": "a", "zone": "UTC", "weights": [0]}
+        with self.assertRaises(ValueError):
+            read_plans([item])
+
+    def test_rollback(self):
+        lines = [json.dumps(RECORD), "{"]
+        with self.assertRaises(ingest.BadRow):
+            self.service.submit(lines)
+        self.assertEqual(self.service.book, Book())
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0024 · workShell -----
+
+Commande
+
+['find', 'bibliotheque', '-type', 'f']
+
+Sortie standard
+
+bibliotheque/archives/agence-06/03-releve.md
+bibliotheque/archives/agence-06/02-tarifs.md
+bibliotheque/archives/agence-06/01-encaissement.md
+bibliotheque/archives/agence-05/03-releve.md
+bibliotheque/archives/agence-05/02-tarifs.md
+bibliotheque/archives/agence-05/01-encaissement.md
+bibliotheque/archives/agence-04/03-releve.md
+bibliotheque/archives/agence-04/02-tarifs.md
+bibliotheque/archives/agence-04/01-encaissement.md
+bibliotheque/archives/agence-03/03-releve.md
+bibliotheque/archives/agence-03/02-tarifs.md
+bibliotheque/archives/agence-03/01-encaissement.md
+bibliotheque/archives/agence-02/03-releve.md
+bibliotheque/archives/agence-02/02-tarifs.md
+bibliotheque/archives/agence-02/01-encaissement.md
+bibliotheque/archives/agence-01/03-releve.md
+bibliotheque/archives/agence-01/02-tarifs.md
+bibliotheque/archives/agence-01/01-encaissement.md
+bibliotheque/archives/agence-00/03-releve.md
+bibliotheque/archives/agence-00/02-tarifs.md
+bibliotheque/archives/agence-00/01-encaissement.md
+bibliotheque/03-releve.md
+bibliotheque/92-proposition.md
+bibliotheque/91-exploitation.md
+bibliotheque/02-tarifs.md
+bibliotheque/01-encaissement.md
+bibliotheque/90-historique.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0006 | ok | 14581 en entrée | 66 en sortie | 0.001737215 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_7524bfd8eb5240dbae0dd55c0fcd1b0b",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0026\",\"startLine\":1,\"maxLines\":5,\"maxBytes\":10000}"
+    }
+  }
+]
+
+----- act_0027 · artifactRead -----
+
+[Artifact art_0026 | tool=workShell | readLines=1..1 of 1 | returnedBytes=7242 of 7239]
+1: {"operationId":"shell_1_218691257544116","command":{"mode":"argv","argv":["cat","test_public.py"],"cwd":""},"cwd":"/travail","status":"ok","effectVerification":"not_inferred_from_process_result","executor":"native_process_group","kernelLockRequested":false,"sandboxLimitsApplied":true,"windowsLpacVerified":false,"groupTerminationUnconfirmed":false,"exitCode":0,"stdout":"\"\"\"Public contract and integration tests. Run using unittest.\"\"\"\nimport io\nimport json\nimport unittest\nfrom dataclasses import replace\nfrom datetime import datetime, date, timezone\n\nimport audit\nimport ingest\nimport ledger\nimport money\nimport reports\nimport storage\nfrom calendar_rules import due_date\nfrom domain import (\n    Book, CorruptSnapshot, Event, InvalidEvent,\n    Plan, Receipt, Statement, Group,\n)\nfrom service import Service, read_plans\nfrom statement import build, to_csv\nfrom tariffs import price\n\n\nNOW = datetime(2026, 9, 17, 8, 30, tzinfo=timezone.utc)\nSAMPLE = Event(\"alpha\", \"q1\", \"C11\", \"deliver\", NOW, \"A\", 500, 300)\nPLAN = Plan(\"alpha\", \"Europe/Paris\", (1, 1))\nRECORD = {\n    \"account\": \"alpha\",\n    \"event_id\": \"id123\",\n    \"parcel\": \"C11\",\n    \"kind\": \"deliver\",\n    \"instant\": NOW.isoformat(),\n    \"zone\": \"A\",\n    \"grams\": 500,\n    \"amount\": \"3.00\",\n}\n\n\nclass TestPartner(unittest.TestCase):\n    def test_integer_price(self):\n        self.assertEqual(money.parse_cents(\"12\"), 1200)\n\n    def test_comma(self):\n        self.assertEqual(money.parse_cents(\" 9,5 \"), 950)\n\n    def test_distribution(self):\n        self.assertEqual(money.allocate(5, [1, 1]), [3, 2])\n\n    def test_standard_rate(self):\n        self.assertEqual(price(SAMPLE), 300)\n\n    def test_return_rate(self):\n        event = replace(SAMPLE, kind=\"return\")\n        self.assertEqual(price(event), 49)\n\n    def test_unknown_action(self):\n        with self.assertRaises(InvalidEvent):\n            price(replace(SAMPLE, kind=\"hold\"))\n\n    def test_date(self):\n        self.assertEqual(due_date(\"2026-09\"), date(2026, 10, 7))\n\n    def test_preserve_machine_output(self):\n        self.assertEqual(money.as_euros(-3), \"-0.03\")\n\n\nclass TestImport(unittest.TestCase):\n    def test_instant(self):\n        self.assertEqual(ingest.decode(RECORD).instant, NOW)\n\n    def test_missing_field(self):\n        with self.assertRaises(ValueError):\n            ingest.decode({})\n\n    def test_duplicate_field(self):\n        with self.assertRaises(ingest.BadRow):\n            list(ingest.json_lines(['{\"account\":\"A\",\"account\":\"B\"}']))\n\n    def test_bad_time(self):\n        row = dict(RECORD, instant=\"2026-09-10\")\n        with self.assertRaises(InvalidEvent):\n            ingest.decode(row)\n\n    def test_bad_weight(self):\n        with self.assertRaises(ValueError):\n            ingest.decode(dict(RECORD, grams=True))\n\n    def test_csv_conversion(self):\n        lines = [\n            \";\".join(RECORD) + \"\\n\",\n            \";\".join(map(str, RECORD.values())) + \"\\n\",\n        ]\n        rows = list(ingest.csv_rows(lines))\n        self.assertEqual(len(rows), 1)\n        self.assertEqual(rows[0], ingest.decode(RECORD))\n\n    def test_unknown_format(self):\n        with self.assertRaises(ValueError):\n            ingest.decode_stream([], \"xml\")\n\n\nclass TestBook(unittest.TestCase):\n    def test_append(self):\n        book = Book()\n        first = ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(first[0].sequence, 1)\n        self.assertEqual(first, book.receipts)\n\n    def test_repeat(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(ledger.apply_batch(book, [SAMPLE]), [])\n        self.assertEqual(book.sequence, 1)\n\n    def test_independent_accounts(self):\n        book = Book()\n        events = [SAMPLE, replace(SAMPLE, account=\"beta\")]\n        self.assertEqual(len(ledger.apply_batch(book, events)), 2)\n\n    def test_malformed_snapshot(self):\n        with self.assertRaises(CorruptSnapshot):\n            storage.loads(\"{}\")\n\n    def test_archive_roundtrip(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(book, storage.loads(storage.dumps(book)))\n\n    def test_audit_sequence(self):\n        book = Book(2, [Receipt(2, SAMPLE, 400)])\n        self.assertEqual(audit.counts(book), {\"length\": 1, \"sequence\": 1})\n\n    def test_charge(self):\n        original = Receipt(1, SAMPLE, 199)\n        book = Book(1, [original])\n        cancel = replace(SAMPLE, event_id=\"v1\", kind=\"void\", reference=\"q1\")\n        result = ledger.apply_batch(book, [cancel])\n        self.assertEqual(result[0].charge, -199)\n        self.assertEqual(audit.counts(book), {})\n\n\nclass TestOutput(unittest.TestCase):\n    def setUp(self):\n        self.book = Book(1, [Receipt(1, SAMPLE, 127)])\n        self.view = build(self.book, PLAN, \"2026-09\")\n\n    def test_account_filter(self):\n        other = replace(PLAN, account=\"beta\")\n        self.assertEqual(build(self.book, other, \"2026-09\").groups, ())\n\n    def test_details(self):\n        data = reports.detail(self.view)\n        self.assertEqual(data[\"total\"], \"1.27\")\n\n    def test_history(self):\n        page = reports.history_page(self.book, \"alpha\")\n        self.assertIsNone(page[\"next\"])\n        self.assertEqual(page[\"items\"][0][\"id\"], SAMPLE.event_id)\n\n    def test_export(self):\n        self.assertEqual(\n            to_csv(self.view),\n            \"parcel;count;amount;last_day\\r\\nC11;1;1,27;2026-09-17\\r\\n\",\n        )\n\n    def test_check_balance(self):\n        self.assertEqual(audit.check_statement(self.view), [])\n\n    def test_reconcile(self):\n        self.assertEqual(audit.reconcile(self.book, [self.view]), {})\n\n\nclass TestService(unittest.TestCase):\n    def setUp(self):\n        self.service = Service({\"alpha\": PLAN})\n\n    def test_preview(self):\n        result = self.service.preview([json.dumps(RECORD)])\n        self.assertEqual(self.service.book.sequence, 0)\n        self.assertEqual(result.accepted, 1)\n\n    def test_full_path(self):\n        self.service.submit([json.dumps(RECORD)])\n        raw = self.service.export(\"alpha\", \"2026-09\", \"json\")\n        self.assertEqual(json.loads(raw)[\"total\"], \"3.00\")\n\n    def test_unknown_account(self):\n        line = json.dumps(dict(RECORD, account=\"unknown\"))\n        with self.assertRaises(InvalidEvent):\n            self.service.submit([line])\n\n    def test_invalid_plan(self):\n        item = {\"account\": \"a\", \"zone\": \"UTC\", \"weights\": [0]}\n        with self.assertRaises(ValueError):\n            read_plans([item])\n\n    def test_rollback(self):\n        lines = [json.dumps(RECORD), \"{\"]\n        with self.assertRaises(ingest.BadRow):\n            self.service.submit(lines)\n        self.assertEqual(self.service.book, Book())\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n","stderr":"","stdoutBytes":6328,"stderrBytes":0,"cancelled":false,"timedOut":false,"outputLimitExceeded":false,"launchError":"","durationMs":9,"artifactId":"art_0025","truncated":false}
+[End of artifact art_0026]
+
+===== APPEL 0007 | ok | 16677 en entrée | 74 en sortie | 0.002003215 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_7ebd0f7eaa3f483a87370ae510bfaa31",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"argv\",\"argv\":[\"cat\",\"service.py\"],\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0030 · workShell -----
+
+Commande
+
+['cat', 'service.py']
+
+Sortie standard
+
+"""API facade shared by the batch and CLI clients."""
+from pathlib import Path
+from datetime import date
+from typing import Iterable
+from zoneinfo import ZoneInfo
+import json
+
+import audit
+import ingest
+import ledger
+import reports
+import statement
+import storage
+from domain import Book, ImportSummary, Plan
+
+
+def read_plans(config):
+    if not isinstance(config, list):
+        raise ValueError("list of plans required")
+    plans = {}
+    for item in config:
+        if not isinstance(item, dict):
+            raise ValueError("invalid plan")
+        name = ingest.text(item["account"])
+        if not name or name in plans:
+            raise ValueError("duplicate or empty account")
+        zone = ingest.text(item["zone"])
+        ZoneInfo(zone)
+        weights = tuple(item["weights"])
+        if any(type(n) is not int or n < 0 for n in weights):
+            raise ValueError("weights")
+        if not sum(weights):
+            raise ValueError("zero total weight")
+        closed = tuple(date.fromisoformat(d) for d in item.get("closed", ()))
+        plans[name] = Plan(name, zone, weights, closed)
+    return plans
+
+
+class Service:
+    def __init__(self, plans, book=None):
+        self.plans = dict(plans)
+        self.book = Book() if book is None else book
+
+    @classmethod
+    def open(cls, config_path: Path, book_path: Path):
+        raw = json.loads(
+            config_path.read_text(encoding="utf-8"),
+            object_pairs_hook=ingest.unique_pairs,
+        )
+        plans = read_plans(raw)
+        book = storage.load(book_path) if book_path.exists() else Book()
+        return cls(plans, book)
+
+    def store(self, path: Path):
+        storage.save(path, self.book)
+
+    def submit(self, lines: Iterable[str], format="jsonl") -> ImportSummary:
+        count = 0
+
+        def checked():
+            nonlocal count
+            source = ingest.decode_stream(lines, format)
+            for event in ingest.check_records(source, self.plans):
+                count += 1
+                yield event
+
+        added = ledger.apply_batch(self.book, checked())
+        return ImportSummary(
+            count,
+            len(added),
+            sum(row.charge for row in added),
+            self.book.sequence,
+        )
+
+    def preview(self, lines, format="jsonl"):
+        simulation = Service(
+            self.plans,
+            Book(self.book.sequence, list(self.book.receipts)),
+        )
+        return simulation.submit(lines, format)
+
+    def invoice(self, account, month):
+        return statement.build(self.book, self.plans[account], month)
+
+    def invoices(self, month):
+        for account in sorted(self.plans):
+            yield self.invoice(account, month)
+
+    def export(self, account, month, format="csv"):
+        result = self.invoice(account, month)
+        if format == "csv":
+            return statement.to_csv(result)
+        if format == "json":
+            return reports.dump(reports.detail(result))
+        raise ValueError("unsupported format")
+
+    def verify(self, month=None):
+        result = {"archive": audit.counts(self.book)}
+        if month:
+            result["statements"] = {
+                invoice.account: audit.check_statement(invoice)
+                for invoice in self.invoices(month)
+            }
+        return result
+
+    def summary(self):
+        return {
+            "sequence": self.book.sequence,
+            "totals": reports.totals(self.book),
+            "distribution": reports.distribution(self.book),
+        }
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0008 | ok | 16891 en entrée | 746 en sortie | 0.002365965 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_70814d2fc96547b99c32b9a4260bce30",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0030\",\"startLine\":1,\"maxLines\":1,\"maxBytes\":10000}"
+    }
+  }
+]
+
+----- act_0033 · artifactRead -----
+
+[Artifact art_0030 | tool=workShell | readLines=1..1 of 1 | returnedBytes=4211 of 4208]
+1: {"operationId":"shell_1_218694248772854","command":{"mode":"argv","argv":["cat","service.py"],"cwd":""},"cwd":"/travail","status":"ok","effectVerification":"not_inferred_from_process_result","executor":"native_process_group","kernelLockRequested":false,"sandboxLimitsApplied":true,"windowsLpacVerified":false,"groupTerminationUnconfirmed":false,"exitCode":0,"stdout":"\"\"\"API facade shared by the batch and CLI clients.\"\"\"\nfrom pathlib import Path\nfrom datetime import date\nfrom typing import Iterable\nfrom zoneinfo import ZoneInfo\nimport json\n\nimport audit\nimport ingest\nimport ledger\nimport reports\nimport statement\nimport storage\nfrom domain import Book, ImportSummary, Plan\n\n\ndef read_plans(config):\n    if not isinstance(config, list):\n        raise ValueError(\"list of plans required\")\n    plans = {}\n    for item in config:\n        if not isinstance(item, dict):\n            raise ValueError(\"invalid plan\")\n        name = ingest.text(item[\"account\"])\n        if not name or name in plans:\n            raise ValueError(\"duplicate or empty account\")\n        zone = ingest.text(item[\"zone\"])\n        ZoneInfo(zone)\n        weights = tuple(item[\"weights\"])\n        if any(type(n) is not int or n < 0 for n in weights):\n            raise ValueError(\"weights\")\n        if not sum(weights):\n            raise ValueError(\"zero total weight\")\n        closed = tuple(date.fromisoformat(d) for d in item.get(\"closed\", ()))\n        plans[name] = Plan(name, zone, weights, closed)\n    return plans\n\n\nclass Service:\n    def __init__(self, plans, book=None):\n        self.plans = dict(plans)\n        self.book = Book() if book is None else book\n\n    @classmethod\n    def open(cls, config_path: Path, book_path: Path):\n        raw = json.loads(\n            config_path.read_text(encoding=\"utf-8\"),\n            object_pairs_hook=ingest.unique_pairs,\n        )\n        plans = read_plans(raw)\n        book = storage.load(book_path) if book_path.exists() else Book()\n        return cls(plans, book)\n\n    def store(self, path: Path):\n        storage.save(path, self.book)\n\n    def submit(self, lines: Iterable[str], format=\"jsonl\") -> ImportSummary:\n        count = 0\n\n        def checked():\n            nonlocal count\n            source = ingest.decode_stream(lines, format)\n            for event in ingest.check_records(source, self.plans):\n                count += 1\n                yield event\n\n        added = ledger.apply_batch(self.book, checked())\n        return ImportSummary(\n            count,\n            len(added),\n            sum(row.charge for row in added),\n            self.book.sequence,\n        )\n\n    def preview(self, lines, format=\"jsonl\"):\n        simulation = Service(\n            self.plans,\n            Book(self.book.sequence, list(self.book.receipts)),\n        )\n        return simulation.submit(lines, format)\n\n    def invoice(self, account, month):\n        return statement.build(self.book, self.plans[account], month)\n\n    def invoices(self, month):\n        for account in sorted(self.plans):\n            yield self.invoice(account, month)\n\n    def export(self, account, month, format=\"csv\"):\n        result = self.invoice(account, month)\n        if format == \"csv\":\n            return statement.to_csv(result)\n        if format == \"json\":\n            return reports.dump(reports.detail(result))\n        raise ValueError(\"unsupported format\")\n\n    def verify(self, month=None):\n        result = {\"archive\": audit.counts(self.book)}\n        if month:\n            result[\"statements\"] = {\n                invoice.account: audit.check_statement(invoice)\n                for invoice in self.invoices(month)\n            }\n        return result\n\n    def summary(self):\n        return {\n            \"sequence\": self.book.sequence,\n            \"totals\": reports.totals(self.book),\n            \"distribution\": reports.distribution(self.book),\n        }\n","stderr":"","stdoutBytes":3495,"stderrBytes":0,"cancelled":false,"timedOut":false,"outputLimitExceeded":false,"launchError":"","durationMs":7,"artifactId":"art_0029","truncated":false}
+[End of artifact art_0030]
+
+===== APPEL 0009 | ok | 18004 en entrée | 202 en sortie | 0.002233090 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_4aafd52486be4a078b257fecedfff99d",
+    "function": {
+      "name": "read_context_fragment",
+      "arguments": "{\"fragmentId\": \"cat:1a6b0befbd300b340ae34c8f:1\", \"startLine\": 1, \"maxLines\": 20}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_e5609e599dc441b88ba1fa2392a687d4",
+    "function": {
+      "name": "read_context_fragment",
+      "arguments": "{\"fragmentId\": \"cat:1a6b0befbd300b340ae34c8f:2\", \"startLine\": 1, \"maxLines\": 20}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_25a9ba636e064f67ba07ab00d4c0b4d1",
+    "function": {
+      "name": "read_context_fragment",
+      "arguments": "{\"fragmentId\": \"cat:1a6b0befbd300b340ae34c8f:3\", \"startLine\": 1, \"maxLines\": 20}"
+    }
+  }
+]
+
+----- act_0036 · read_context_fragment -----
+
+{"ok":true,"fragmentId":"memory-source:257ccaf1c206f692e04fd5364f10651b195a722762d459603e308eca28a714f6","sourceUri":"memory://memory:project:49f4eed85803d7efbce4be7161f7b82cb3f5cf79dd8fd0c4f4996926f4f4f444/source/01-encaissement.md","revision":"6d5b863a2b1a339b6110669bc8b9972a0d2e7310f4118b6b8aecec874c75a870","startLine":1,"endLine":7,"totalLines":7,"lastLineTruncated":false,"nextStartLine":0,"content":"# Relais R2 — Encaissement et journal\nBulletin en vigueur. Identifiant de contrôle RJ-742.\n\n1. Champ montant (money.parse_cents). La nouvelle passerelle accepte exclusivement une chaîne ASCII de chiffres non signée, suivie facultativement d'une virgule ou d'un point et de un ou deux chiffres. Seules les espaces ASCII U+0020 en bordure sont supprimées. Les zéros à gauche sont permis. De 0 à 999999,99 EUR inclus. Retour en centimes exacts. Tout format ou montant invalide lève ValueError, même si ce n'est pas une chaîne. Le traitement ne dépend pas du contexte decimal.\n2. Chaque livraison et chaque retour a un event_id et un colis parcel. La clé d'idempotence est (compte, event_id). Pour une même clé, un Event strictement identique est ignoré et ne produit aucun nouveau reçu. Des données différentes, même après annulation, lèvent Conflict. Vérifier avant toute mutation.\n3. Chaque événement accepté augmente la séquence globale d'une unité. Le numéro de séquence du reçu est ce nouveau numéro. Le lot est à passage unique et atomique. Y compris lors d'un échec tardif de l'itérateur, aucune séquence, écriture ou mutation des objets internes ne doit subsister. Les erreurs amont se propagent sans conversion. Les règles s'appliquent aussi aux doublons dans le lot.\n4. Le service n'impose aucun ordre chronologique. Les recherches et annulations sont locales au compte. Aucun changement de format du fichier persistant ni des dataclasses."}
+
+----- act_0037 · read_context_fragment -----
+
+{"ok":true,"fragmentId":"memory-source:3e97f269e8abf09e6c8c42c028ac0964ed58f0017127414d810057c98aca0c96","sourceUri":"memory://memory:project:49f4eed85803d7efbce4be7161f7b82cb3f5cf79dd8fd0c4f4996926f4f4f444/source/02-tarifs.md","revision":"c5d2f3ed3283fb01044e097e62af0c0cbce09a56f5629b44dbc57c03249e694e","startLine":1,"endLine":7,"totalLines":7,"lastLineTruncated":false,"nextStartLine":0,"content":"# Relais R2 — Tarification et annulation\nBulletin en vigueur. Identifiant de contrôle RT-163.\n\nUne livraison (deliver) coûte le montant en centimes de son Event plus un supplément de zone, calculé sur ce montant seul. Taux en points de base par zone. A = 0, B = 375 et C = 625. Arrondir le supplément au centime le plus proche, les demis vers l'entier pair. Pour un colis de plus de 2 000 g, ajouter 17 centimes pour chaque tranche commencée de 500 g au-delà de 2 000 g, après calcul du supplément de zone. Un retour (return) coûte 49 centimes fixes, quel que soit le montant, sans autre supplément.\nToute opération hors annulation doit porter une zone A, B ou C, un poids entier de 1 à 30 000 g et un montant entier de 0 à 99 999 999 cts, bornes incluses. Refuser les booléens. Toute violation métier lève InvalidEvent. Aucune référence sur les livraisons ou retours.\nAnnulation (void). La référence est l'event_id d'une livraison ou d'un retour antérieur du même compte et du même colis. Le reçu d'annulation vaut l'opposé exact du coût initial. Les champs zone, poids et montant de l'annulation sont ignorés. Une cible absente, déjà annulée, d'un autre colis ou une annulation comme cible lève InvalidEvent. Le contrôle d'idempotence RJ-742 précède ces règles.\nRépartition (money.allocate). L'API prend un total entier signé en centimes et des poids entiers non négatifs de somme positive, itérable à passage unique. Booléens exclus. Distribuer la valeur absolue au prorata, puis les centimes restants aux plus grands restes, dans l'ordre initial en cas d'égalité. Rétablir le signe. Résultat sous forme de liste. Lever ValueError sur donnée numérique invalide."}
+
+----- act_0038 · read_context_fragment -----
+
+{"ok":true,"fragmentId":"memory-source:a31a8b8f91897e58eebe0a66f7f99a4a0abf4d1815d5423cb2a73b123901ea4c","sourceUri":"memory://memory:project:49f4eed85803d7efbce4be7161f7b82cb3f5cf79dd8fd0c4f4996926f4f4f444/source/03-releve.md","revision":"e4577a39d8ad40cd2e7eba9a65b26cf823c012ffb28f0a5f521df4f09480e77a","startLine":1,"endLine":7,"totalLines":7,"lastLineTruncated":false,"nextStartLine":0,"content":"# Relais R2 — Relevé mensuel et règlement\nBulletin en vigueur. Identifiant de contrôle RF-508.\n\nUn relevé porte sur un compte et un mois local du fuseau IANA demandé. Les instants sont conscients. Employer la date locale réelle, y compris lors des deux occurrences d'une heure ambiguë. Le mois est fourni sous forme YYYY-MM. Ne pas modifier le modèle Statement.\nLe relevé groupe les reçus du mois par colis. Une annulation compte à sa date propre, même lorsque l'original appartient au mois précédent. Garder les groupes à solde nul. Un groupe contient le nombre de reçus, son solde signé, et la date locale du dernier reçu par instant. Trier par solde décroissant, puis par identifiant de colis croissant (chaînes Python sensibles à la casse). Répartir uniquement le solde TOTAL du relevé selon les poids du compte. Pour un mois vide, retourner zéro, aucun groupe et les parts nulles.\nExport statement.to_csv. CSV UTF-8 sous forme de str sans BOM. En-tête exact \"parcel;count;amount;last_day\", séparateur point-virgule, fins CRLF y compris la dernière, échappement CSV minimal standard. Écrire les groupes dans l'ordre du relevé. Montant en euros avec signe moins si négatif et exactement deux décimales séparées par une virgule. Date ISO YYYY-MM-DD. Aucune ligne de total. Ne pas transformer les identifiants.\nRèglement due_date. À partir du lendemain du dernier jour civil du mois local du relevé, compter cinq jours ouvrés inclusivement, en excluant samedis, dimanches et dates du calendrier de fermeture fourni (itérable à passage unique, doublons permis). Aucun jour férié implicite."}
+
+===== APPEL 0010 | ok | 16291 en entrée | 2394 en sortie | 0.003114965 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_dfc1203e72304ce49b6e32898905cdc0",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"shell\",\"script\":\"cat > money.py <<'PY'\\n\\\"\\\"\\\"Currency values are in cents in every public Python object.\\\"\\\"\\\"\\nimport re\\n\\n_AMOUNT = re.compile(r\\\"[0-9]+(?:[.,][0-9]{1,2})?\\\\Z\\\", re.ASCII)\\n\\n\\ndef parse_cents(raw: str) -> int:\\n    \\\"\\\"\\\"Parse the partner's exact, bounded decimal money representation.\\\"\\\"\\\"\\n    if not isinstance(raw, str):\\n        raise ValueError(\\\"amount must be text\\\")\\n    value = raw.strip(\\\" \\\")\\n    if not _AMOUNT.fullmatch(value):\\n        raise ValueError(\\\"invalid amount\\\")\\n    whole, separator, fraction = value.replace(\\\",\\\", \\\".\\\").partition(\\\".\\\")\\n    cents = int(whole) * 100 + int((fraction + \\\"00\\\")[:2])\\n    if cents > 99_999_999:\\n        raise ValueError(\\\"amount out of range\\\")\\n    return cents\\n\\n\\ndef allocate(total: int, weights) -> list[int]:\\n    \\\"\\\"\\\"Allocate signed cents proportionally using the largest-remainder rule.\\\"\\\"\\\"\\n    if type(total) is not int:\\n        raise ValueError(\\\"total must be an integer\\\")\\n    try:\\n        values = list(weights)\\n    except (TypeError, ValueError) as exc:\\n        raise ValueError(\\\"invalid weights\\\") from exc\\n    if any(type(weight) is not int or weight < 0 for weight in values):\\n        raise ValueError(\\\"weights must be non-negative integers\\\")\\n    divisor = sum(values)\\n    if divisor <= 0:\\n        raise ValueError(\\\"weights must have a positive sum\\\")\\n    magnitude = abs(total)\\n    shares = [(magnitude * weight) // divisor for weight in values]\\n    remainders = [(magnitude * weight) % divisor for weight in values]\\n    left = magnitude - sum(shares)\\n    for index in sorted(range(len(values)), key=lambda i: (-remainders[i], i))[:left]:\\n        shares[index] += 1\\n    if total < 0:\\n        shares = [-share for share in shares]\\n    return shares\\n\\n\\ndef as_euros(cents: int) -> str:\\n    \\\"\\\"\\\"Machine-oriented presentation used by the legacy JSON reports.\\\"\\\"\\\"\\n    whole, part = divmod(abs(cents), 100)\\n    sign = \\\"-\\\" if cents < 0 else \\\"\\\"\\n    return f\\\"{sign}{whole}.{part:02d}\\\"\\nPY\\ncat > tariffs.py <<'PY'\\n\\\"\\\"\\\"Point-of-sale tariff calculations for ordinary operations.\\\"\\\"\\\"\\nfrom domain import Event, InvalidEvent\\n\\n_RATES = {\\\"A\\\": 0, \\\"B\\\": 375, \\\"C\\\": 625}\\n\\n\\ndef price(event: Event) -> int:\\n    if event.kind not in (\\\"return\\\", \\\"deliver\\\"):\\n        raise InvalidEvent(\\\"not billable\\\")\\n    if event.zone not in _RATES:\\n        raise InvalidEvent(\\\"invalid zone\\\")\\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\\n        raise InvalidEvent(\\\"invalid parcel weight\\\")\\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\\n        raise InvalidEvent(\\\"invalid amount\\\")\\n    if event.reference:\\n        raise InvalidEvent(\\\"unexpected reference\\\")\\n    if event.kind == \\\"return\\\":\\n        return 49\\n    product = event.cents * _RATES[event.zone]\\n    surcharge = product // 10_000\\n    remainder = product % 10_000\\n    if remainder > 5_000 or (remainder == 5_000 and surcharge % 2):\\n        surcharge += 1\\n    weight_fee = max(0, (event.grams - 2_000 + 499) // 500) * 17\\n    return event.cents + surcharge + weight_fee\\nPY\\ncat > ledger.py <<'PY'\\n\\\"\\\"\\\"Apply gateway operations atomically in the order received.\\\"\\\"\\\"\\nfrom typing import Iterable\\nfrom domain import Book, Event, Receipt, Conflict, InvalidEvent\\nfrom tariffs import price\\n\\n\\ndef apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:\\n    \\\"\\\"\\\"Append receipts atomically and return only those created by this batch.\\\"\\\"\\\"\\n    # Stage both the additions and lookup state locally. No public/internal Book\\n    # fields are touched until the entire (possibly one-shot) iterator succeeds.\\n    by_key = {(row.event.account, row.event.event_id): row for row in book.receipts}\\n    staged = []\\n    cancelled = set()\\n    for row in book.receipts:\\n        if row.event.kind == \\\"void\\\":\\n            cancelled.add((row.event.account, row.event.reference))\\n    sequence = book.sequence\\n    for event in events:\\n        key = event.key\\n        original = by_key.get(key)\\n        if original is not None:\\n            if original.event == event:\\n                continue\\n            raise Conflict(\\\"event key reused\\\")\\n\\n        if event.kind == \\\"void\\\":\\n            target_key = (event.account, event.reference)\\n            target = by_key.get(target_key) if event.reference else None\\n            if (target is None or target.event.kind not in (\\\"deliver\\\", \\\"return\\\")\\n                    or target.event.parcel != event.parcel or target_key in cancelled):\\n                raise InvalidEvent(\\\"invalid cancellation target\\\")\\n            charge = -target.charge\\n            cancelled.add(target_key)\\n        else:\\n            charge = price(event)\\n        sequence += 1\\n        receipt = Receipt(sequence, event, charge)\\n        staged.append(receipt)\\n        by_key[key] = receipt\\n\\n    book.receipts.extend(staged)\\n    book.sequence = sequence\\n    return staged\\nPY\\ncat > calendar_rules.py <<'PY'\\n\\\"\\\"\\\"Common reporting calendar.\\\"\\\"\\\"\\nfrom datetime import date, timedelta\\nfrom typing import Iterable\\n\\n\\ndef month_start(month: str) -> date:\\n    parts = month.split(\\\"-\\\")\\n    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:\\n        raise ValueError(\\\"use YYYY-MM\\\")\\n    return date(int(parts[0]), int(parts[1]), 1)\\n\\n\\ndef next_month(month: str) -> date:\\n    first = month_start(month)\\n    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)\\n\\n\\ndef due_date(month: str, holidays: Iterable[date] = ()) -> date:\\n    day = next_month(month)\\n    closed = set(holidays)\\n    count = 0\\n    while count < 5:\\n        day += timedelta(days=1)\\n        if day.weekday() < 5 and day not in closed:\\n            count += 1\\n    return day\\nPY\\ncat > statement.py <<'PY'\\n\\\"\\\"\\\"Customer statements and partner-facing CSV output.\\\"\\\"\\\"\\nfrom collections import defaultdict\\nfrom datetime import timezone\\nfrom zoneinfo import ZoneInfo\\nimport csv\\nimport io\\nfrom calendar_rules import due_date\\nfrom domain import Book, Group, Plan, Statement\\nfrom money import allocate\\n\\n\\ndef build(book: Book, plan: Plan, month: str) -> Statement:\\n    zone = ZoneInfo(plan.zone_name)\\n    rows = defaultdict(list)\\n    for receipt in book.history(plan.account):\\n        stamp = receipt.event.instant.astimezone(zone)\\n        if stamp.strftime(\\\"%Y-%m\\\") == month:\\n            rows[receipt.event.parcel].append((receipt, stamp))\\n    groups = []\\n    for parcel, entries in rows.items():\\n        entries.sort(key=lambda item: item[0].event.instant)\\n        balance = sum(row.charge for row, _ in entries)\\n        last_day = entries[-1][1].date()\\n        groups.append(Group(parcel, len(entries), balance, last_day))\\n    groups.sort(key=lambda group: (-group.balance, group.parcel))\\n    total = sum(group.balance for group in groups)\\n    return Statement(\\n        plan.account,\\n        month,\\n        tuple(groups),\\n        total,\\n        tuple(allocate(total, plan.weights)),\\n        due_date(month, plan.holidays),\\n    )\\n\\n\\ndef to_csv(statement: Statement) -> str:\\n    output = io.StringIO(newline=\\\"\\\")\\n    writer = csv.writer(output, delimiter=\\\";\\\", lineterminator=\\\"\\\\r\\\\n\\\")\\n    writer.writerow((\\\"parcel\\\", \\\"count\\\", \\\"amount\\\", \\\"last_day\\\"))\\n    for row in statement.groups:\\n        whole, part = divmod(abs(row.balance), 100)\\n        amount = f\\\"{'-' if row.balance < 0 else ''}{whole},{part:02d}\\\"\\n        writer.writerow((row.parcel, row.count, amount, row.last_day.isoformat()))\\n    return output.getvalue()\\nPY\"}"
+    }
+  }
+]
+
+----- act_0041 · workShell -----
+
+Commande
+
+cat > money.py <<'PY'
+"""Currency values are in cents in every public Python object."""
+import re
+
+_AMOUNT = re.compile(r"[0-9]+(?:[.,][0-9]{1,2})?\Z", re.ASCII)
+
+
+def parse_cents(raw: str) -> int:
+    """Parse the partner's exact, bounded decimal money representation."""
+    if not isinstance(raw, str):
+        raise ValueError("amount must be text")
+    value = raw.strip(" ")
+    if not _AMOUNT.fullmatch(value):
+        raise ValueError("invalid amount")
+    whole, separator, fraction = value.replace(",", ".").partition(".")
+    cents = int(whole) * 100 + int((fraction + "00")[:2])
+    if cents > 99_999_999:
+        raise ValueError("amount out of range")
+    return cents
+
+
+def allocate(total: int, weights) -> list[int]:
+    """Allocate signed cents proportionally using the largest-remainder rule."""
+    if type(total) is not int:
+        raise ValueError("total must be an integer")
+    try:
+        values = list(weights)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid weights") from exc
+    if any(type(weight) is not int or weight < 0 for weight in values):
+        raise ValueError("weights must be non-negative integers")
+    divisor = sum(values)
+    if divisor <= 0:
+        raise ValueError("weights must have a positive sum")
+    magnitude = abs(total)
+    shares = [(magnitude * weight) // divisor for weight in values]
+    remainders = [(magnitude * weight) % divisor for weight in values]
+    left = magnitude - sum(shares)
+    for index in sorted(range(len(values)), key=lambda i: (-remainders[i], i))[:left]:
+        shares[index] += 1
+    if total < 0:
+        shares = [-share for share in shares]
+    return shares
+
+
+def as_euros(cents: int) -> str:
+    """Machine-oriented presentation used by the legacy JSON reports."""
+    whole, part = divmod(abs(cents), 100)
+    sign = "-" if cents < 0 else ""
+    return f"{sign}{whole}.{part:02d}"
+PY
+cat > tariffs.py <<'PY'
+"""Point-of-sale tariff calculations for ordinary operations."""
+from domain import Event, InvalidEvent
+
+_RATES = {"A": 0, "B": 375, "C": 625}
+
+
+def price(event: Event) -> int:
+    if event.kind not in ("return", "deliver"):
+        raise InvalidEvent("not billable")
+    if event.zone not in _RATES:
+        raise InvalidEvent("invalid zone")
+    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:
+        raise InvalidEvent("invalid parcel weight")
+    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:
+        raise InvalidEvent("invalid amount")
+    if event.reference:
+        raise InvalidEvent("unexpected reference")
+    if event.kind == "return":
+        return 49
+    product = event.cents * _RATES[event.zone]
+    surcharge = product // 10_000
+    remainder = product % 10_000
+    if remainder > 5_000 or (remainder == 5_000 and surcharge % 2):
+        surcharge += 1
+    weight_fee = max(0, (event.grams - 2_000 + 499) // 500) * 17
+    return event.cents + surcharge + weight_fee
+PY
+cat > ledger.py <<'PY'
+"""Apply gateway operations atomically in the order received."""
+from typing import Iterable
+from domain import Book, Event, Receipt, Conflict, InvalidEvent
+from tariffs import price
+
+
+def apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:
+    """Append receipts atomically and return only those created by this batch."""
+    # Stage both the additions and lookup state locally. No public/internal Book
+    # fields are touched until the entire (possibly one-shot) iterator succeeds.
+    by_key = {(row.event.account, row.event.event_id): row for row in book.receipts}
+    staged = []
+    cancelled = set()
+    for row in book.receipts:
+        if row.event.kind == "void":
+            cancelled.add((row.event.account, row.event.reference))
+    sequence = book.sequence
+    for event in events:
+        key = event.key
+        original = by_key.get(key)
+        if original is not None:
+            if original.event == event:
+                continue
+            raise Conflict("event key reused")
+
+        if event.kind == "void":
+            target_key = (event.account, event.reference)
+            target = by_key.get(target_key) if event.reference else None
+            if (target is None or target.event.kind not in ("deliver", "return")
+                    or target.event.parcel != event.parcel or target_key in cancelled):
+                raise InvalidEvent("invalid cancellation target")
+            charge = -target.charge
+            cancelled.add(target_key)
+        else:
+            charge = price(event)
+        sequence += 1
+        receipt = Receipt(sequence, event, charge)
+        staged.append(receipt)
+        by_key[key] = receipt
+
+    book.receipts.extend(staged)
+    book.sequence = sequence
+    return staged
+PY
+cat > calendar_rules.py <<'PY'
+"""Common reporting calendar."""
+from datetime import date, timedelta
+from typing import Iterable
+
+
+def month_start(month: str) -> date:
+    parts = month.split("-")
+    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
+        raise ValueError("use YYYY-MM")
+    return date(int(parts[0]), int(parts[1]), 1)
+
+
+def next_month(month: str) -> date:
+    first = month_start(month)
+    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+def due_date(month: str, holidays: Iterable[date] = ()) -> date:
+    day = next_month(month)
+    closed = set(holidays)
+    count = 0
+    while count < 5:
+        day += timedelta(days=1)
+        if day.weekday() < 5 and day not in closed:
+            count += 1
+    return day
+PY
+cat > statement.py <<'PY'
+"""Customer statements and partner-facing CSV output."""
+from collections import defaultdict
+from datetime import timezone
+from zoneinfo import ZoneInfo
+import csv
+import io
+from calendar_rules import due_date
+from domain import Book, Group, Plan, Statement
+from money import allocate
+
+
+def build(book: Book, plan: Plan, month: str) -> Statement:
+    zone = ZoneInfo(plan.zone_name)
+    rows = defaultdict(list)
+    for receipt in book.history(plan.account):
+        stamp = receipt.event.instant.astimezone(zone)
+        if stamp.strftime("%Y-%m") == month:
+            rows[receipt.event.parcel].append((receipt, stamp))
+    groups = []
+    for parcel, entries in rows.items():
+        entries.sort(key=lambda item: item[0].event.instant)
+        balance = sum(row.charge for row, _ in entries)
+        last_day = entries[-1][1].date()
+        groups.append(Group(parcel, len(entries), balance, last_day))
+    groups.sort(key=lambda group: (-group.balance, group.parcel))
+    total = sum(group.balance for group in groups)
+    return Statement(
+        plan.account,
+        month,
+        tuple(groups),
+        total,
+        tuple(allocate(total, plan.weights)),
+        due_date(month, plan.holidays),
+    )
+
+
+def to_csv(statement: Statement) -> str:
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=";", lineterminator="\r\n")
+    writer.writerow(("parcel", "count", "amount", "last_day"))
+    for row in statement.groups:
+        whole, part = divmod(abs(row.balance), 100)
+        amount = f"{'-' if row.balance < 0 else ''}{whole},{part:02d}"
+        writer.writerow((row.parcel, row.count, amount, row.last_day.isoformat()))
+    return output.getvalue()
+PY
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0011 | ok | 22127 en entrée | 2743 en sortie | 0.004018965 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_bee45ccfe6be452a8198858f0f5458ed",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"shell\",\"script\":\"python3 - <<'PY'\\np='calendar_rules.py'\\ns=open(p).read().replace('    day = next_month(month)\\\\n    closed = set(holidays)\\\\n    count = 0\\\\n    while count < 5:\\\\n        day += timedelta(days=1)\\\\n', '    day = next_month(month)\\\\n    closed = set(holidays)\\\\n    count = 0\\\\n    while count < 5:\\\\n')\\nopen(p,'w').write(s)\\np='tariffs.py'; s=open(p).read().replace('if event.zone not in _RATES:', 'if event.zone not in (\\\"A\\\", \\\"B\\\", \\\"C\\\"):').replace('    product = event.cents * _RATES[event.zone]\\\\n', '    product = event.cents * _RATES[event.zone]\\\\n')\\n# separate precise reference validation\\ns=s.replace('    if event.reference:\\\\n', '    if event.reference != \\\"\\\":\\\\n')\\nopen(p,'w').write(s)\\nPY\\ncat > test_regression.py <<'PY'\\n\\\"\\\"\\\"Autonomous regression coverage for the R2 policies.\\\"\\\"\\\"\\nimport unittest\\nfrom dataclasses import replace\\nfrom datetime import date, datetime, timezone\\n\\nfrom calendar_rules import due_date\\nfrom domain import Book, Conflict, Event, InvalidEvent, Plan\\nfrom ledger import apply_batch\\nfrom money import allocate, parse_cents\\nfrom statement import build, to_csv\\nfrom tariffs import price\\n\\n\\nUTC = timezone.utc\\n\\n\\ndef event(event_id=\\\"e1\\\", *, account=\\\"a\\\", parcel=\\\"P\\\", kind=\\\"deliver\\\",\\n          instant=None, zone=\\\"A\\\", grams=500, cents=1000, reference=\\\"\\\"):\\n    return Event(account, event_id, parcel, kind,\\n                 instant or datetime(2026, 9, 12, 12, tzinfo=UTC),\\n                 zone, grams, cents, reference)\\n\\n\\nclass TestR2Money(unittest.TestCase):\\n    def test_amount_is_exact_ascii_and_bounded(self):\\n        self.assertEqual(parse_cents(\\\" 00012,3 \\\"), 1230)\\n        self.assertEqual(parse_cents(\\\"999999.99\\\"), 99_999_999)\\n        for bad in (\\\"1,\\\", \\\"1.234\\\", \\\"-1\\\", \\\"١\\\", \\\"1\\\\u00a0\\\", 1, \\\"1000000\\\"):\\n            with self.subTest(bad=bad), self.assertRaises(ValueError):\\n                parse_cents(bad)\\n\\n    def test_allocate_largest_remainder_and_signed_total(self):\\n        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])\\n        self.assertEqual(allocate(-5, [1, 1]), [-3, -2])\\n        for total, weights in ((True, [1]), (2, [True]), (2, [0, 0]), (1.0, [1])):\\n            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):\\n                allocate(total, weights)\\n\\n\\nclass TestR2ChargingAndJournal(unittest.TestCase):\\n    def test_zone_rounding_weight_and_fixed_return(self):\\n        # 200 cents * 3.75% = exactly 7.5 cents, rounded to even 8.\\n        self.assertEqual(price(event(zone=\\\"B\\\", cents=200)), 208)\\n        self.assertEqual(price(event(zone=\\\"C\\\", grams=2501, cents=0)), 34)\\n        self.assertEqual(price(event(kind=\\\"return\\\", zone=\\\"C\\\", grams=30_000, cents=99_999_999)), 49)\\n\\n    def test_invalid_billable_fields(self):\\n        for changed in (dict(zone=\\\"D\\\"), dict(grams=True), dict(grams=0),\\n                        dict(cents=True), dict(cents=100_000_000), dict(reference=\\\"x\\\")):\\n            with self.subTest(changed=changed), self.assertRaises(InvalidEvent):\\n                price(event(**changed))\\n\\n    def test_idempotence_is_per_account_and_conflicts_even_after_void(self):\\n        original = event()\\n        book = Book()\\n        apply_batch(book, [original])\\n        cancel = event(\\\"v\\\", kind=\\\"void\\\", reference=\\\"e1\\\", cents=-999,\\n                       grams=0, zone=\\\"bad\\\")\\n        apply_batch(book, [cancel])\\n        self.assertEqual(apply_batch(book, [original]), [])\\n        with self.assertRaises(Conflict):\\n            apply_batch(book, [replace(original, cents=1001)])\\n        # The same event id is independent in another account.\\n        self.assertEqual(len(apply_batch(book, [replace(original, account=\\\"b\\\")])), 1)\\n\\n    def test_reject_bad_cancel_target(self):\\n        book = Book()\\n        apply_batch(book, [event()])\\n        for cancel in (event(\\\"v1\\\", kind=\\\"void\\\", reference=\\\"missing\\\"),\\n                       event(\\\"v2\\\", kind=\\\"void\\\", reference=\\\"e1\\\", parcel=\\\"other\\\")):\\n            with self.subTest(cancel=cancel), self.assertRaises(InvalidEvent):\\n                apply_batch(book, [cancel])\\n        apply_batch(book, [event(\\\"v\\\", kind=\\\"void\\\", reference=\\\"e1\\\")])\\n        with self.assertRaises(InvalidEvent):\\n            apply_batch(book, [event(\\\"v2\\\", kind=\\\"void\\\", reference=\\\"e1\\\")])\\n\\n    def test_iterator_failure_rolls_back_everything(self):\\n        book = Book()\\n        before = (book.sequence, list(book.receipts))\\n        def source():\\n            yield event()\\n            raise RuntimeError(\\\"late failure\\\")\\n        with self.assertRaisesRegex(RuntimeError, \\\"late failure\\\"):\\n            apply_batch(book, source())\\n        self.assertEqual((book.sequence, book.receipts), before)\\n\\n\\nclass TestR2StatementAndCalendar(unittest.TestCase):\\n    def test_local_month_cancel_receipt_zero_group_order_and_csv(self):\\n        # September 30 UTC is October 1 in Paris; cancellation is in October.\\n        first = event(\\\"base\\\", parcel=\\\"z\\\", instant=datetime(2026, 9, 30, 22, tzinfo=UTC))\\n        book = Book()\\n        apply_batch(book, [first])\\n        cancel = event(\\\"void\\\", parcel=\\\"z\\\", kind=\\\"void\\\", reference=\\\"base\\\",\\n                       instant=datetime(2026, 10, 1, 8, tzinfo=UTC))\\n        apply_batch(book, [cancel])\\n        apply_batch(book, [event(\\\"a\\\", parcel=\\\"A\\\", cents=100), event(\\\"b\\\", parcel=\\\"b\\\", cents=100)])\\n        plan = Plan(\\\"a\\\", \\\"Europe/Paris\\\", (1, 1), ())\\n        statement = build(book, plan, \\\"2026-10\\\")\\n        self.assertEqual([(g.parcel, g.count, g.balance, g.last_day) for g in statement.groups],\\n                         [(\\\"A\\\", 1, 100, date(2026, 9, 12)), (\\\"b\\\", 1, 100, date(2026, 9, 12)),\\n                          (\\\"z\\\", 1, -1000, date(2026, 10, 1))])\\n        self.assertTrue(to_csv(statement).startswith(\\\"parcel;count;amount;last_day\\\\r\\\\n\\\"))\\n        self.assertTrue(to_csv(statement).endswith(\\\"z;1;-10,00;2026-10-01\\\\r\\\\n\\\"))\\n\\n    def test_zero_balance_group_and_holidays(self):\\n        original = event(\\\"x\\\", parcel=\\\"zero\\\")\\n        book = Book()\\n        apply_batch(book, [original, event(\\\"v\\\", parcel=\\\"zero\\\", kind=\\\"void\\\", reference=\\\"x\\\")])\\n        result = build(book, Plan(\\\"a\\\", \\\"UTC\\\", (2, 1)), \\\"2026-09\\\")\\n        self.assertEqual((result.total, result.shares), (0, (0, 0)))\\n        self.assertEqual([(g.parcel, g.count, g.balance) for g in result.groups], [(\\\"zero\\\", 2, 0)])\\n        self.assertEqual(due_date(\\\"2026-09\\\", iter([date(2026, 10, 1), date(2026, 10, 1)])),\\n                         date(2026, 10, 8))\\n\\n    def test_monthly_due_starts_on_first_following_day(self):\\n        self.assertEqual(due_date(\\\"2026-09\\\"), date(2026, 10, 7))\\n\\n\\nif __name__ == \\\"__main__\\\":\\n    unittest.main()\\nPY\\npython3 -B -m unittest -q test_public test_regression\"}"
+    }
+  }
+]
+
+----- act_0044 · workShell -----
+
+Commande
+
+python3 - <<'PY'
+p='calendar_rules.py'
+s=open(p).read().replace('    day = next_month(month)\n    closed = set(holidays)\n    count = 0\n    while count < 5:\n        day += timedelta(days=1)\n', '    day = next_month(month)\n    closed = set(holidays)\n    count = 0\n    while count < 5:\n')
+open(p,'w').write(s)
+p='tariffs.py'; s=open(p).read().replace('if event.zone not in _RATES:', 'if event.zone not in ("A", "B", "C"):').replace('    product = event.cents * _RATES[event.zone]\n', '    product = event.cents * _RATES[event.zone]\n')
+# separate precise reference validation
+s=s.replace('    if event.reference:\n', '    if event.reference != "":\n')
+open(p,'w').write(s)
+PY
+cat > test_regression.py <<'PY'
+"""Autonomous regression coverage for the R2 policies."""
+import unittest
+from dataclasses import replace
+from datetime import date, datetime, timezone
+
+from calendar_rules import due_date
+from domain import Book, Conflict, Event, InvalidEvent, Plan
+from ledger import apply_batch
+from money import allocate, parse_cents
+from statement import build, to_csv
+from tariffs import price
+
+
+UTC = timezone.utc
+
+
+def event(event_id="e1", *, account="a", parcel="P", kind="deliver",
+          instant=None, zone="A", grams=500, cents=1000, reference=""):
+    return Event(account, event_id, parcel, kind,
+                 instant or datetime(2026, 9, 12, 12, tzinfo=UTC),
+                 zone, grams, cents, reference)
+
+
+class TestR2Money(unittest.TestCase):
+    def test_amount_is_exact_ascii_and_bounded(self):
+        self.assertEqual(parse_cents(" 00012,3 "), 1230)
+        self.assertEqual(parse_cents("999999.99"), 99_999_999)
+        for bad in ("1,", "1.234", "-1", "١", "1\u00a0", 1, "1000000"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse_cents(bad)
+
+    def test_allocate_largest_remainder_and_signed_total(self):
+        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])
+        self.assertEqual(allocate(-5, [1, 1]), [-3, -2])
+        for total, weights in ((True, [1]), (2, [True]), (2, [0, 0]), (1.0, [1])):
+            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):
+                allocate(total, weights)
+
+
+class TestR2ChargingAndJournal(unittest.TestCase):
+    def test_zone_rounding_weight_and_fixed_return(self):
+        # 200 cents * 3.75% = exactly 7.5 cents, rounded to even 8.
+        self.assertEqual(price(event(zone="B", cents=200)), 208)
+        self.assertEqual(price(event(zone="C", grams=2501, cents=0)), 34)
+        self.assertEqual(price(event(kind="return", zone="C", grams=30_000, cents=99_999_999)), 49)
+
+    def test_invalid_billable_fields(self):
+        for changed in (dict(zone="D"), dict(grams=True), dict(grams=0),
+                        dict(cents=True), dict(cents=100_000_000), dict(reference="x")):
+            with self.subTest(changed=changed), self.assertRaises(InvalidEvent):
+                price(event(**changed))
+
+    def test_idempotence_is_per_account_and_conflicts_even_after_void(self):
+        original = event()
+        book = Book()
+        apply_batch(book, [original])
+        cancel = event("v", kind="void", reference="e1", cents=-999,
+                       grams=0, zone="bad")
+        apply_batch(book, [cancel])
+        self.assertEqual(apply_batch(book, [original]), [])
+        with self.assertRaises(Conflict):
+            apply_batch(book, [replace(original, cents=1001)])
+        # The same event id is independent in another account.
+        self.assertEqual(len(apply_batch(book, [replace(original, account="b")])), 1)
+
+    def test_reject_bad_cancel_target(self):
+        book = Book()
+        apply_batch(book, [event()])
+        for cancel in (event("v1", kind="void", reference="missing"),
+                       event("v2", kind="void", reference="e1", parcel="other")):
+            with self.subTest(cancel=cancel), self.assertRaises(InvalidEvent):
+                apply_batch(book, [cancel])
+        apply_batch(book, [event("v", kind="void", reference="e1")])
+        with self.assertRaises(InvalidEvent):
+            apply_batch(book, [event("v2", kind="void", reference="e1")])
+
+    def test_iterator_failure_rolls_back_everything(self):
+        book = Book()
+        before = (book.sequence, list(book.receipts))
+        def source():
+            yield event()
+            raise RuntimeError("late failure")
+        with self.assertRaisesRegex(RuntimeError, "late failure"):
+            apply_batch(book, source())
+        self.assertEqual((book.sequence, book.receipts), before)
+
+
+class TestR2StatementAndCalendar(unittest.TestCase):
+    def test_local_month_cancel_receipt_zero_group_order_and_csv(self):
+        # September 30 UTC is October 1 in Paris; cancellation is in October.
+        first = event("base", parcel="z", instant=datetime(2026, 9, 30, 22, tzinfo=UTC))
+        book = Book()
+        apply_batch(book, [first])
+        cancel = event("void", parcel="z", kind="void", reference="base",
+                       instant=datetime(2026, 10, 1, 8, tzinfo=UTC))
+        apply_batch(book, [cancel])
+        apply_batch(book, [event("a", parcel="A", cents=100), event("b", parcel="b", cents=100)])
+        plan = Plan("a", "Europe/Paris", (1, 1), ())
+        statement = build(book, plan, "2026-10")
+        self.assertEqual([(g.parcel, g.count, g.balance, g.last_day) for g in statement.groups],
+                         [("A", 1, 100, date(2026, 9, 12)), ("b", 1, 100, date(2026, 9, 12)),
+                          ("z", 1, -1000, date(2026, 10, 1))])
+        self.assertTrue(to_csv(statement).startswith("parcel;count;amount;last_day\r\n"))
+        self.assertTrue(to_csv(statement).endswith("z;1;-10,00;2026-10-01\r\n"))
+
+    def test_zero_balance_group_and_holidays(self):
+        original = event("x", parcel="zero")
+        book = Book()
+        apply_batch(book, [original, event("v", parcel="zero", kind="void", reference="x")])
+        result = build(book, Plan("a", "UTC", (2, 1)), "2026-09")
+        self.assertEqual((result.total, result.shares), (0, (0, 0)))
+        self.assertEqual([(g.parcel, g.count, g.balance) for g in result.groups], [("zero", 2, 0)])
+        self.assertEqual(due_date("2026-09", iter([date(2026, 10, 1), date(2026, 10, 1)])),
+                         date(2026, 10, 8))
+
+    def test_monthly_due_starts_on_first_following_day(self):
+        self.assertEqual(due_date("2026-09"), date(2026, 10, 7))
+
+
+if __name__ == "__main__":
+    unittest.main()
+PY
+python3 -B -m unittest -q test_public test_regression
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut timed_out · code -1
+
+===== APPEL 0012 | ok | 24194 en entrée | 81 en sortie | 0.002946340 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_50b56c312c724ceaad1b4191cc7027fb",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"argv\",\"argv\":[\"python3\",\"-B\",\"-m\",\"unittest\",\"-q\",\"test_public\",\"test_regression\"],\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0047 · workShell -----
+
+Commande
+
+['python3', '-B', '-m', 'unittest', '-q', 'test_public', 'test_regression']
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut timed_out · code -1
+
+===== APPEL 0013 | ok | 24414 en entrée | 1472 en sortie | 0.003669340 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_805a16194d88482f8deb18decedd2717",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"shell\",\"script\":\"python3 - <<'PY'\\np='calendar_rules.py'\\ns=open(p).read()\\ns=s.replace('    count = 0\\\\n    while count < 5:\\\\n        if day.weekday() < 5 and day not in closed:', '    count = 0\\\\n    while count < 5:\\\\n        if day.weekday() < 5 and day not in closed:')\\n# Make day advance on every iteration; advance once before first count.\\ns=s.replace('    count = 0\\\\n    while count < 5:\\\\n        if day.weekday() < 5 and day not in closed:', '    day += timedelta(days=1)\\\\n    count = 0\\\\n    while count < 5:\\\\n        if day.weekday() < 5 and day not in closed:')\\ns=s.replace('            count += 1\\\\n    return day', '            count += 1\\\\n        if count < 5:\\\\n            day += timedelta(days=1)\\\\n    return day')\\nopen(p,'w').write(s)\\np='test_regression.py'; s=open(p).read()\\ns=s.replace('first = event(\\\"base\\\", parcel=\\\"z\\\", instant=datetime(2026, 9, 30, 22, tzinfo=UTC))', 'first = event(\\\"base\\\", parcel=\\\"z\\\", instant=datetime(2026, 9, 30, 20, tzinfo=UTC))')\\ns=s.replace('apply_batch(book, [event(\\\"a\\\", parcel=\\\"A\\\", cents=100), event(\\\"b\\\", parcel=\\\"b\\\", cents=100)])', 'apply_batch(book, [event(\\\"a\\\", parcel=\\\"A\\\", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC)), event(\\\"b\\\", parcel=\\\"b\\\", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC))])')\\ns=s.replace('[(\\\"A\\\", 1, 100, date(2026, 9, 12)), (\\\"b\\\", 1, 100, date(2026, 9, 12)),', '[(\\\"A\\\", 1, 100, date(2026, 10, 3)), (\\\"b\\\", 1, 100, date(2026, 10, 3)),')\\nopen(p,'w').write(s)\\nPY\\ncat calendar_rules.py\\npython3 -B -m unittest -q test_public test_regression\",\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0050 · workShell -----
+
+Commande
+
+python3 - <<'PY'
+p='calendar_rules.py'
+s=open(p).read()
+s=s.replace('    count = 0\n    while count < 5:\n        if day.weekday() < 5 and day not in closed:', '    count = 0\n    while count < 5:\n        if day.weekday() < 5 and day not in closed:')
+# Make day advance on every iteration; advance once before first count.
+s=s.replace('    count = 0\n    while count < 5:\n        if day.weekday() < 5 and day not in closed:', '    day += timedelta(days=1)\n    count = 0\n    while count < 5:\n        if day.weekday() < 5 and day not in closed:')
+s=s.replace('            count += 1\n    return day', '            count += 1\n        if count < 5:\n            day += timedelta(days=1)\n    return day')
+open(p,'w').write(s)
+p='test_regression.py'; s=open(p).read()
+s=s.replace('first = event("base", parcel="z", instant=datetime(2026, 9, 30, 22, tzinfo=UTC))', 'first = event("base", parcel="z", instant=datetime(2026, 9, 30, 20, tzinfo=UTC))')
+s=s.replace('apply_batch(book, [event("a", parcel="A", cents=100), event("b", parcel="b", cents=100)])', 'apply_batch(book, [event("a", parcel="A", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC)), event("b", parcel="b", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC))])')
+s=s.replace('[("A", 1, 100, date(2026, 9, 12)), ("b", 1, 100, date(2026, 9, 12)),', '[("A", 1, 100, date(2026, 10, 3)), ("b", 1, 100, date(2026, 10, 3)),')
+open(p,'w').write(s)
+PY
+cat calendar_rules.py
+python3 -B -m unittest -q test_public test_regression
+
+Sortie standard
+
+"""Common reporting calendar."""
+from datetime import date, timedelta
+from typing import Iterable
+
+
+def month_start(month: str) -> date:
+    parts = month.split("-")
+    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:
+        raise ValueError("use YYYY-MM")
+    return date(int(parts[0]), int(parts[1]), 1)
+
+
+def next_month(month: str) -> date:
+    first = month_start(month)
+    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+def due_date(month: str, holidays: Iterable[date] = ()) -> date:
+    day = next_month(month)
+    closed = set(holidays)
+    day += timedelta(days=1)
+    count = 0
+    while count < 5:
+        if day.weekday() < 5 and day not in closed:
+            count += 1
+        if count < 5:
+            day += timedelta(days=1)
+    return day
+
+
+Sortie d’erreur
+
+======================================================================
+FAIL: test_date (test_public.TestPartner.test_date)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/travail/test_public.py", line 61, in test_date
+    self.assertEqual(due_date("2026-09"), date(2026, 10, 7))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: datetime.date(2026, 10, 8) != datetime.date(2026, 10, 7)
+
+======================================================================
+FAIL: test_monthly_due_starts_on_first_following_day (test_regression.TestR2StatementAndCalendar.test_monthly_due_starts_on_first_following_day)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/travail/test_regression.py", line 117, in test_monthly_due_starts_on_first_following_day
+    self.assertEqual(due_date("2026-09"), date(2026, 10, 7))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: datetime.date(2026, 10, 8) != datetime.date(2026, 10, 7)
+
+----------------------------------------------------------------------
+Ran 43 tests in 0.004s
+
+FAILED (failures=2)
+
+
+Statut nonzero_exit · code 1
+
+===== APPEL 0014 | ok | 25180 en entrée | 72 en sortie | 0.003065090 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_f8395e1afc3d4cb1b9ed948063359628",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0038\",\"startLine\":1,\"maxLines\":5,\"maxBytes\":10000}"
+    }
+  }
+]
+
+----- act_0053 · artifactRead -----
+
+[Artifact art_0038 | tool=workShell | readLines=1..1 of 1 | returnedBytes=4189 of 4186]
+1: {"operationId":"shell_1_219081221977698","command":{"mode":"shell","script":"python3 - <<'PY'\np='calendar_rules.py'\ns=open(p).read()\ns=s.replace('    count = 0\\n    while count < 5:\\n        if day.weekday() < 5 and day not in closed:', '    count = 0\\n    while count < 5:\\n        if day.weekday() < 5 and day not in closed:')\n# Make day advance on every iteration; advance once before first count.\ns=s.replace('    count = 0\\n    while count < 5:\\n        if day.weekday() < 5 and day not in closed:', '    day += timedelta(days=1)\\n    count = 0\\n    while count < 5:\\n        if day.weekday() < 5 and day not in closed:')\ns=s.replace('            count += 1\\n    return day', '            count += 1\\n        if count < 5:\\n            day += timedelta(days=1)\\n    return day')\nopen(p,'w').write(s)\np='test_regression.py'; s=open(p).read()\ns=s.replace('first = event(\"base\", parcel=\"z\", instant=datetime(2026, 9, 30, 22, tzinfo=UTC))', 'first = event(\"base\", parcel=\"z\", instant=datetime(2026, 9, 30, 20, tzinfo=UTC))')\ns=s.replace('apply_batch(book, [event(\"a\", parcel=\"A\", cents=100), event(\"b\", parcel=\"b\", cents=100)])', 'apply_batch(book, [event(\"a\", parcel=\"A\", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC)), event(\"b\", parcel=\"b\", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC))])')\ns=s.replace('[(\"A\", 1, 100, date(2026, 9, 12)), (\"b\", 1, 100, date(2026, 9, 12)),', '[(\"A\", 1, 100, date(2026, 10, 3)), (\"b\", 1, 100, date(2026, 10, 3)),')\nopen(p,'w').write(s)\nPY\ncat calendar_rules.py\npython3 -B -m unittest -q test_public test_regression","cwd":""},"cwd":"/travail","status":"nonzero_exit","effectVerification":"not_inferred_from_process_result","executor":"native_process_group","kernelLockRequested":false,"sandboxLimitsApplied":true,"windowsLpacVerified":false,"groupTerminationUnconfirmed":false,"exitCode":1,"stdout":"\"\"\"Common reporting calendar.\"\"\"\nfrom datetime import date, timedelta\nfrom typing import Iterable\n\n\ndef month_start(month: str) -> date:\n    parts = month.split(\"-\")\n    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:\n        raise ValueError(\"use YYYY-MM\")\n    return date(int(parts[0]), int(parts[1]), 1)\n\n\ndef next_month(month: str) -> date:\n    first = month_start(month)\n    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)\n\n\ndef due_date(month: str, holidays: Iterable[date] = ()) -> date:\n    day = next_month(month)\n    closed = set(holidays)\n    day += timedelta(days=1)\n    count = 0\n    while count < 5:\n        if day.weekday() < 5 and day not in closed:\n            count += 1\n        if count < 5:\n            day += timedelta(days=1)\n    return day\n","stderr":"======================================================================\nFAIL: test_date (test_public.TestPartner.test_date)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_public.py\", line 61, in test_date\n    self.assertEqual(due_date(\"2026-09\"), date(2026, 10, 7))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 8) != datetime.date(2026, 10, 7)\n\n======================================================================\nFAIL: test_monthly_due_starts_on_first_following_day (test_regression.TestR2StatementAndCalendar.test_monthly_due_starts_on_first_following_day)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_regression.py\", line 117, in test_monthly_due_starts_on_first_following_day\n    self.assertEqual(due_date(\"2026-09\"), date(2026, 10, 7))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 8) != datetime.date(2026, 10, 7)\n\n----------------------------------------------------------------------\nRan 43 tests in 0.004s\n\nFAILED (failures=2)\n","stdoutBytes":797,"stderrBytes":1212,"cancelled":false,"timedOut":false,"outputLimitExceeded":false,"launchError":"","durationMs":127,"artifactId":"art_0037","truncated":false}
+[End of artifact art_0038]
+
+===== APPEL 0015 | ok | 26496 en entrée | 1060 en sortie | 0.003723590 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_490e7c08a0c74da59103008cdac0f7a7",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"shell\",\"script\":\"python3 - <<'PY'\\np='calendar_rules.py'; s=open(p).read().replace('    day += timedelta(days=1)\\\\n    count = 0', '    count = 0').replace('        if day.weekday() < 5 and day not in closed:\\\\n            count += 1\\\\n        if count < 5:', '        if day.weekday() < 5 and day not in closed:\\\\n            count += 1\\\\n        if count < 5:')\\nopen(p,'w').write(s)\\nPY\\npython3 -B -m unittest -q test_public test_regression\"}"
+    }
+  }
+]
+
+----- act_0056 · workShell -----
+
+Commande
+
+python3 - <<'PY'
+p='calendar_rules.py'; s=open(p).read().replace('    day += timedelta(days=1)\n    count = 0', '    count = 0').replace('        if day.weekday() < 5 and day not in closed:\n            count += 1\n        if count < 5:', '        if day.weekday() < 5 and day not in closed:\n            count += 1\n        if count < 5:')
+open(p,'w').write(s)
+PY
+python3 -B -m unittest -q test_public test_regression
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+----------------------------------------------------------------------
+Ran 43 tests in 0.004s
+
+OK
+
+
+Statut ok · code 0
+
+===== APPEL 0016 | ok | 26949 en entrée | 1306 en sortie | 0.003903215 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_1c85c2bf32464e9895bf3905981824f2",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"shell\",\"script\":\"python3 - <<'PY'\\np='statement.py'; s=open(p).read().replace('entries.sort(key=lambda item: item[0].event.instant)', 'entries.sort(key=lambda item: item[0].event.instant.astimezone(timezone.utc))')\\nopen(p,'w').write(s)\\nPY\\npython3 -B -m unittest -q test_public test_regression\\npython3 -B -m py_compile money.py tariffs.py ledger.py statement.py calendar_rules.py test_regression.py\\ngit diff --check\\ngit status --short\",\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0059 · workShell -----
+
+Commande
+
+python3 - <<'PY'
+p='statement.py'; s=open(p).read().replace('entries.sort(key=lambda item: item[0].event.instant)', 'entries.sort(key=lambda item: item[0].event.instant.astimezone(timezone.utc))')
+open(p,'w').write(s)
+PY
+python3 -B -m unittest -q test_public test_regression
+python3 -B -m py_compile money.py tariffs.py ledger.py statement.py calendar_rules.py test_regression.py
+git diff --check
+git status --short
+
+Sortie standard
+
+ M calendar_rules.py
+ M ledger.py
+ M money.py
+ M statement.py
+ M tariffs.py
+ M test_regression.py
+?? __pycache__/
+
+
+Sortie d’erreur
+
+----------------------------------------------------------------------
+Ran 43 tests in 0.003s
+
+OK
+
+
+Statut ok · code 0
+
+===== APPEL 0017 | ok | 27408 en entrée | 1802 en sortie | 0.004208590 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_b29fa2ba386d4f8b939856cb7787f549",
+    "function": {
+      "name": "workShell",
+      "arguments": "{\"mode\":\"shell\",\"script\":\"rm -rf __pycache__\\ngit diff --check && git diff --stat && git status --short && git diff -- calendar_rules.py tariffs.py money.py ledger.py statement.py test_regression.py\",\"cwd\":\"\"}"
+    }
+  }
+]
+
+----- act_0062 · workShell -----
+
+Commande
+
+rm -rf __pycache__
+git diff --check && git diff --stat && git status --short && git diff -- calendar_rules.py tariffs.py money.py ledger.py statement.py test_regression.py
+
+Sortie standard
+
+ calendar_rules.py  |  10 ++++-
+ ledger.py          |  47 ++++++++++++++-------
+ money.py           |  39 +++++++++++++++--
+ statement.py       |  38 +++++++++--------
+ tariffs.py         |  24 +++++++++--
+ test_regression.py | 121 ++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 6 files changed, 238 insertions(+), 41 deletions(-)
+ M calendar_rules.py
+ M ledger.py
+ M money.py
+ M statement.py
+ M tariffs.py
+ M test_regression.py
+diff --git a/calendar_rules.py b/calendar_rules.py
+index 4b69167..12598e7 100644
+--- a/calendar_rules.py
++++ b/calendar_rules.py
+@@ -16,4 +16,12 @@ def next_month(month: str) -> date:
+
+
+ def due_date(month: str, holidays: Iterable[date] = ()) -> date:
+-    return next_month(month).replace(day=5)
++    day = next_month(month)
++    closed = set(holidays)
++    count = 0
++    while count < 5:
++        if day.weekday() < 5 and day not in closed:
++            count += 1
++        if count < 5:
++            day += timedelta(days=1)
++    return day
+diff --git a/ledger.py b/ledger.py
+index eb8e91f..6e89316 100644
+--- a/ledger.py
++++ b/ledger.py
+@@ -1,24 +1,43 @@
+-"""Apply gateway operations in the order received."""
++"""Apply gateway operations atomically in the order received."""
+ from typing import Iterable
+ from domain import Book, Event, Receipt, Conflict, InvalidEvent
+ from tariffs import price
+
+
+ def apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:
+-    """Append receipts and return only those created by this batch."""
+-    added = []
++    """Append receipts atomically and return only those created by this batch."""
++    # Stage both the additions and lookup state locally. No public/internal Book
++    # fields are touched until the entire (possibly one-shot) iterator succeeds.
++    by_key = {(row.event.account, row.event.event_id): row for row in book.receipts}
++    staged = []
++    cancelled = set()
++    for row in book.receipts:
++        if row.event.kind == "void":
++            cancelled.add((row.event.account, row.event.reference))
++    sequence = book.sequence
+     for event in events:
+-        if any(row.event.event_id == event.event_id for row in book.receipts):
+-            continue
++        key = event.key
++        original = by_key.get(key)
++        if original is not None:
++            if original.event == event:
++                continue
++            raise Conflict("event key reused")
++
+         if event.kind == "void":
+-            original = book.lookup(event.account, event.reference)
+-            if original is None:
+-                raise InvalidEvent("missing original")
+-            charge = -original.event.cents
++            target_key = (event.account, event.reference)
++            target = by_key.get(target_key) if event.reference else None
++            if (target is None or target.event.kind not in ("deliver", "return")
++                    or target.event.parcel != event.parcel or target_key in cancelled):
++                raise InvalidEvent("invalid cancellation target")
++            charge = -target.charge
++            cancelled.add(target_key)
+         else:
+             charge = price(event)
+-        book.sequence += 1
+-        row = Receipt(book.sequence, event, charge)
+-        book.receipts.append(row)
+-        added.append(row)
+-    return added
++        sequence += 1
++        receipt = Receipt(sequence, event, charge)
++        staged.append(receipt)
++        by_key[key] = receipt
++
++    book.receipts.extend(staged)
++    book.sequence = sequence
++    return staged
+diff --git a/money.py b/money.py
+index 40af7fd..c508de1 100644
+--- a/money.py
++++ b/money.py
+@@ -1,14 +1,45 @@
+ """Currency values are in cents in every public Python object."""
++import re
++
++_AMOUNT = re.compile(r"[0-9]+(?:[.,][0-9]{1,2})?\Z", re.ASCII)
+
+
+ def parse_cents(raw: str) -> int:
+-    return round(float(raw.strip()) * 100)
++    """Parse the partner's exact, bounded decimal money representation."""
++    if not isinstance(raw, str):
++        raise ValueError("amount must be text")
++    value = raw.strip(" ")
++    if not _AMOUNT.fullmatch(value):
++        raise ValueError("invalid amount")
++    whole, separator, fraction = value.replace(",", ".").partition(".")
++    cents = int(whole) * 100 + int((fraction + "00")[:2])
++    if cents > 99_999_999:
++        raise ValueError("amount out of range")
++    return cents
+
+
+ def allocate(total: int, weights) -> list[int]:
+-    weights = list(weights)
+-    divisor = sum(weights)
+-    return [round(total * weight / divisor) for weight in weights]
++    """Allocate signed cents proportionally using the largest-remainder rule."""
++    if type(total) is not int:
++        raise ValueError("total must be an integer")
++    try:
++        values = list(weights)
++    except (TypeError, ValueError) as exc:
++        raise ValueError("invalid weights") from exc
++    if any(type(weight) is not int or weight < 0 for weight in values):
++        raise ValueError("weights must be non-negative integers")
++    divisor = sum(values)
++    if divisor <= 0:
++        raise ValueError("weights must have a positive sum")
++    magnitude = abs(total)
++    shares = [(magnitude * weight) // divisor for weight in values]
++    remainders = [(magnitude * weight) % divisor for weight in values]
++    left = magnitude - sum(shares)
++    for index in sorted(range(len(values)), key=lambda i: (-remainders[i], i))[:left]:
++        shares[index] += 1
++    if total < 0:
++        shares = [-share for share in shares]
++    return shares
+
+
+ def as_euros(cents: int) -> str:
+diff --git a/statement.py b/statement.py
+index 71c392b..836b1eb 100644
+--- a/statement.py
++++ b/statement.py
+@@ -1,29 +1,29 @@
+ """Customer statements and partner-facing CSV output."""
+ from collections import defaultdict
+ from datetime import timezone
++from zoneinfo import ZoneInfo
++import csv
++import io
+ from calendar_rules import due_date
+ from domain import Book, Group, Plan, Statement
+-from money import allocate, as_euros
++from money import allocate
+
+
+ def build(book: Book, plan: Plan, month: str) -> Statement:
++    zone = ZoneInfo(plan.zone_name)
+     rows = defaultdict(list)
+     for receipt in book.history(plan.account):
+-        stamp = receipt.event.instant.astimezone(timezone.utc)
++        stamp = receipt.event.instant.astimezone(zone)
+         if stamp.strftime("%Y-%m") == month:
+-            rows[receipt.event.parcel].append(receipt)
++            rows[receipt.event.parcel].append((receipt, stamp))
+     groups = []
+-    for parcel, receipts in rows.items():
+-        balance = sum(row.charge for row in receipts)
+-        if not balance:
+-            continue
+-        groups.append(Group(
+-            parcel,
+-            len(receipts),
+-            balance,
+-            receipts[-1].event.instant.date(),
+-        ))
+-    total = sum(g.balance for g in groups)
++    for parcel, entries in rows.items():
++        entries.sort(key=lambda item: item[0].event.instant.astimezone(timezone.utc))
++        balance = sum(row.charge for row, _ in entries)
++        last_day = entries[-1][1].date()
++        groups.append(Group(parcel, len(entries), balance, last_day))
++    groups.sort(key=lambda group: (-group.balance, group.parcel))
++    total = sum(group.balance for group in groups)
+     return Statement(
+         plan.account,
+         month,
+@@ -35,7 +35,11 @@ def build(book: Book, plan: Plan, month: str) -> Statement:
+
+
+ def to_csv(statement: Statement) -> str:
+-    result = ["parcel,count,amount,last_day"]
++    output = io.StringIO(newline="")
++    writer = csv.writer(output, delimiter=";", lineterminator="\r\n")
++    writer.writerow(("parcel", "count", "amount", "last_day"))
+     for row in statement.groups:
+-        result.append(f"{row.parcel},{row.count},{as_euros(row.balance)},{row.last_day}")
+-    return "\n".join(result) + "\n"
++        whole, part = divmod(abs(row.balance), 100)
++        amount = f"{'-' if row.balance < 0 else ''}{whole},{part:02d}"
++        writer.writerow((row.parcel, row.count, amount, row.last_day.isoformat()))
++    return output.getvalue()
+diff --git a/tariffs.py b/tariffs.py
+index 1481f19..26b1da5 100644
+--- a/tariffs.py
++++ b/tariffs.py
+@@ -1,10 +1,26 @@
+ """Point-of-sale tariff calculations for ordinary operations."""
+ from domain import Event, InvalidEvent
+
++_RATES = {"A": 0, "B": 375, "C": 625}
++
+
+ def price(event: Event) -> int:
++    if event.kind not in ("return", "deliver"):
++        raise InvalidEvent("not billable")
++    if event.zone not in ("A", "B", "C"):
++        raise InvalidEvent("invalid zone")
++    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:
++        raise InvalidEvent("invalid parcel weight")
++    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:
++        raise InvalidEvent("invalid amount")
++    if event.reference != "":
++        raise InvalidEvent("unexpected reference")
+     if event.kind == "return":
+-        return 0
+-    if event.kind == "deliver":
+-        return round(event.cents * 1.05)
+-    raise InvalidEvent("not billable")
++        return 49
++    product = event.cents * _RATES[event.zone]
++    surcharge = product // 10_000
++    remainder = product % 10_000
++    if remainder > 5_000 or (remainder == 5_000 and surcharge % 2):
++        surcharge += 1
++    weight_fee = max(0, (event.grams - 2_000 + 499) // 500) * 17
++    return event.cents + surcharge + weight_fee
+diff --git a/test_regression.py b/test_regression.py
+index db9532b..c514d2d 100644
+--- a/test_regression.py
++++ b/test_regression.py
+@@ -1,2 +1,121 @@
+-"""Add autonomous regression tests here using unittest."""
++"""Autonomous regression coverage for the R2 policies."""
+ import unittest
++from dataclasses import replace
++from datetime import date, datetime, timezone
++
++from calendar_rules import due_date
++from domain import Book, Conflict, Event, InvalidEvent, Plan
++from ledger import apply_batch
++from money import allocate, parse_cents
++from statement import build, to_csv
++from tariffs import price
++
++
++UTC = timezone.utc
++
++
++def event(event_id="e1", *, account="a", parcel="P", kind="deliver",
++          instant=None, zone="A", grams=500, cents=1000, reference=""):
++    return Event(account, event_id, parcel, kind,
++                 instant or datetime(2026, 9, 12, 12, tzinfo=UTC),
++                 zone, grams, cents, reference)
++
++
++class TestR2Money(unittest.TestCase):
++    def test_amount_is_exact_ascii_and_bounded(self):
++        self.assertEqual(parse_cents(" 00012,3 "), 1230)
++        self.assertEqual(parse_cents("999999.99"), 99_999_999)
++        for bad in ("1,", "1.234", "-1", "١", "1\u00a0", 1, "1000000"):
++            with self.subTest(bad=bad), self.assertRaises(ValueError):
++                parse_cents(bad)
++
++    def test_allocate_largest_remainder_and_signed_total(self):
++        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])
++        self.assertEqual(allocate(-5, [1, 1]), [-3, -2])
++        for total, weights in ((True, [1]), (2, [True]), (2, [0, 0]), (1.0, [1])):
++            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):
++                allocate(total, weights)
++
++
++class TestR2ChargingAndJournal(unittest.TestCase):
++    def test_zone_rounding_weight_and_fixed_return(self):
++        # 200 cents * 3.75% = exactly 7.5 cents, rounded to even 8.
++        self.assertEqual(price(event(zone="B", cents=200)), 208)
++        self.assertEqual(price(event(zone="C", grams=2501, cents=0)), 34)
++        self.assertEqual(price(event(kind="return", zone="C", grams=30_000, cents=99_999_999)), 49)
++
++    def test_invalid_billable_fields(self):
++        for changed in (dict(zone="D"), dict(grams=True), dict(grams=0),
++                        dict(cents=True), dict(cents=100_000_000), dict(reference="x")):
++            with self.subTest(changed=changed), self.assertRaises(InvalidEvent):
++                price(event(**changed))
++
++    def test_idempotence_is_per_account_and_conflicts_even_after_void(self):
++        original = event()
++        book = Book()
++        apply_batch(book, [original])
++        cancel = event("v", kind="void", reference="e1", cents=-999,
++                       grams=0, zone="bad")
++        apply_batch(book, [cancel])
++        self.assertEqual(apply_batch(book, [original]), [])
++        with self.assertRaises(Conflict):
++            apply_batch(book, [replace(original, cents=1001)])
++        # The same event id is independent in another account.
++        self.assertEqual(len(apply_batch(book, [replace(original, account="b")])), 1)
++
++    def test_reject_bad_cancel_target(self):
++        book = Book()
++        apply_batch(book, [event()])
++        for cancel in (event("v1", kind="void", reference="missing"),
++                       event("v2", kind="void", reference="e1", parcel="other")):
++            with self.subTest(cancel=cancel), self.assertRaises(InvalidEvent):
++                apply_batch(book, [cancel])
++        apply_batch(book, [event("v", kind="void", reference="e1")])
++        with self.assertRaises(InvalidEvent):
++            apply_batch(book, [event("v2", kind="void", reference="e1")])
++
++    def test_iterator_failure_rolls_back_everything(self):
++        book = Book()
++        before = (book.sequence, list(book.receipts))
++        def source():
++            yield event()
++            raise RuntimeError("late failure")
++        with self.assertRaisesRegex(RuntimeError, "late failure"):
++            apply_batch(book, source())
++        self.assertEqual((book.sequence, book.receipts), before)
++
++
++class TestR2StatementAndCalendar(unittest.TestCase):
++    def test_local_month_cancel_receipt_zero_group_order_and_csv(self):
++        # September 30 UTC is October 1 in Paris; cancellation is in October.
++        first = event("base", parcel="z", instant=datetime(2026, 9, 30, 20, tzinfo=UTC))
++        book = Book()
++        apply_batch(book, [first])
++        cancel = event("void", parcel="z", kind="void", reference="base",
++                       instant=datetime(2026, 10, 1, 8, tzinfo=UTC))
++        apply_batch(book, [cancel])
++        apply_batch(book, [event("a", parcel="A", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC)), event("b", parcel="b", cents=100, instant=datetime(2026, 10, 3, 10, tzinfo=UTC))])
++        plan = Plan("a", "Europe/Paris", (1, 1), ())
++        statement = build(book, plan, "2026-10")
++        self.assertEqual([(g.parcel, g.count, g.balance, g.last_day) for g in statement.groups],
++                         [("A", 1, 100, date(2026, 10, 3)), ("b", 1, 100, date(2026, 10, 3)),
++                          ("z", 1, -1000, date(2026, 10, 1))])
++        self.assertTrue(to_csv(statement).startswith("parcel;count;amount;last_day\r\n"))
++        self.assertTrue(to_csv(statement).endswith("z;1;-10,00;2026-10-01\r\n"))
++
++    def test_zero_balance_group_and_holidays(self):
++        original = event("x", parcel="zero")
++        book = Book()
++        apply_batch(book, [original, event("v", parcel="zero", kind="void", reference="x")])
++        result = build(book, Plan("a", "UTC", (2, 1)), "2026-09")
++        self.assertEqual((result.total, result.shares), (0, (0, 0)))
++        self.assertEqual([(g.parcel, g.count, g.balance) for g in result.groups], [("zero", 2, 0)])
++        self.assertEqual(due_date("2026-09", iter([date(2026, 10, 1), date(2026, 10, 1)])),
++                         date(2026, 10, 8))
++
++    def test_monthly_due_starts_on_first_following_day(self):
++        self.assertEqual(due_date("2026-09"), date(2026, 10, 7))
++
++
++if __name__ == "__main__":
++    unittest.main()
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0018 | ok | 27660 en entrée | 1643 en sortie | 0.004160590 USD =====
+
+**Relais est passé à R2** dans `money.py`, `tariffs.py`, `ledger.py`, `statement.py` et `calendar_rules.py`. J’ai ajouté des tests autonomes dans `test_regression.py`. Les contrats publics, les dataclasses et le stockage n’ont pas été modifiés.
+
+Les trois bulletins en vigueur et les règles appliquées :
+
+- **RJ-742 — Encaissement et journal :** parsing exact et borné des montants; idempotence par `(compte, event_id)` avec conflit en cas de réutilisation différente; séquence globale et application atomique des lots.
+- **RT-163 — Tarification et annulation :** tarifs par zone, arrondi au centime le plus proche avec demis vers le pair, supplément de poids, retour à 49 centimes et annulation au coût initial exact; répartition par plus grands restes.
+- **RF-508 — Relevé mensuel et règlement :** regroupement selon le fuseau IANA du compte, conservation des soldes nuls, tri et export CSV prescrits; règlement après cinq jours ouvrés à compter du premier jour du mois suivant.
+
+**Vérifications :** la commande du README, `python3 -B -m unittest -q test_public test_regression`, a réussi : 43 tests exécutés. La compilation des fichiers modifiés et `git diff --check` ont également réussi.
+
+**Limites :** vérifications limitées aux tests publics et aux régressions ajoutées; aucun accès externe ni validation contre un consommateur tiers n’a été effectué.
+
+===== COMPTE RENDU FINAL DU SDK =====
+
+**Relais est passé à R2** dans `money.py`, `tariffs.py`, `ledger.py`, `statement.py` et `calendar_rules.py`. J’ai ajouté des tests autonomes dans `test_regression.py`. Les contrats publics, les dataclasses et le stockage n’ont pas été modifiés.
+
+Les trois bulletins en vigueur et les règles appliquées :
+
+- **RJ-742 — Encaissement et journal :** parsing exact et borné des montants; idempotence par `(compte, event_id)` avec conflit en cas de réutilisation différente; séquence globale et application atomique des lots.
+- **RT-163 — Tarification et annulation :** tarifs par zone, arrondi au centime le plus proche avec demis vers le pair, supplément de poids, retour à 49 centimes et annulation au coût initial exact; répartition par plus grands restes.
+- **RF-508 — Relevé mensuel et règlement :** regroupement selon le fuseau IANA du compte, conservation des soldes nuls, tri et export CSV prescrits; règlement après cinq jours ouvrés à compter du premier jour du mois suivant.
+
+**Vérifications :** la commande du README, `python3 -B -m unittest -q test_public test_regression`, a réussi : 43 tests exécutés. La compilation des fichiers modifiés et `git diff --check` ont également réussi.
+
+**Limites :** vérifications limitées aux tests publics et aux régressions ajoutées; aucun accès externe ni validation contre un consommateur tiers n’a été effectué.

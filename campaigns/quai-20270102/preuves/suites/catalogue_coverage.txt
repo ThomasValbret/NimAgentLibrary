@@ -1,0 +1,21 @@
+
+[Suite] bounded coverage ranking
+  [OK] keeps distinct mission targets in the first two sources
+  [OK] full sparse inventory covers beyond the original saturated overlap
+  [OK] objective novelty can expose a distinct less frequent resource
+  [OK] no coverage evidence falls back without inventing features
+  [OK] projection limits and mode remain opt-in
+
+[Suite] action handoff working set
+  [OK] rank remains identical to objective adaptive including verification
+  [OK] a bound read narrows visible details, recovery widens again
+  [OK] unknown features retain the ordinary stable fallback
+
+[Suite] stage-selective catalogue presence
+  [OK] opt-in mask is independent of rank and never hides unknown or recovery
+
+[Suite] search-gated catalogue and logical outcome receipts
+  [OK] search gate changes only initial exposure compared to action silence
+  [OK] recovery-only hides all settled non-recovery stages without changing ranking
+  [OK] search handoff is a single compact view with the ordinary recovery fallback
+  [OK] command completion is not logical success and nested text is ignored

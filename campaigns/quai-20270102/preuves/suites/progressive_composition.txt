@@ -1,0 +1,29 @@
+
+[Suite] progressive composition
+  [OK] local model changes require only an adjustable terminal, without remote access
+  [OK] channel, depth and live host constraints are independent
+  [OK] only declared settings and interfaces, including with reusable modules
+  [OK] roles never add grants, reset history or raise the strictest limit
+  [OK] a live strategy change reaches the same provider and preserves history
+  [OK] a pause changes the schema and direct dispatch, never the registry
+  [OK] persistent restrictions, diagnostic export and passive replay
+  [OK] public host preferences use the same value and never journal arbitrary input
+  [OK] combining project and documents preserves both scopes and manual access
+  [OK] resuming an opaque tool cannot bypass effect verification
+  [OK] a paused parent tool cannot be delegated, even with a valid child contract
+  [OK] a write-ahead receipt cannot accidentally reactivate a paused tool
+  [OK] an extension gets a metadata-only receipt and the same session gate
+
+[Suite] local window and price receipts
+  [OK] independent window, shared operator and explicit routing
+  [OK] first model, accepted switches, refusal and reopen preserve identity
+  [OK] exact supplier, inclusive price boundary, counters, immutable historical cost
+  [OK] AllModels uses the actual endpoint, preserves price provenance and excludes keys
+  [OK] native views read existing receipts without disclosing raw text in metadata mode
+  [OK] embedded TUI uses the same typed settings, secure reader, session and agent
+
+[Suite] declarative local panels
+  [OK] validate structure before the first window or terminal read
+  [OK] shared layout, separate sessions, filtered controls and stale action refusal
+  [OK] TUI switches pages without sending navigation to the model, including from terminal
+  [OK] provider panel respects locking and records the model change

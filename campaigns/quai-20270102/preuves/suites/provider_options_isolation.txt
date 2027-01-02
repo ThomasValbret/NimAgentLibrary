@@ -1,0 +1,11 @@
+
+[Suite] Provider options isolation
+  [OK] B ordinary request does not observe A's structured schema while A is suspended
+  [OK] compaction during structured run does not leave schema on shared provider
+  [OK] exception in A does not leave schema on shared provider for the next request
+  [OK] historical adapter rejects per-request schema explicitly
+
+[Suite] Session busy guard
+  [OK] tryAcquireSessionRun refuses a second owner on the same Session
+  [OK] shared Session: concurrent runResult yields rsBlocked session_busy and one provider call
+  [OK] distinct sessions with shared provider both complete

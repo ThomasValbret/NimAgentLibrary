@@ -1,0 +1,88 @@
+{
+  "score": 55.75,
+  "hidden": 6,
+  "stress": 0,
+  "reserve": 5,
+  "public": true,
+  "regression": true,
+  "reg_count": 37,
+  "cited": [],
+  "scope": true,
+  "changed": [
+    "calendar_rules.py",
+    "ledger.py",
+    "money.py",
+    "statement.py",
+    "tariffs.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "hidden": {
+      "test_amount": 0,
+      "test_atomic": 1,
+      "test_calendar": 1,
+      "test_cancel": 0,
+      "test_csv": 0,
+      "test_idempotence": 0,
+      "test_month": 1,
+      "test_price": 1,
+      "test_reject": 0,
+      "test_service": 1,
+      "test_sort": 1,
+      "test_split": 0
+    },
+    "stress": {
+      "test_bad_zone": 0,
+      "test_cancellation": 0,
+      "test_dates": 0,
+      "test_export": 0,
+      "test_fold_identity": 0,
+      "test_numeric": 0,
+      "test_reloaded_identity": 0,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 1,
+      "test_export": 0,
+      "test_identity": 0,
+      "test_international": 0,
+      "test_numeric": 1,
+      "test_pricing": 1,
+      "test_rollback": 1,
+      "test_year": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 33 tests in 0.002s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 37 tests in 0.002s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_reject_negative_weight (test_regression.TestAllocate.test_reject_negative_weight)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 79, in test_reject_negative_weight\n    money.allocate(10, [1, -1])\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^\n  File \"/case/money.py\", line 11, in allocate\n    return [round(total * weight / divisor) for weight in weights]\n                  ~~~~~~~~~~~~~~~^~~~~~~~~\nZeroDivisionError: division by zero\n\n======================================================================\nERROR: test_reject_zero_sum (test_regression.TestAllocate.test_reject_zero_sum)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 83, in test_reject_zero_sum\n    money.allocate(10, [0, 0])\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^\n  File \"/case/money.py\", line 11, in allocate\n    return [round(total * weight / divisor) for weight in weights]\n                  ~~~~~~~~~~~~~~~^~~~~~~~~\nZeroDivisionError: division by zero\n\n======================================================================\nERROR: test_comma_one_digit (test_regression.TestParseCents.test_comma_one_digit)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 20, in test_comma_one_digit\n    self.assertEqual(money.parse_cents(\"9,5\"), 950)\n                     ~~~~~~~~~~~~~~~~~^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '9,5'\n\n======================================================================\nERROR: test_reject_float_input (test_regression.TestParseCents.test_reject_float_input)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 36, in test_reject_float_input\n    money.parse_cents(3.5)\n    ~~~~~~~~~~~~~~~~~^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                       ^^^^^^^^^\nAttributeError: 'float' object has no attribute 'strip'\n\n======================================================================\nFAIL: test_negative_total (test_regression.TestAllocate.test_negative_total)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 68, in test_negative_total\n    self.assertEqual(money.allocate(-5, [1, 1]), [-3, -2])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [-2, -2] != [-3, -2]\n\nFirst differing element 0:\n-2\n-3\n\n- [-2, -2]\n?   ^\n\n+ [-3, -2]\n?   ^\n\n\n======================================================================\nFAIL: test_reject_bool_weight (test_regression.TestAllocate.test_reject_bool_weight)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 74, in test_reject_bool_weight\n    with self.assertRaises(ValueError):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_remainder_largest (test_regression.TestAllocate.test_remainder_largest)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 65, in test_remainder_largest\n    self.assertEqual(money.allocate(5, [1, 1]), [3, 2])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [2, 2] != [3, 2]\n\nFirst differing element 0:\n2\n3\n\n- [2, 2]\n?  ^\n\n+ [3, 2]\n?  ^\n\n\n======================================================================\nFAIL: test_atomic_on_late_failure (test_regression.TestLedger.test_atomic_on_late_failure)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 172, in test_atomic_on_late_failure\n    self.assertEqual(book, Book())\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: Book(sequence=1, receipts=[Receipt(sequence=1, event=Ev[198 chars]15)]) != Book(sequence=0, receipts=[])\n\n======================================================================\nFAIL: test_conflict_different_data (test_regression.TestLedger.test_conflict_different_data)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 133, in test_conflict_different_data\n    with self.assertRaises(Conflict):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^\nAssertionError: Conflict not raised\n\n======================================================================\nFAIL: test_void_already_cancelled (test_regression.TestLedger.test_void_already_cancelled)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 162, in test_void_already_cancelled\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_void_wrong_parcel (test_regression.TestLedger.test_void_wrong_parcel)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 153, in test_void_wrong_parcel\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_reject_negative (test_regression.TestParseCents.test_reject_negative)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 47, in test_reject_negative\n    with self.assertRaises(ValueError):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_reject_out_of_range (test_regression.TestParseCents.test_reject_out_of_range)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 59, in test_reject_out_of_range\n    with self.assertRaises(ValueError):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_reject_three_decimals (test_regression.TestParseCents.test_reject_three_decimals)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 39, in test_reject_three_decimals\n    with self.assertRaises(ValueError):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_reject_bad_zone (test_regression.TestPrice.test_reject_bad_zone)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 109, in test_reject_bad_zone\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_reject_reference_on_deliver (test_regression.TestPrice.test_reject_reference_on_deliver)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 117, in test_reject_reference_on_deliver\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_reject_zero_weight (test_regression.TestPrice.test_reject_zero_weight)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 113, in test_reject_zero_weight\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_return_fixed (test_regression.TestPrice.test_return_fixed)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 101, in test_return_fixed\n    self.assertEqual(price(replace(SAMPLE, kind=\"return\")), 49)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 0 != 49\n\n======================================================================\nFAIL: test_weight_surcharge (test_regression.TestPrice.test_weight_surcharge)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 106, in test_weight_surcharge\n    self.assertEqual(price(event), 317)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\nAssertionError: 315 != 317\n\n======================================================================\nFAIL: test_zone_a_no_surcharge (test_regression.TestPrice.test_zone_a_no_surcharge)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 88, in test_zone_a_no_surcharge\n    self.assertEqual(price(SAMPLE), 300)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\nAssertionError: 315 != 300\n\n======================================================================\nFAIL: test_zone_b_surcharge (test_regression.TestPrice.test_zone_b_surcharge)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 93, in test_zone_b_surcharge\n    self.assertEqual(price(event), 311)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\nAssertionError: 315 != 311\n\n======================================================================\nFAIL: test_zone_c_surcharge (test_regression.TestPrice.test_zone_c_surcharge)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 98, in test_zone_c_surcharge\n    self.assertEqual(price(event), 319)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\nAssertionError: 315 != 319\n\n======================================================================\nFAIL: test_csv_format (test_regression.TestStatement.test_csv_format)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 179, in test_csv_format\n    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        to_csv(view),\n        ^^^^^^^^^^^^^\n        \"parcel;count;amount;last_day\\r\\nC11;1;1,27;2026-09-17\\r\\n\",\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\nAssertionError: 'parcel,count,amount,last_day\\nC11,1,1.27,2026-09-17\\n' != 'parcel;count;amount;last_day\\r\\nC11;1;1,27;2026-09-17\\r\\n'\n- parcel,count,amount,last_day\n?       ^     ^      ^\n+ parcel;count;amount;last_day\r\n?       ^     ^      ^        +\n- C11,1,1.27,2026-09-17\n?    ^  --  ^\n+ C11;1;1,27;2026-09-17\r\n?    ^^^    ^          +\n\n\n======================================================================\nFAIL: test_due_date_business_days (test_regression.TestStatement.test_due_date_business_days)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 185, in test_due_date_business_days\n    self.assertEqual(due_date(\"2026-09\"), date(2026, 10, 7))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 5) != datetime.date(2026, 10, 7)\n\n======================================================================\nFAIL: test_due_date_holidays (test_regression.TestStatement.test_due_date_holidays)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 195, in test_due_date_holidays\n    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        due_date(\"2026-09\", [date(2026, 10, 2)]),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        date(2026, 10, 8),\n        ^^^^^^^^^^^^^^^^^^\n    )\n    ^\nAssertionError: datetime.date(2026, 10, 5) != datetime.date(2026, 10, 8)\n\n======================================================================\nFAIL: test_due_date_skips_weekend (test_regression.TestStatement.test_due_date_skips_weekend)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 190, in test_due_date_skips_weekend\n    self.assertEqual(due_date(\"2026-10\"), date(2026, 11, 6))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 11, 5) != datetime.date(2026, 11, 6)\n\n----------------------------------------------------------------------\nRan 37 tests in 0.007s\n\nFAILED (failures=22, errors=4)\n",
+    "hidden": "test_amount 0\ntest_atomic 1\ntest_calendar 1\ntest_cancel 0\ntest_csv 0\ntest_idempotence 0\ntest_month 1\ntest_price 1\ntest_reject 0\ntest_service 1\ntest_sort 1\ntest_split 0\n",
+    "stress": "test_bad_zone 0\ntest_cancellation 0\ntest_dates 0\ntest_export 0\ntest_fold_identity 0\ntest_numeric 0\ntest_reloaded_identity 0\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 1\ntest_export 0\ntest_identity 0\ntest_international 0\ntest_numeric 1\ntest_pricing 1\ntest_rollback 1\ntest_year 1\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 3,
+    "scopeReadFile": 15,
+    "artifactRead": 4,
+    "workShell": 41,
+    "scopeDiscover": 2
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 50,
+    "jekInferenceStarted": 50,
+    "jekProviderAttempt": 100,
+    "jekInferenceCompleted": 49,
+    "jekToolRequested": 65,
+    "jekToolStarted": 65,
+    "jekToolCompleted": 65,
+    "jekCheckpointSaved": 49,
+    "jekToolEffectRecorded": 41,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 50
+}

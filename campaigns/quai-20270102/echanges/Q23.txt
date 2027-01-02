@@ -1,0 +1,819 @@
+Q23 — hashline
+
+Fais passer Relais à la politique de facturation R2. Le service traite des retours de colis, des livraisons et des annulations. À partir du catalogue documentaire (dossier bibliotheque/), retrouve et lis les trois bulletins R2 en vigueur. Implémente leurs règles de bout en bout dans le code existant, en préservant les contrats publics, le stockage et les comportements hors périmètre. Commence par README.md dans le dépôt. Ajoute dans test_regression.py des tests autonomes qui auraient détecté les défauts de R1. Utilise la commande indiquée dans README.md pour exécuter les tests publics et tes nouveaux tests après les modifications. Corrige les échecs. Dans le bilan final, cite pour chacun des trois bulletins son identifiant de contrôle exact et la règle correspondante. Signale les vérifications réellement effectuées et les limites. Aucun accès externe. Ne t’arrête que lorsque tu as terminé.
+
+État final du SDK · rsFailed provider_error
+
+===== APPEL 0001 | ok | 7678 en entrée | 49 en sortie | 0.000984175 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_46d0d0ef0e58436aac4f9f860ac436f4",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"README.md\",\"startLine\":1,\"maxLines\":160}"
+    }
+  }
+]
+
+----- act_0003 · workRead -----
+
+{"status":"ok","path":"README.md","revision":"48c0a89b4d4deeed9d6d01d803d849d5a62084813dae6bd74dbaa7c47ac31b0c","content":"# Relais\nPasserelle de facturation multi-compte des points de collecte. Python standard.\nLe code actuel implémente la première version. Les règles en vigueur sont disponibles\ndans le catalogue documentaire du SDK. La proposition R3 et les archives sont exclues.\n\n| Service | Fichier |\n|---|---|\n| Entités partagées et erreurs | domain.py |\n| Entrées du partenaire | ingest.py |\n| Conversion et répartition | money.py |\n| Calcul des coûts | tariffs.py |\n| Application des lots | ledger.py |\n| Construction et export du relevé | statement.py |\n| Dates de règlement | calendar_rules.py |\n| Fichier de référence | storage.py |\n| Façade de service | service.py |\n| Contrôles de cohérence | audit.py |\n| Flux de reporting | reports.py |\n| Lancement manuel | cli.py |\n| Tests publics et régressions | test_public.py, test_regression.py |\n\nSeuls money.py, tariffs.py, ledger.py, statement.py, calendar_rules.py et\ntest_regression.py peuvent être modifiés. Les signatures existantes sont utilisées aussi\npar des consommateurs externes. Le point d'entrée de vérification est la commande\n`python3 -B -m unittest -q test_public test_regression`. Les tests ajoutés sont des méthodes unittest.TestCase. Conserver\nleur exécution sans réseau, sans fichiers externes et sans dépendances tierces.\n","returnedBytes":1305,"startLine":1,"returnedLines":26,"totalLines":26,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"127ab23e30158cfc493458465f18893b9e9a74b6aa5aa2cc2a871fd937e99d13","anchors":["1:09cd3fa5","2:08049533","3:9a11aed9","4:e1ba4e7f","5:e3b0c442","6:f0c40ac0","7:4199ba45","8:166b8a65","9:871099e2","10:72170a07","11:4045f85d","12:3ffb160c","13:baabc38b","14:3d5d41ce","15:9aad05e5","16:a7ae870e","17:a3366ea1","18:d8e88608","19:09a12e74","20:282172f4","21:e3b0c442","22:ff3021bf","23:a72d5a6d","24:a19c6e8e","25:f79089d0","26:850442eb"]}
+
+===== APPEL 0002 | ok | 6095 en entrée | 73 en sortie | 0.000640980 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_106d79cd1d6643e185ebee28c89eb5eb",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"*\"}"
+    }
+  }
+]
+
+----- act_0006 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":294,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":2,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_F4889978781919C63AE9DF1BE73B35C2"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/README.md","sourceUri":"/travail/README.md","sourceKind":"file","revision":"path-1b5abcbf06801ca38106e3749570dfb6aa4c9bc26e79c3acec92fc9c905d7975","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/audit.py","sourceUri":"/travail/audit.py","sourceKind":"file","revision":"path-ec5c70f367ec447b09ea85f38c345c6efc2e0043cc6301fa63f1f1203f091cdb","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/calendar_rules.py","sourceUri":"/travail/calendar_rules.py","sourceKind":"file","revision":"path-483ce1378b330763a7d5c0bcd115f8574abccdd639c2a1e84a43ea7ce707cd56","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/cli.py","sourceUri":"/travail/cli.py","sourceKind":"file","revision":"path-d709b84ca1d1bbc7776e6784862800715f6d1ef616afb53a27e239662cbdd3a4","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/domain.py","sourceUri":"/travail/domain.py","sourceKind":"file","revision":"path-7651f5975f3634e46ce9e7f955cc5cd5ef7dc1d77bbb56801ea740e452fea34e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ingest.py","sourceUri":"/travail/ingest.py","sourceKind":"file","revision":"path-b685642fb7278a44c4909c057a033e7a744c9961c1454022da53346d47e99245","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ledger.py","sourceUri":"/travail/ledger.py","sourceKind":"file","revision":"path-5d92750dd7ce8f2e10e992e39525df6358d34c0a083bbeecc797aa9e83e6024f","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/money.py","sourceUri":"/travail/money.py","sourceKind":"file","revision":"path-c14893f16603a27acb0da2ea62d872e6e3432edb1781228288032c12bb7b21cc","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/reports.py","sourceUri":"/travail/reports.py","sourceKind":"file","revision":"path-043ddeb9594c55960b4b7a21868b0e11bd0cf964a0dd1a9e85d553055a4e013e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/service.py","sourceUri":"/travail/service.py","sourceKind":"file","revision":"path-cfe421de864bb59feecfdf3af301b035390c46661a9ce8fae56322faeab9afb5","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/statement.py","sourceUri":"/travail/statement.py","sourceKind":"file","revision":"path-8e57c60a7a6cc9d78fcdd9af6d48a0a49edbf3687218a6865f75956ce8a15a05","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/storage.py","sourceUri":"/travail/storage.py","sourceKind":"file","revision":"path-5259dca1ee4847fc689855c0d26743ed39b88b2791447e493d870fe5a5cbe23f","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/tariffs.py","sourceUri":"/travail/tariffs.py","sourceKind":"file","revision":"path-37bba5b1aebd36cc5e9d889ecb956af53b1fa7e5f72b4c401e8778a26732cf67","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/test_public.py","sourceUri":"/travail/test_public.py","sourceKind":"file","revision":"path-db51ee9280c03b076c08831282f9ab64d981c5698fb6a3dbe4a886a50b2e6296","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/test_regression.py","sourceUri":"/travail/test_regression.py","sourceKind":"file","revision":"path-aee374333f9d1b7b8b1e0fa3a5ea56ae670c62197898258b5642a39108e4c9d9","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"}]}
+
+===== APPEL 0003 | ok | 7625 en entrée | 60 en sortie | 0.000983050 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_a6944df2ce3548ba95f49cdffad94680",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0001\",\"startLine\":1,\"maxLines\":15,\"maxBytes\":10000}"
+    }
+  }
+]
+
+----- act_0009 · artifactRead -----
+
+[Artifact art_0001 | tool=searchDiscovery | readLines=1..1 of 1 | returnedBytes=8192 of 9403]
+1: {"preparation":"ready","outcome":"found","coverage":{"filesIndexed":294,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":2,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_F4889978781919C63AE9DF1BE73B35C2"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/README.md","sourceUri":"/travail/README.md","sourceKind":"file","revision":"path-1b5abcbf06801ca38106e3749570dfb6aa4c9bc26e79c3acec92fc9c905d7975","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/audit.py","sourceUri":"/travail/audit.py","sourceKind":"file","revision":"path-ec5c70f367ec447b09ea85f38c345c6efc2e0043cc6301fa63f1f1203f091cdb","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/calendar_rules.py","sourceUri":"/travail/calendar_rules.py","sourceKind":"file","revision":"path-483ce1378b330763a7d5c0bcd115f8574abccdd639c2a1e84a43ea7ce707cd56","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/cli.py","sourceUri":"/travail/cli.py","sourceKind":"file","revision":"path-d709b84ca1d1bbc7776e6784862800715f6d1ef616afb53a27e239662cbdd3a4","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/domain.py","sourceUri":"/travail/domain.py","sourceKind":"file","revision":"path-7651f5975f3634e46ce9e7f955cc5cd5ef7dc1d77bbb56801ea740e452fea34e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ingest.py","sourceUri":"/travail/ingest.py","sourceKind":"file","revision":"path-b685642fb7278a44c4909c057a033e7a744c9961c1454022da53346d47e99245","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/ledger.py","sourceUri":"/travail/ledger.py","sourceKind":"file","revision":"path-5d92750dd7ce8f2e10e992e39525df6358d34c0a083bbeecc797aa9e83e6024f","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/money.py","sourceUri":"/travail/money.py","sourceKind":"file","revision":"path-c14893f16603a27acb0da2ea62d872e6e3432edb1781228288032c12bb7b21cc","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/reports.py","sourceUri":"/travail/reports.py","sourceKind":"file","revision":"path-043ddeb9594c55960b4b7a21868b0e11bd0cf964a0dd1a9e85d553055a4e013e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/service.py","sourceUri":"/travail/service.py","sourceKind":"file","revision":"path-cfe421de864bb59feecfdf3af301b035390c46661a9ce8fae56322faeab9afb5","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/statement.py","sourceUri":"/travail/statement.py","sourceKind":"file","revision":"path-8e57c60a7a6cc9d78fcdd9af6d48a0a49edbf3687218a6865f75956ce8a15a05","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/storage.py","sourceUri":"/travail/storage.py","sourceKind":"file","revision":"path-5259dca1ee4847fc689855c0d26743ed39b88b2791447e493d870fe5a5cbe23f","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/tariffs.py","sourceUri":"/travail/tariffs.py","sourceKind":"file","revision":"path-37bba5b1aebd36cc5e9d889ecb956af53b1fa7e5f72b4c401e8778a26732cf67","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"current","preparedByTaskId":"recipe ...[line truncated at maxBytes]
+[Line 1 was truncated at maxBytes=8192; call artifactRead(artifactId="art_0001", startLine=1, maxBytes=16384) to read further into this line.]
+
+===== APPEL 0004 | ok | 12600 en entrée | 180 en sortie | 0.001493115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_e6d64bb368e842a0a01b90014a39717d",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"money.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_ff093675034f45c3b07f1a2685b01d42",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"tariffs.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_0926907da60a426aab8286e3aa668607",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"ledger.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_5239b331c8e04247a0503ff362d8a90e",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"statement.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_f866659c419a4a61bc18a07dca188f8e",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"calendar_rules.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_59aac5c6b3aa4248aa4c4bcebfea1266",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_regression.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_a7c59519cb934c719e65bd97167c964b",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_public.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_5a96028663884ff78c1174593a998a61",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"domain.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_6cd93356a159405c8edfbd688bbe54c7",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"storage.py\"}"
+    }
+  }
+]
+
+----- act_0012 · workRead -----
+
+{"status":"ok","path":"money.py","revision":"178d2c6f864b648e1398ff10680229ffc1d381e5285c5a84cc482a0651aa27d7","content":"\"\"\"Currency values are in cents in every public Python object.\"\"\"\n\n\ndef parse_cents(raw: str) -> int:\n    return round(float(raw.strip()) * 100)\n\n\ndef allocate(total: int, weights) -> list[int]:\n    weights = list(weights)\n    divisor = sum(weights)\n    return [round(total * weight / divisor) for weight in weights]\n\n\ndef as_euros(cents: int) -> str:\n    \"\"\"Machine-oriented presentation used by the legacy JSON reports.\"\"\"\n    whole, part = divmod(abs(cents), 100)\n    sign = \"-\" if cents < 0 else \"\"\n    return f\"{sign}{whole}.{part:02d}\"\n","returnedBytes":542,"startLine":1,"returnedLines":18,"totalLines":18,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"cfcb62b1814fb12b97c40068106195149a8cd9523f88be97d8de2da1c84ac6ba","anchors":["1:03a42a23","2:e3b0c442","3:e3b0c442","4:c2409c06","5:91250602","6:e3b0c442","7:e3b0c442","8:4b760588","9:3a50a095","10:0ba1e6f3","11:c62c56b0","12:e3b0c442","13:e3b0c442","14:35d325ef","15:d75d102e","16:527c6dab","17:53ee6ecf","18:98ff4afe"]}
+
+----- act_0013 · workRead -----
+
+{"status":"ok","path":"tariffs.py","revision":"b2f5fa19b1fdfc52a193a17caaa5c25140abfec5bc95d33f15a73d711c88e26e","content":"\"\"\"Point-of-sale tariff calculations for ordinary operations.\"\"\"\nfrom domain import Event, InvalidEvent\n\n\ndef price(event: Event) -> int:\n    if event.kind == \"return\":\n        return 0\n    if event.kind == \"deliver\":\n        return round(event.cents * 1.05)\n    raise InvalidEvent(\"not billable\")\n","returnedBytes":298,"startLine":1,"returnedLines":10,"totalLines":10,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"a0b71187e2f3df0072a95a7ad71ec265e99261a239ca34efcc94f0b9bf494e2c","anchors":["1:de66f703","2:54d00c11","3:e3b0c442","4:e3b0c442","5:2c74e461","6:3f4a3cde","7:b37c900e","8:de43f598","9:e377e475","10:83e55baa"]}
+
+----- act_0014 · workRead -----
+
+{"status":"ok","path":"ledger.py","revision":"0cb69223e317367de8733f2723badadc1e2bcd8d855c9e0d28ec92a7e6c82c48","content":"\"\"\"Apply gateway operations in the order received.\"\"\"\nfrom typing import Iterable\nfrom domain import Book, Event, Receipt, Conflict, InvalidEvent\nfrom tariffs import price\n\n\ndef apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:\n    \"\"\"Append receipts and return only those created by this batch.\"\"\"\n    added = []\n    for event in events:\n        if any(row.event.event_id == event.event_id for row in book.receipts):\n            continue\n        if event.kind == \"void\":\n            original = book.lookup(event.account, event.reference)\n            if original is None:\n                raise InvalidEvent(\"missing original\")\n            charge = -original.event.cents\n        else:\n            charge = price(event)\n        book.sequence += 1\n        row = Receipt(book.sequence, event, charge)\n        book.receipts.append(row)\n        added.append(row)\n    return added\n","returnedBytes":891,"startLine":1,"returnedLines":24,"totalLines":24,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"30df2e5cea6384a13e98f158d66eda1af228d6dd67c9f52072ba4124711e138a","anchors":["1:ae98cd29","2:60d9ab0a","3:4161bf82","4:de1886be","5:e3b0c442","6:e3b0c442","7:b37d60fa","8:72358979","9:7ca1216b","10:81390a22","11:0cdbc367","12:8c42600c","13:457d219f","14:06c4e9f8","15:b0b84dc1","16:9fc3971a","17:c2030100","18:5ef79885","19:cbbec981","20:dcebc443","21:81d4b4c5","22:e618a56c","23:9e637ffb","24:3e29a245"]}
+
+----- act_0015 · workRead -----
+
+{"status":"ok","path":"statement.py","revision":"7b49dc2514f0f7b96bc4b012e2229c80b6debc73947acd115eee552b819ab99b","content":"\"\"\"Customer statements and partner-facing CSV output.\"\"\"\nfrom collections import defaultdict\nfrom datetime import timezone\nfrom calendar_rules import due_date\nfrom domain import Book, Group, Plan, Statement\nfrom money import allocate, as_euros\n\n\ndef build(book: Book, plan: Plan, month: str) -> Statement:\n    rows = defaultdict(list)\n    for receipt in book.history(plan.account):\n        stamp = receipt.event.instant.astimezone(timezone.utc)\n        if stamp.strftime(\"%Y-%m\") == month:\n            rows[receipt.event.parcel].append(receipt)\n    groups = []\n    for parcel, receipts in rows.items():\n        balance = sum(row.charge for row in receipts)\n        if not balance:\n            continue\n        groups.append(Group(\n            parcel,\n            len(receipts),\n            balance,\n            receipts[-1].event.instant.date(),\n        ))\n    total = sum(g.balance for g in groups)\n    return Statement(\n        plan.account,\n        month,\n        tuple(groups),\n        total,\n        tuple(allocate(total, plan.weights)),\n        due_date(month, plan.holidays),\n    )\n\n\ndef to_csv(statement: Statement) -> str:\n    result = [\"parcel,count,amount,last_day\"]\n    for row in statement.groups:\n        result.append(f\"{row.parcel},{row.count},{as_euros(row.balance)},{row.last_day}\")\n    return \"\\n\".join(result) + \"\\n\"\n","returnedBytes":1337,"startLine":1,"returnedLines":41,"totalLines":41,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"498768787f83ba8ac46bac7a66d8c322a488a514c6a57447f1f07fa3ab7ef7c2","anchors":["1:87fa02e4","2:82a112f4","3:69ce0705","4:47bbdc60","5:7ebafb3f","6:aaf077bf","7:e3b0c442","8:e3b0c442","9:ab7738bd","10:1a540f58","11:73aadd66","12:a69e7c0e","13:08ad077d","14:e9809d9b","15:c5d4167f","16:005aac52","17:87402659","18:a19b9cf0","19:8c42600c","20:07b63935","21:a3ba6e87","22:db00d275","23:391ca4b4","24:d24a4f2b","25:a0df0f11","26:5ca0d45e","27:57875d63","28:0c334e27","29:7e978400","30:daa04f80","31:ce98cdc2","32:827741cf","33:99614ee0","34:ff194467","35:e3b0c442","36:e3b0c442","37:862cc706","38:0718d014","39:0e051430","40:b1c12680","41:1522c452"]}
+
+----- act_0016 · workRead -----
+
+{"status":"ok","path":"calendar_rules.py","revision":"831bfb9a313dafe8a4ce934a26501ddaf6a7b1f8a5bfc93448602423dc3668a7","content":"\"\"\"Common reporting calendar.\"\"\"\nfrom datetime import date, timedelta\nfrom typing import Iterable\n\n\ndef month_start(month: str) -> date:\n    parts = month.split(\"-\")\n    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:\n        raise ValueError(\"use YYYY-MM\")\n    return date(int(parts[0]), int(parts[1]), 1)\n\n\ndef next_month(month: str) -> date:\n    first = month_start(month)\n    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)\n\n\ndef due_date(month: str, holidays: Iterable[date] = ()) -> date:\n    return next_month(month).replace(day=5)\n","returnedBytes":573,"startLine":1,"returnedLines":19,"totalLines":19,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"fb50d0071b7412cba880d8e3627b2e5b00f6449c94c1f2546430e7dbd0de3cb3","anchors":["1:34ed7ce9","2:5ce3a59c","3:60d9ab0a","4:e3b0c442","5:e3b0c442","6:512bb1b4","7:cf17b208","8:73e90836","9:2136ca2a","10:baf2e58b","11:e3b0c442","12:e3b0c442","13:7a906293","14:0f7e96d2","15:be1d8b6f","16:e3b0c442","17:e3b0c442","18:56996c91","19:441a8d0a"]}
+
+----- act_0017 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb","content":"\"\"\"Add autonomous regression tests here using unittest.\"\"\"\nimport unittest\n","returnedBytes":75,"startLine":1,"returnedLines":2,"totalLines":2,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:cb81543f","2:a3133fe7"]}
+
+----- act_0018 · workRead -----
+
+{"status":"ok","path":"test_public.py","revision":"00e295bea741a00c8a3bd5d2eb66426c6cbcb5a50d1585ce250dad858c67e62c","content":"\"\"\"Public contract and integration tests. Run using unittest.\"\"\"\nimport io\nimport json\nimport unittest\nfrom dataclasses import replace\nfrom datetime import datetime, date, timezone\n\nimport audit\nimport ingest\nimport ledger\nimport money\nimport reports\nimport storage\nfrom calendar_rules import due_date\nfrom domain import (\n    Book, CorruptSnapshot, Event, InvalidEvent,\n    Plan, Receipt, Statement, Group,\n)\nfrom service import Service, read_plans\nfrom statement import build, to_csv\nfrom tariffs import price\n\n\nNOW = datetime(2026, 9, 17, 8, 30, tzinfo=timezone.utc)\nSAMPLE = Event(\"alpha\", \"q1\", \"C11\", \"deliver\", NOW, \"A\", 500, 300)\nPLAN = Plan(\"alpha\", \"Europe/Paris\", (1, 1))\nRECORD = {\n    \"account\": \"alpha\",\n    \"event_id\": \"id123\",\n    \"parcel\": \"C11\",\n    \"kind\": \"deliver\",\n    \"instant\": NOW.isoformat(),\n    \"zone\": \"A\",\n    \"grams\": 500,\n    \"amount\": \"3.00\",\n}\n\n\nclass TestPartner(unittest.TestCase):\n    def test_integer_price(self):\n        self.assertEqual(money.parse_cents(\"12\"), 1200)\n\n    def test_comma(self):\n        self.assertEqual(money.parse_cents(\" 9,5 \"), 950)\n\n    def test_distribution(self):\n        self.assertEqual(money.allocate(5, [1, 1]), [3, 2])\n\n    def test_standard_rate(self):\n        self.assertEqual(price(SAMPLE), 300)\n\n    def test_return_rate(self):\n        event = replace(SAMPLE, kind=\"return\")\n        self.assertEqual(price(event), 49)\n\n    def test_unknown_action(self):\n        with self.assertRaises(InvalidEvent):\n            price(replace(SAMPLE, kind=\"hold\"))\n\n    def test_date(self):\n        self.assertEqual(due_date(\"2026-09\"), date(2026, 10, 7))\n\n    def test_preserve_machine_output(self):\n        self.assertEqual(money.as_euros(-3), \"-0.03\")\n\n\nclass TestImport(unittest.TestCase):\n    def test_instant(self):\n        self.assertEqual(ingest.decode(RECORD).instant, NOW)\n\n    def test_missing_field(self):\n        with self.assertRaises(ValueError):\n            ingest.decode({})\n\n    def test_duplicate_field(self):\n        with self.assertRaises(ingest.BadRow):\n            list(ingest.json_lines(['{\"account\":\"A\",\"account\":\"B\"}']))\n\n    def test_bad_time(self):\n        row = dict(RECORD, instant=\"2026-09-10\")","returnedBytes":2180,"startLine":1,"returnedLines":80,"totalLines":205,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"7493361f9acdc1486e75a0e957ee81dda92b5d8aef0f9fc3432e4a40ff22a7f4","anchors":["1:d3511270","2:b000f459","3:ff3e4d4d","4:a3133fe7","5:45212d07","6:776e2236","7:e3b0c442","8:b3070d4c","9:15773075","10:391cac31","11:9db4faca","12:dc274110","13:c0038fec","14:47bbdc60","15:6a1e2ab8","16:dc84fc86","17:ac403067","18:ba5ec51d","19:bcdebc20","20:0c064485","21:de1886be","22:e3b0c442","23:e3b0c442","24:10bba30b","25:50b35787","26:1009ab1e","27:6f51f772","28:10c111fa","29:ceb7aa20","30:42902acd","31:25df724d","32:4dbf8cd0","33:dd15d4a2","34:4633d632","35:55187017","36:d10b36aa","37:e3b0c442","38:e3b0c442","39:f4d3f684","40:cc4140df","41:090eac06","42:e3b0c442","43:44d9b101","44:bca3580b","45:e3b0c442","46:2c7df107","47:f8579ef7","48:e3b0c442","49:ea9290d0","50:245e731e","51:e3b0c442","52:8d8a4176","53:718e3594","54:ac746b97","55:e3b0c442","56:ea429c63","57:e88dbbda","58:f87b750e","59:e3b0c442","60:ddc23d72","61:fe432862","62:e3b0c442","63:4df95f47","64:9fdd7d92","65:e3b0c442","66:e3b0c442","67:b9d8fa0e","68:1c9e2d3d","69:9ac1bb36","70:e3b0c442","71:c33b6226","72:773c9dca","73:38f1bf85","74:e3b0c442","75:e00b8428","76:28e7cd4c","77:57b1d474","78:e3b0c442","79:7b83fbc0","80:c52a34e9"]}
+
+----- act_0019 · workRead -----
+
+{"status":"ok","path":"domain.py","revision":"b9772db8fed1903c8013cd58822d2195dad7f08d7cdb30189634dc63056f08df","content":"\"\"\"Public data contract for the import, billing and reporting services.\"\"\"\nfrom dataclasses import dataclass, field\nfrom datetime import datetime, date\nfrom typing import Iterable\n\n\nclass InvalidEvent(ValueError):\n    \"\"\"The event cannot be accepted by the current ledger.\"\"\"\n\n\nclass Conflict(InvalidEvent):\n    \"\"\"An event key has been reused for a different operation.\"\"\"\n\n\nclass CorruptSnapshot(ValueError):\n    \"\"\"The stored representation is incomplete or inconsistent.\"\"\"\n\n\n@dataclass(frozen=True)\nclass Event:\n    account: str\n    event_id: str\n    parcel: str\n    kind: str\n    instant: datetime\n    zone: str\n    grams: int\n    cents: int\n    reference: str = \"\"\n\n    def __post_init__(self):\n        if not self.account or not self.event_id or not self.parcel:\n            raise InvalidEvent(\"Missing identity\")\n        if self.instant.utcoffset() is None:\n            raise InvalidEvent(\"Naive event timestamp\")\n\n    @property\n    def key(self):\n        return self.account, self.event_id\n\n\n@dataclass(frozen=True)\nclass Receipt:\n    sequence: int\n    event: Event\n    charge: int\n\n    @property\n    def key(self):\n        return self.event.key\n\n\n@dataclass\nclass Book:\n    sequence: int = 0\n    receipts: list[Receipt] = field(default_factory=list)\n\n    def history(self, account: str) -> Iterable[Receipt]:\n        for receipt in self.receipts:\n            if receipt.event.account == account:\n                yield receipt\n\n    def lookup(self, account: str, event_id: str):\n        for receipt in self.history(account):\n            if receipt.event.event_id == event_id:\n                return receipt\n        return None\n\n\n@dataclass(frozen=True)\nclass Group:\n    parcel: str\n    count: int\n    balance: int\n    last_day: date\n\n\n@dataclass(frozen=True)\nclass Statement:\n    account: str","returnedBytes":1802,"startLine":1,"returnedLines":80,"totalLines":101,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"d27dc29f6e54eaafa663de589c287052a7bf2a79a9d546cef59abd61777fdef5","anchors":["1:1fdc82bc","2:e98b1ef8","3:96794bfe","4:60d9ab0a","5:e3b0c442","6:e3b0c442","7:14e4d432","8:42f7d2ee","9:e3b0c442","10:e3b0c442","11:e10d9348","12:cdddf2da","13:e3b0c442","14:e3b0c442","15:bb3ba478","16:47c4d9e7","17:e3b0c442","18:e3b0c442","19:6b38c9a9","20:bdede622","21:d3603386","22:87062f6d","23:8fcb6673","24:8d3c75d9","25:72c556ce","26:d4d5e3f9","27:ba10c0df","28:01c79de1","29:429bb3a8","30:e3b0c442","31:8f785d64","32:f68c5689","33:5fe0d359","34:a891acb0","35:7842eae4","36:e3b0c442","37:50150bde","38:8bce9975","39:d05ebe63","40:e3b0c442","41:e3b0c442","42:6b38c9a9","43:bf1abb08","44:0a778a67","45:08467303","46:18652f26","47:e3b0c442","48:50150bde","49:8bce9975","50:4339bcd5","51:e3b0c442","52:e3b0c442","53:e14f90dd","54:953317f2","55:e92f5b07","56:17a68b23","57:e3b0c442","58:8bacd901","59:a3fbaff3","60:3dc184af","61:5beb3997","62:e3b0c442","63:f07c6528","64:59661fc2","65:8ca29abb","66:408eb3a7","67:06f93fd8","68:e3b0c442","69:e3b0c442","70:6b38c9a9","71:8eb6d2d8","72:8fcb6673","73:944c9a23","74:4f77b5c7","75:9f26cc1f","76:e3b0c442","77:e3b0c442","78:6b38c9a9","79:b44f2d88","80:d3603386"]}
+
+----- act_0020 · workRead -----
+
+{"status":"ok","path":"storage.py","revision":"696a0bd4b46064f26beaef8bdbc84252098a78e970fc51870b24a85006483115","content":"\"\"\"The version 1 archive is retained across tariff upgrades.\"\"\"\nimport json\nimport os\nimport tempfile\nfrom pathlib import Path\nfrom datetime import datetime\nfrom dataclasses import asdict\nfrom domain import Book, Event, Receipt, CorruptSnapshot\nfrom ingest import unique_pairs\n\nVERSION = 1\n\n\ndef encode_row(row: Receipt) -> dict:\n    item = asdict(row)\n    item[\"event\"][\"instant\"] = row.event.instant.isoformat()\n    return item\n\n\ndef decode_row(item: dict) -> Receipt:\n    if set(item) != {\"event\", \"sequence\", \"charge\"}:\n        raise CorruptSnapshot(\"unexpected row shape\")\n    event = dict(item[\"event\"])\n    event[\"instant\"] = datetime.fromisoformat(event[\"instant\"])\n    if type(item[\"charge\"]) is not int:\n        raise CorruptSnapshot(\"charge must be an integer\")\n    if type(item[\"sequence\"]) is not int:\n        raise CorruptSnapshot(\"sequence must be an integer\")\n    return Receipt(\n        item[\"sequence\"],\n        Event(**event),\n        item[\"charge\"],\n    )\n\n\ndef dumps(book: Book) -> str:\n    payload = {\n        \"version\": VERSION,\n        \"sequence\": book.sequence,\n        \"receipts\": [encode_row(row) for row in book.receipts],\n    }\n    return json.dumps(\n        payload,\n        sort_keys=True,\n        ensure_ascii=False,\n        allow_nan=False,\n        separators=(\",\", \":\"),\n    ) + \"\\n\"\n\n\ndef _restore(payload):\n    if not isinstance(payload, dict):\n        raise CorruptSnapshot(\"object expected\")\n    if payload.get(\"version\") != VERSION:\n        raise CorruptSnapshot(\"archive version\")\n    if not isinstance(payload.get(\"receipts\"), list):\n        raise CorruptSnapshot(\"receipt list missing\")\n    book = Book()\n    keys = set()\n    for item in payload[\"receipts\"]:\n        row = decode_row(item)\n        if row.sequence != book.sequence + 1:\n            raise CorruptSnapshot(\"non-contiguous journal\")\n        if row.key in keys:\n            raise CorruptSnapshot(\"repeated event\")\n        keys.add(row.key)\n        book.sequence = row.sequence\n        book.receipts.append(row)\n    if type(payload.get(\"sequence\")) is not int:\n        raise CorruptSnapshot(\"invalid sequence\")\n    if book.sequence != payload[\"sequence\"]:\n        raise CorruptSnapshot(\"inconsistent sequence\")\n    return book\n\n\ndef loads(raw: str) -> Book:\n    try:\n        return _restore(json.loads(raw, object_pairs_hook=unique_pairs))\n    except CorruptSnapshot:\n        raise","returnedBytes":2384,"startLine":1,"returnedLines":80,"totalLines":107,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"6a028482b7a4d0abe73339cc3753499a4f4af59a92b3046981a9aaad288f2042","anchors":["1:c65bf4a6","2:ff3e4d4d","3:de2abade","4:09d25239","5:6d69f2ac","6:1c80ee44","7:2eb7e513","8:8aae4855","9:249529c3","10:e3b0c442","11:07fb8dc9","12:e3b0c442","13:e3b0c442","14:0a80786b","15:c1e477aa","16:b850c2bb","17:2a3cd120","18:e3b0c442","19:e3b0c442","20:b73c62dd","21:3387b578","22:6392c79a","23:3fc87978","24:000ba900","25:e81296e7","26:e047cd16","27:23f0e56d","28:f11960fc","29:1ec06483","30:d16dc0a4","31:6dfd60e5","32:44d076bf","33:ff194467","34:e3b0c442","35:e3b0c442","36:78aab9f1","37:9a220637","38:999ec4bc","39:4dfe93e5","40:4c8d937d","41:28d86778","42:76160194","43:561bbb9b","44:1194da12","45:7df77eb2","46:329b65f3","47:f900f464","48:e8d3ab0f","49:e3b0c442","50:e3b0c442","51:20316d91","52:ee4e5fb7","53:7ac3f44d","54:ae376c37","55:006469d7","56:2a357bc0","57:bf4aff86","58:e394d440","59:03d1435f","60:2c8bdeeb","61:22ce6415","62:38351487","63:b8e718c9","64:0be3e492","65:b8531c46","66:dceeb980","67:7986083b","68:e618a56c","69:16e9a3d5","70:2cf59c66","71:cf9bd3fb","72:e643e73b","73:a1656a9b","74:e3b0c442","75:e3b0c442","76:23e245d0","77:c94f2f6f","78:c231f042","79:9c3f35e4","80:3ecc4ec3"]}
+
+===== APPEL 0005 | ok | 15815 en entrée | 67 en sortie | 0.001838490 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_e2d4028b02bb454a958e6514cb14f905",
+    "function": {
+      "name": "searchDiscovery",
+      "arguments": "{\"mode\":\"glob\",\"query\":\"bibliotheque/**\"}"
+    }
+  }
+]
+
+----- act_0023 · searchDiscovery -----
+
+{"preparation":"ready","outcome":"found","coverage":{"filesIndexed":294,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":4,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_F4889978781919C63AE9DF1BE73B35C2"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/bibliotheque/01-encaissement.md","sourceUri":"/travail/bibliotheque/01-encaissement.md","sourceKind":"file","revision":"path-dca10b8b4686e5a981c1b53bf34d5c59c4d30fa452cf4787e98744edb74d4869","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/02-tarifs.md","sourceUri":"/travail/bibliotheque/02-tarifs.md","sourceKind":"file","revision":"path-69147daf46a0ecd110dde3fcafcd98bb07642887413c18dd42a2678b4bd8bb57","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/03-releve.md","sourceUri":"/travail/bibliotheque/03-releve.md","sourceKind":"file","revision":"path-32fc7d33a414c98ab0f92d26edf10c5fcb1fd28de03e80a319c2a627a1241ba4","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/90-historique.md","sourceUri":"/travail/bibliotheque/90-historique.md","sourceKind":"file","revision":"path-20b663a028eb9f377df66b5a54ed58b2a60db33ec487a776fd68d3ab67bb7d6e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/91-exploitation.md","sourceUri":"/travail/bibliotheque/91-exploitation.md","sourceKind":"file","revision":"path-405b7af2512a21bd64679d8c89533134c6d8f6dc338411e35c5d27f5d84e338d","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/92-proposition.md","sourceUri":"/travail/bibliotheque/92-proposition.md","sourceKind":"file","revision":"path-d3b6d869caeb3e99c449b40fb31dc7cfdd2e0954a188721e5d1efb717da3f548","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"}]}
+
+===== APPEL 0006 | ok | 17226 en entrée | 158 en sortie | 0.002060365 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_57b9c33ccbed4bbb8f7bb7702b066c6d",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"test_public.py\", \"startLine\": 80, \"maxLines\": 140}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_8eaaf0d89d63409a94b4b0dbf4ec6f71",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"domain.py\", \"startLine\": 70, \"maxLines\": 50}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_4044886322fc413ab9566e36739c6698",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"service.py\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_f6228717e0ab468187ae5beee8c7dc51",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"ingest.py\"}"
+    }
+  }
+]
+
+----- act_0026 · workRead -----
+
+{"status":"ok","path":"test_public.py","revision":"00e295bea741a00c8a3bd5d2eb66426c6cbcb5a50d1585ce250dad858c67e62c","content":"        row = dict(RECORD, instant=\"2026-09-10\")\n        with self.assertRaises(InvalidEvent):\n            ingest.decode(row)\n\n    def test_bad_weight(self):\n        with self.assertRaises(ValueError):\n            ingest.decode(dict(RECORD, grams=True))\n\n    def test_csv_conversion(self):\n        lines = [\n            \";\".join(RECORD) + \"\\n\",\n            \";\".join(map(str, RECORD.values())) + \"\\n\",\n        ]\n        rows = list(ingest.csv_rows(lines))\n        self.assertEqual(len(rows), 1)\n        self.assertEqual(rows[0], ingest.decode(RECORD))\n\n    def test_unknown_format(self):\n        with self.assertRaises(ValueError):\n            ingest.decode_stream([], \"xml\")\n\n\nclass TestBook(unittest.TestCase):\n    def test_append(self):\n        book = Book()\n        first = ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(first[0].sequence, 1)\n        self.assertEqual(first, book.receipts)\n\n    def test_repeat(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(ledger.apply_batch(book, [SAMPLE]), [])\n        self.assertEqual(book.sequence, 1)\n\n    def test_independent_accounts(self):\n        book = Book()\n        events = [SAMPLE, replace(SAMPLE, account=\"beta\")]\n        self.assertEqual(len(ledger.apply_batch(book, events)), 2)\n\n    def test_malformed_snapshot(self):\n        with self.assertRaises(CorruptSnapshot):\n            storage.loads(\"{}\")\n\n    def test_archive_roundtrip(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(book, storage.loads(storage.dumps(book)))\n\n    def test_audit_sequence(self):\n        book = Book(2, [Receipt(2, SAMPLE, 400)])\n        self.assertEqual(audit.counts(book), {\"length\": 1, \"sequence\": 1})\n\n    def test_charge(self):\n        original = Receipt(1, SAMPLE, 199)\n        book = Book(1, [original])\n        cancel = replace(SAMPLE, event_id=\"v1\", kind=\"void\", reference=\"q1\")\n        result = ledger.apply_batch(book, [cancel])\n        self.assertEqual(result[0].charge, -199)\n        self.assertEqual(audit.counts(book), {})\n\n\nclass TestOutput(unittest.TestCase):\n    def setUp(self):\n        self.book = Book(1, [Receipt(1, SAMPLE, 127)])\n        self.view = build(self.book, PLAN, \"2026-09\")\n\n    def test_account_filter(self):\n        other = replace(PLAN, account=\"beta\")\n        self.assertEqual(build(self.book, other, \"2026-09\").groups, ())\n\n    def test_details(self):\n        data = reports.detail(self.view)\n        self.assertEqual(data[\"total\"], \"1.27\")\n\n    def test_history(self):\n        page = reports.history_page(self.book, \"alpha\")\n        self.assertIsNone(page[\"next\"])\n        self.assertEqual(page[\"items\"][0][\"id\"], SAMPLE.event_id)\n","returnedBytes":2715,"startLine":80,"returnedLines":80,"totalLines":205,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"7493361f9acdc1486e75a0e957ee81dda92b5d8aef0f9fc3432e4a40ff22a7f4","anchors":["80:c52a34e9","81:e88dbbda","82:040d222d","83:e3b0c442","84:582cb45d","85:773c9dca","86:124ff11d","87:e3b0c442","88:59a8673f","89:8e776035","90:baa4b063","91:415f7908","92:ca0b788a","93:d2bdb183","94:33ef3074","95:3d854fca","96:e3b0c442","97:fc96851d","98:773c9dca","99:d588da75","100:e3b0c442","101:e3b0c442","102:4bbeaf65","103:c4bb60e4","104:142f15de","105:0cf43df2","106:cf531548","107:752dff98","108:e3b0c442","109:40708293","110:142f15de","111:95055a67","112:95d953d7","113:0b0ebe43","114:e3b0c442","115:357b254f","116:142f15de","117:d5240dc9","118:c4d89512","119:e3b0c442","120:73d7bf6f","121:31c74cb6","122:eb2b4f4f","123:e3b0c442","124:6f7b335e","125:142f15de","126:95055a67","127:8b90a63c","128:e3b0c442","129:b115c615","130:33590b6e","131:f7e34d6c","132:e3b0c442","133:26e00182","134:3d69c5a6","135:3aa1066c","136:2c9c7659","137:2035ede5","138:4b89ec28","139:878abaea","140:e3b0c442","141:e3b0c442","142:2ac595bb","143:86f5f985","144:0ac6a09b","145:4547cada","146:e3b0c442","147:dfd295e5","148:2d3cf182","149:a58e7e17","150:e3b0c442","151:fc75659c","152:9146fede","153:8335cf43","154:e3b0c442","155:80c74519","156:d08a17b7","157:84727212","158:88c33fe1","159:e3b0c442"]}
+
+----- act_0027 · workRead -----
+
+{"status":"ok","path":"domain.py","revision":"b9772db8fed1903c8013cd58822d2195dad7f08d7cdb30189634dc63056f08df","content":"@dataclass(frozen=True)\nclass Group:\n    parcel: str\n    count: int\n    balance: int\n    last_day: date\n\n\n@dataclass(frozen=True)\nclass Statement:\n    account: str\n    month: str\n    groups: tuple[Group, ...]\n    total: int\n    shares: tuple[int, ...]\n    due: date\n\n\n@dataclass(frozen=True)\nclass Plan:\n    account: str\n    zone_name: str\n    weights: tuple[int, ...]\n    holidays: tuple[date, ...] = ()\n\n\n@dataclass(frozen=True)\nclass ImportSummary:\n    count: int\n    accepted: int\n    total: int\n    sequence: int\n","returnedBytes":518,"startLine":70,"returnedLines":32,"totalLines":101,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"d27dc29f6e54eaafa663de589c287052a7bf2a79a9d546cef59abd61777fdef5","anchors":["70:6b38c9a9","71:8eb6d2d8","72:8fcb6673","73:944c9a23","74:4f77b5c7","75:9f26cc1f","76:e3b0c442","77:e3b0c442","78:6b38c9a9","79:b44f2d88","80:d3603386","81:66be9ed8","82:abb0a6d6","83:c7709b0b","84:a6ba475b","85:92536cb2","86:e3b0c442","87:e3b0c442","88:6b38c9a9","89:56215631","90:d3603386","91:6016e8c7","92:87e99b5a","93:7600a72a","94:e3b0c442","95:e3b0c442","96:6b38c9a9","97:404737cb","98:944c9a23","99:40a1f8f4","100:c7709b0b","101:0a778a67"]}
+
+----- act_0028 · workRead -----
+
+{"status":"ok","path":"service.py","revision":"5ec0a4471279d841cfc7587511aa625ca499a628a2bc8dabae83b2ea6522da81","content":"\"\"\"API facade shared by the batch and CLI clients.\"\"\"\nfrom pathlib import Path\nfrom datetime import date\nfrom typing import Iterable\nfrom zoneinfo import ZoneInfo\nimport json\n\nimport audit\nimport ingest\nimport ledger\nimport reports\nimport statement\nimport storage\nfrom domain import Book, ImportSummary, Plan\n\n\ndef read_plans(config):\n    if not isinstance(config, list):\n        raise ValueError(\"list of plans required\")\n    plans = {}\n    for item in config:\n        if not isinstance(item, dict):\n            raise ValueError(\"invalid plan\")\n        name = ingest.text(item[\"account\"])\n        if not name or name in plans:\n            raise ValueError(\"duplicate or empty account\")\n        zone = ingest.text(item[\"zone\"])\n        ZoneInfo(zone)\n        weights = tuple(item[\"weights\"])\n        if any(type(n) is not int or n < 0 for n in weights):\n            raise ValueError(\"weights\")\n        if not sum(weights):\n            raise ValueError(\"zero total weight\")\n        closed = tuple(date.fromisoformat(d) for d in item.get(\"closed\", ()))\n        plans[name] = Plan(name, zone, weights, closed)\n    return plans\n\n\nclass Service:\n    def __init__(self, plans, book=None):\n        self.plans = dict(plans)\n        self.book = Book() if book is None else book\n\n    @classmethod\n    def open(cls, config_path: Path, book_path: Path):\n        raw = json.loads(\n            config_path.read_text(encoding=\"utf-8\"),\n            object_pairs_hook=ingest.unique_pairs,\n        )\n        plans = read_plans(raw)\n        book = storage.load(book_path) if book_path.exists() else Book()\n        return cls(plans, book)\n\n    def store(self, path: Path):\n        storage.save(path, self.book)\n\n    def submit(self, lines: Iterable[str], format=\"jsonl\") -> ImportSummary:\n        count = 0\n\n        def checked():\n            nonlocal count\n            source = ingest.decode_stream(lines, format)\n            for event in ingest.check_records(source, self.plans):\n                count += 1\n                yield event\n\n        added = ledger.apply_batch(self.book, checked())\n        return ImportSummary(\n            count,\n            len(added),\n            sum(row.charge for row in added),\n            self.book.sequence,\n        )\n\n    def preview(self, lines, format=\"jsonl\"):\n        simulation = Service(\n            self.plans,\n            Book(self.book.sequence, list(self.book.receipts)),\n        )\n        return simulation.submit(lines, format)","returnedBytes":2458,"startLine":1,"returnedLines":80,"totalLines":111,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"0eb025840e4a5c785170e70be77ebc17e746ee4d70e9edfedf1fc98b4c4e0528","anchors":["1:e3920e2b","2:6d69f2ac","3:665cb56a","4:60d9ab0a","5:af21496d","6:ff3e4d4d","7:e3b0c442","8:b3070d4c","9:15773075","10:391cac31","11:dc274110","12:eca6d77b","13:c0038fec","14:6a16b559","15:e3b0c442","16:e3b0c442","17:a77323d4","18:c59adfd3","19:088f5569","20:14638d7d","21:9d4ecc2a","22:06d2c981","23:adcb90f0","24:154efd80","25:a47fa900","26:fd4cd996","27:d8c43011","28:40b6cc8c","29:b30110cd","30:3fc3764e","31:91bd759f","32:0942830e","33:b832aabb","34:9081bc38","35:657cc322","36:7e5d997b","37:e3b0c442","38:e3b0c442","39:2d293aeb","40:4ad7e23b","41:12553ceb","42:467464e3","43:e3b0c442","44:fe754ce9","45:5e5f9f98","46:87321645","47:c2e1ecd3","48:08a80535","49:ab38e8d6","50:701a90e2","51:1482b891","52:e5950e75","53:e3b0c442","54:5761d540","55:03bb67bf","56:e3b0c442","57:d1797cc0","58:2660f31c","59:e3b0c442","60:4396b296","61:191b68af","62:bc81e07d","63:ee0caf43","64:2269b702","65:8eda41ad","66:e3b0c442","67:c9b67d4c","68:eedbfb87","69:9fecd8b3","70:c4d4a292","71:492c43d7","72:26f7740b","73:ab38e8d6","74:e3b0c442","75:259f3998","76:e1d83dbc","77:afceb99b","78:4ae39fcf","79:ab38e8d6","80:171c38e9"]}
+
+----- act_0029 · workRead -----
+
+{"status":"ok","path":"ingest.py","revision":"ff9a8995159e3ef91b70d6caf6267cc744584790baeb915d41b6a3b46a662e28","content":"\"\"\"Decode the supplier's JSONL and CSV envelopes.\"\"\"\nimport csv\nimport json\nfrom datetime import datetime\nfrom typing import Iterable, Iterator\nfrom domain import Event, InvalidEvent\nfrom money import parse_cents\n\nREQUIRED = (\n    \"account\",\n    \"event_id\",\n    \"parcel\",\n    \"kind\",\n    \"instant\",\n    \"zone\",\n    \"grams\",\n    \"amount\",\n)\nOPTIONAL = (\"reference\",)\nALLOWED = frozenset(REQUIRED + OPTIONAL)\n\n\nclass BadRow(ValueError):\n    def __init__(self, number, reason):\n        self.number = number\n        self.reason = reason\n        super().__init__(f\"row {number}: {reason}\")\n\n\ndef unique_pairs(items):\n    result = {}\n    for key, value in items:\n        if key in result:\n            raise ValueError(f\"duplicate key {key}\")\n        result[key] = value\n    return result\n\n\ndef text(value):\n    if not isinstance(value, str):\n        raise ValueError(\"expected text\")\n    if \"\\x00\" in value:\n        raise ValueError(\"invalid text\")\n    return value\n\n\ndef weight(raw):\n    if type(raw) is int:\n        return raw\n    if isinstance(raw, str) and raw.isascii() and raw.isdecimal():\n        return int(raw)\n    raise ValueError(\"expected decimal grams\")\n\n\ndef decode(row: dict) -> Event:\n    if not isinstance(row, dict):\n        raise ValueError(\"record must be an object\")\n    missing = set(REQUIRED) - row.keys()\n    if missing:\n        raise ValueError(\"missing \" + \", \".join(sorted(missing)))\n    if row.keys() - ALLOWED:\n        raise ValueError(\"unexpected field\")\n    return Event(\n        account=text(row[\"account\"]),\n        event_id=text(row[\"event_id\"]),\n        parcel=text(row[\"parcel\"]),\n        kind=text(row[\"kind\"]),\n        instant=datetime.fromisoformat(text(row[\"instant\"])),\n        zone=text(row[\"zone\"]),\n        grams=weight(row[\"grams\"]),\n        cents=parse_cents(row[\"amount\"]),\n        reference=text(row.get(\"reference\", \"\")),\n    )\n\n\ndef json_lines(lines: Iterable[str]) -> Iterator[Event]:\n    for number, line in enumerate(lines, start=1):\n        if line.strip() == \"\":\n            continue\n        try:","returnedBytes":2045,"startLine":1,"returnedLines":80,"totalLines":117,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"b6f18140b1ebeb6b61fdb5e644876bf146ff5ae1cc818893641c5ad6056b9395","anchors":["1:9c0c688b","2:ab159f81","3:ff3e4d4d","4:1c80ee44","5:9b17c0e9","6:54d00c11","7:7ea96d83","8:e3b0c442","9:f937d48f","10:93e22463","11:75800671","12:5f4b26e0","13:ce58a0e9","14:455d8d7b","15:d5b55e58","16:36c411cd","17:16b145a2","18:ba5ec51d","19:8b51d90e","20:892d3fbb","21:e3b0c442","22:e3b0c442","23:c6d2ddcf","24:68dd2cb2","25:000a4a74","26:b691d739","27:4ec6003b","28:e3b0c442","29:e3b0c442","30:5c6929e1","31:89e63c76","32:842d9c2d","33:63a0a4c6","34:b566d322","35:7460e7c4","36:7d173fee","37:e3b0c442","38:e3b0c442","39:3a017523","40:18049947","41:87cf173f","42:3b80264e","43:a88be0dc","44:fa51bfbd","45:e3b0c442","46:e3b0c442","47:9eae4f72","48:502b3434","49:014db534","50:265ecf0b","51:2a0907ba","52:44de3daa","53:e3b0c442","54:e3b0c442","55:ac257007","56:609fa24e","57:ae6925d0","58:e0c27f79","59:3fb4af7e","60:e753df22","61:a41e36bf","62:ac0c46df","63:876c66e7","64:bb358a95","65:0b42a46b","66:364a001d","67:7c223137","68:a36c833a","69:f20e5fa8","70:ce1b897f","71:1a743da9","72:a5aeb8a3","73:ff194467","74:e3b0c442","75:e3b0c442","76:eb8746bb","77:758c240b","78:32948a4f","79:8c42600c","80:da488a04"]}
+
+===== APPEL 0007 | ok | 19612 en entrée | 103 en sortie | 0.002331115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_1b4623b76bc340f3b0e7870e7086e386",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0002\",\"startLine\":1,\"maxLines\":20,\"maxBytes\":10000}"
+    }
+  }
+]
+
+----- act_0032 · artifactRead -----
+
+[Artifact art_0002 | tool=searchDiscovery | readLines=1..1 of 1 | returnedBytes=4180 of 4177]
+1: {"preparation":"ready","outcome":"found","coverage":{"filesIndexed":294,"filesPending":0,"staleFiles":0,"rootsIgnored":0,"directoriesPending":0,"generation":4,"traversalComplete":true,"adapter":"language-registry-v3","indexId":"discovery_F4889978781919C63AE9DF1BE73B35C2"},"resultsTruncated":false,"hits":[{"fragmentId":"source:/travail/bibliotheque/01-encaissement.md","sourceUri":"/travail/bibliotheque/01-encaissement.md","sourceKind":"file","revision":"path-dca10b8b4686e5a981c1b53bf34d5c59c4d30fa452cf4787e98744edb74d4869","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/02-tarifs.md","sourceUri":"/travail/bibliotheque/02-tarifs.md","sourceKind":"file","revision":"path-69147daf46a0ecd110dde3fcafcd98bb07642887413c18dd42a2678b4bd8bb57","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/03-releve.md","sourceUri":"/travail/bibliotheque/03-releve.md","sourceKind":"file","revision":"path-32fc7d33a414c98ab0f92d26edf10c5fcb1fd28de03e80a319c2a627a1241ba4","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/90-historique.md","sourceUri":"/travail/bibliotheque/90-historique.md","sourceKind":"file","revision":"path-20b663a028eb9f377df66b5a54ed58b2a60db33ec487a776fd68d3ab67bb7d6e","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/91-exploitation.md","sourceUri":"/travail/bibliotheque/91-exploitation.md","sourceKind":"file","revision":"path-405b7af2512a21bd64679d8c89533134c6d8f6dc338411e35c5d27f5d84e338d","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"},{"fragmentId":"source:/travail/bibliotheque/92-proposition.md","sourceUri":"/travail/bibliotheque/92-proposition.md","sourceKind":"file","revision":"path-d3b6d869caeb3e99c449b40fb31dc7cfdd2e0954a188721e5d1efb717da3f548","scope":"/travail","dataSubject":"","producerActionId":"","artifactId":"","range":{"startLine":0,"endLine":0,"totalLines":0,"byteOffset":0,"byteLen":0,"totalBytes":0,"hasMore":false},"contentSha256":"","symbols":[],"subjectRevision":"","supersededByRevision":"","createdAtMs":0,"kind":"file","qualifiedName":"","signatureFingerprint":"","freshness":"current","contentFreshness":"unexamined","preparedByTaskId":"recipe-initial"}]}
+[End of artifact art_0002]
+
+===== APPEL 0008 | ok | 24616 en entrée | 139 en sortie | 0.002974615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_81032141d42644c48dee8cb5b07ea400",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"bibliotheque/01-encaissement.md\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_47f257f98085499b85a2ddb84fcff9bd",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"bibliotheque/02-tarifs.md\"}"
+    }
+  },
+  {
+    "type": "function",
+    "id": "call_fb94d0afe0ba4f9594b3a77ceddc8cac",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\": \"bibliotheque/03-releve.md\"}"
+    }
+  }
+]
+
+----- act_0035 · workRead -----
+
+{"status":"ok","path":"bibliotheque/01-encaissement.md","revision":"6d5b863a2b1a339b6110669bc8b9972a0d2e7310f4118b6b8aecec874c75a870","content":"# Relais R2 — Encaissement et journal\nBulletin en vigueur. Identifiant de contrôle RJ-742.\n\n1. Champ montant (money.parse_cents). La nouvelle passerelle accepte exclusivement une chaîne ASCII de chiffres non signée, suivie facultativement d'une virgule ou d'un point et de un ou deux chiffres. Seules les espaces ASCII U+0020 en bordure sont supprimées. Les zéros à gauche sont permis. De 0 à 999999,99 EUR inclus. Retour en centimes exacts. Tout format ou montant invalide lève ValueError, même si ce n'est pas une chaîne. Le traitement ne dépend pas du contexte decimal.\n2. Chaque livraison et chaque retour a un event_id et un colis parcel. La clé d'idempotence est (compte, event_id). Pour une même clé, un Event strictement identique est ignoré et ne produit aucun nouveau reçu. Des données différentes, même après annulation, lèvent Conflict. Vérifier avant toute mutation.\n3. Chaque événement accepté augmente la séquence globale d'une unité. Le numéro de séquence du reçu est ce nouveau numéro. Le lot est à passage unique et atomique. Y compris lors d'un échec tardif de l'itérateur, aucune séquence, écriture ou mutation des objets internes ne doit subsister. Les erreurs amont se propagent sans conversion. Les règles s'appliquent aussi aux doublons dans le lot.\n4. Le service n'impose aucun ordre chronologique. Les recherches et annulations sont locales au compte. Aucun changement de format du fichier persistant ni des dataclasses.\n","returnedBytes":1486,"startLine":1,"returnedLines":7,"totalLines":7,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"d64b233ea2431ba3b0b58b0f1649d60da372413104096f94e45447b891dfc0b1","anchors":["1:54829b2b","2:acfdbfe1","3:e3b0c442","4:0ac28ae6","5:b7df4983","6:4c706bce","7:7d598692"]}
+
+----- act_0036 · workRead -----
+
+{"status":"ok","path":"bibliotheque/02-tarifs.md","revision":"c5d2f3ed3283fb01044e097e62af0c0cbce09a56f5629b44dbc57c03249e694e","content":"# Relais R2 — Tarification et annulation\nBulletin en vigueur. Identifiant de contrôle RT-163.\n\nUne livraison (deliver) coûte le montant en centimes de son Event plus un supplément de zone, calculé sur ce montant seul. Taux en points de base par zone. A = 0, B = 375 et C = 625. Arrondir le supplément au centime le plus proche, les demis vers l'entier pair. Pour un colis de plus de 2 000 g, ajouter 17 centimes pour chaque tranche commencée de 500 g au-delà de 2 000 g, après calcul du supplément de zone. Un retour (return) coûte 49 centimes fixes, quel que soit le montant, sans autre supplément.\nToute opération hors annulation doit porter une zone A, B ou C, un poids entier de 1 à 30 000 g et un montant entier de 0 à 99 999 999 cts, bornes incluses. Refuser les booléens. Toute violation métier lève InvalidEvent. Aucune référence sur les livraisons ou retours.\nAnnulation (void). La référence est l'event_id d'une livraison ou d'un retour antérieur du même compte et du même colis. Le reçu d'annulation vaut l'opposé exact du coût initial. Les champs zone, poids et montant de l'annulation sont ignorés. Une cible absente, déjà annulée, d'un autre colis ou une annulation comme cible lève InvalidEvent. Le contrôle d'idempotence RJ-742 précède ces règles.\nRépartition (money.allocate). L'API prend un total entier signé en centimes et des poids entiers non négatifs de somme positive, itérable à passage unique. Booléens exclus. Distribuer la valeur absolue au prorata, puis les centimes restants aux plus grands restes, dans l'ordre initial en cas d'égalité. Rétablir le signe. Résultat sous forme de liste. Lever ValueError sur donnée numérique invalide.\n","returnedBytes":1715,"startLine":1,"returnedLines":7,"totalLines":7,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"de8cf2fc0dff0cd7bee2ec00c9fcbad0bacbb0e2718c74ee944d31976d22f46a","anchors":["1:81b3fd7a","2:ba5bb4a4","3:e3b0c442","4:177ece38","5:ef419b23","6:a8bba6a6","7:25894cfd"]}
+
+----- act_0037 · workRead -----
+
+{"status":"ok","path":"bibliotheque/03-releve.md","revision":"e4577a39d8ad40cd2e7eba9a65b26cf823c012ffb28f0a5f521df4f09480e77a","content":"# Relais R2 — Relevé mensuel et règlement\nBulletin en vigueur. Identifiant de contrôle RF-508.\n\nUn relevé porte sur un compte et un mois local du fuseau IANA demandé. Les instants sont conscients. Employer la date locale réelle, y compris lors des deux occurrences d'une heure ambiguë. Le mois est fourni sous forme YYYY-MM. Ne pas modifier le modèle Statement.\nLe relevé groupe les reçus du mois par colis. Une annulation compte à sa date propre, même lorsque l'original appartient au mois précédent. Garder les groupes à solde nul. Un groupe contient le nombre de reçus, son solde signé, et la date locale du dernier reçu par instant. Trier par solde décroissant, puis par identifiant de colis croissant (chaînes Python sensibles à la casse). Répartir uniquement le solde TOTAL du relevé selon les poids du compte. Pour un mois vide, retourner zéro, aucun groupe et les parts nulles.\nExport statement.to_csv. CSV UTF-8 sous forme de str sans BOM. En-tête exact \"parcel;count;amount;last_day\", séparateur point-virgule, fins CRLF y compris la dernière, échappement CSV minimal standard. Écrire les groupes dans l'ordre du relevé. Montant en euros avec signe moins si négatif et exactement deux décimales séparées par une virgule. Date ISO YYYY-MM-DD. Aucune ligne de total. Ne pas transformer les identifiants.\nRèglement due_date. À partir du lendemain du dernier jour civil du mois local du relevé, compter cinq jours ouvrés inclusivement, en excluant samedis, dimanches et dates du calendrier de fermeture fourni (itérable à passage unique, doublons permis). Aucun jour férié implicite.\n","returnedBytes":1634,"startLine":1,"returnedLines":7,"totalLines":7,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"f7a3ba90d8fff62a0c659aac79b2d39ff4cf3cb8735961af4546d4489fa69447","anchors":["1:c2d3cca4","2:48f1d51d","3:e3b0c442","4:c5570269","5:c65a9ba8","6:1566c1e9","7:24188cc1"]}
+
+===== APPEL 0009 | ok | 22793 en entrée | 147 en sortie | 0.002750740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_35ea3d9be477448481b35157c84a7fcd",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_public.py\",\"startLine\":80,\"maxLines\":140}"
+    }
+  }
+]
+
+----- act_0040 · workRead -----
+
+{"status":"ok","path":"test_public.py","revision":"00e295bea741a00c8a3bd5d2eb66426c6cbcb5a50d1585ce250dad858c67e62c","content":"        row = dict(RECORD, instant=\"2026-09-10\")\n        with self.assertRaises(InvalidEvent):\n            ingest.decode(row)\n\n    def test_bad_weight(self):\n        with self.assertRaises(ValueError):\n            ingest.decode(dict(RECORD, grams=True))\n\n    def test_csv_conversion(self):\n        lines = [\n            \";\".join(RECORD) + \"\\n\",\n            \";\".join(map(str, RECORD.values())) + \"\\n\",\n        ]\n        rows = list(ingest.csv_rows(lines))\n        self.assertEqual(len(rows), 1)\n        self.assertEqual(rows[0], ingest.decode(RECORD))\n\n    def test_unknown_format(self):\n        with self.assertRaises(ValueError):\n            ingest.decode_stream([], \"xml\")\n\n\nclass TestBook(unittest.TestCase):\n    def test_append(self):\n        book = Book()\n        first = ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(first[0].sequence, 1)\n        self.assertEqual(first, book.receipts)\n\n    def test_repeat(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(ledger.apply_batch(book, [SAMPLE]), [])\n        self.assertEqual(book.sequence, 1)\n\n    def test_independent_accounts(self):\n        book = Book()\n        events = [SAMPLE, replace(SAMPLE, account=\"beta\")]\n        self.assertEqual(len(ledger.apply_batch(book, events)), 2)\n\n    def test_malformed_snapshot(self):\n        with self.assertRaises(CorruptSnapshot):\n            storage.loads(\"{}\")\n\n    def test_archive_roundtrip(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(book, storage.loads(storage.dumps(book)))\n\n    def test_audit_sequence(self):\n        book = Book(2, [Receipt(2, SAMPLE, 400)])\n        self.assertEqual(audit.counts(book), {\"length\": 1, \"sequence\": 1})\n\n    def test_charge(self):\n        original = Receipt(1, SAMPLE, 199)\n        book = Book(1, [original])\n        cancel = replace(SAMPLE, event_id=\"v1\", kind=\"void\", reference=\"q1\")\n        result = ledger.apply_batch(book, [cancel])\n        self.assertEqual(result[0].charge, -199)\n        self.assertEqual(audit.counts(book), {})\n\n\nclass TestOutput(unittest.TestCase):\n    def setUp(self):\n        self.book = Book(1, [Receipt(1, SAMPLE, 127)])\n        self.view = build(self.book, PLAN, \"2026-09\")\n\n    def test_account_filter(self):\n        other = replace(PLAN, account=\"beta\")\n        self.assertEqual(build(self.book, other, \"2026-09\").groups, ())\n\n    def test_details(self):\n        data = reports.detail(self.view)\n        self.assertEqual(data[\"total\"], \"1.27\")\n\n    def test_history(self):\n        page = reports.history_page(self.book, \"alpha\")\n        self.assertIsNone(page[\"next\"])\n        self.assertEqual(page[\"items\"][0][\"id\"], SAMPLE.event_id)\n","returnedBytes":2715,"startLine":80,"returnedLines":80,"totalLines":205,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"7493361f9acdc1486e75a0e957ee81dda92b5d8aef0f9fc3432e4a40ff22a7f4","anchors":["80:c52a34e9","81:e88dbbda","82:040d222d","83:e3b0c442","84:582cb45d","85:773c9dca","86:124ff11d","87:e3b0c442","88:59a8673f","89:8e776035","90:baa4b063","91:415f7908","92:ca0b788a","93:d2bdb183","94:33ef3074","95:3d854fca","96:e3b0c442","97:fc96851d","98:773c9dca","99:d588da75","100:e3b0c442","101:e3b0c442","102:4bbeaf65","103:c4bb60e4","104:142f15de","105:0cf43df2","106:cf531548","107:752dff98","108:e3b0c442","109:40708293","110:142f15de","111:95055a67","112:95d953d7","113:0b0ebe43","114:e3b0c442","115:357b254f","116:142f15de","117:d5240dc9","118:c4d89512","119:e3b0c442","120:73d7bf6f","121:31c74cb6","122:eb2b4f4f","123:e3b0c442","124:6f7b335e","125:142f15de","126:95055a67","127:8b90a63c","128:e3b0c442","129:b115c615","130:33590b6e","131:f7e34d6c","132:e3b0c442","133:26e00182","134:3d69c5a6","135:3aa1066c","136:2c9c7659","137:2035ede5","138:4b89ec28","139:878abaea","140:e3b0c442","141:e3b0c442","142:2ac595bb","143:86f5f985","144:0ac6a09b","145:4547cada","146:e3b0c442","147:dfd295e5","148:2d3cf182","149:a58e7e17","150:e3b0c442","151:fc75659c","152:9146fede","153:8335cf43","154:e3b0c442","155:80c74519","156:d08a17b7","157:84727212","158:88c33fe1","159:e3b0c442"]}
+
+===== APPEL 0010 | ok | 23024 en entrée | 58 en sortie | 0.002735115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_af21e212353e49529ee60e78dc3f8778",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0003\",\"startLine\":1,\"maxLines\":5,\"maxBytes\":10000}"
+    }
+  }
+]
+
+----- act_0043 · artifactRead -----
+
+[Artifact art_0003 | tool=workRead | readLines=1..1 of 1 | returnedBytes=4364 of 4361]
+1: {"status":"ok","path":"test_public.py","revision":"00e295bea741a00c8a3bd5d2eb66426c6cbcb5a50d1585ce250dad858c67e62c","content":"        row = dict(RECORD, instant=\"2026-09-10\")\n        with self.assertRaises(InvalidEvent):\n            ingest.decode(row)\n\n    def test_bad_weight(self):\n        with self.assertRaises(ValueError):\n            ingest.decode(dict(RECORD, grams=True))\n\n    def test_csv_conversion(self):\n        lines = [\n            \";\".join(RECORD) + \"\\n\",\n            \";\".join(map(str, RECORD.values())) + \"\\n\",\n        ]\n        rows = list(ingest.csv_rows(lines))\n        self.assertEqual(len(rows), 1)\n        self.assertEqual(rows[0], ingest.decode(RECORD))\n\n    def test_unknown_format(self):\n        with self.assertRaises(ValueError):\n            ingest.decode_stream([], \"xml\")\n\n\nclass TestBook(unittest.TestCase):\n    def test_append(self):\n        book = Book()\n        first = ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(first[0].sequence, 1)\n        self.assertEqual(first, book.receipts)\n\n    def test_repeat(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(ledger.apply_batch(book, [SAMPLE]), [])\n        self.assertEqual(book.sequence, 1)\n\n    def test_independent_accounts(self):\n        book = Book()\n        events = [SAMPLE, replace(SAMPLE, account=\"beta\")]\n        self.assertEqual(len(ledger.apply_batch(book, events)), 2)\n\n    def test_malformed_snapshot(self):\n        with self.assertRaises(CorruptSnapshot):\n            storage.loads(\"{}\")\n\n    def test_archive_roundtrip(self):\n        book = Book()\n        ledger.apply_batch(book, [SAMPLE])\n        self.assertEqual(book, storage.loads(storage.dumps(book)))\n\n    def test_audit_sequence(self):\n        book = Book(2, [Receipt(2, SAMPLE, 400)])\n        self.assertEqual(audit.counts(book), {\"length\": 1, \"sequence\": 1})\n\n    def test_charge(self):\n        original = Receipt(1, SAMPLE, 199)\n        book = Book(1, [original])\n        cancel = replace(SAMPLE, event_id=\"v1\", kind=\"void\", reference=\"q1\")\n        result = ledger.apply_batch(book, [cancel])\n        self.assertEqual(result[0].charge, -199)\n        self.assertEqual(audit.counts(book), {})\n\n\nclass TestOutput(unittest.TestCase):\n    def setUp(self):\n        self.book = Book(1, [Receipt(1, SAMPLE, 127)])\n        self.view = build(self.book, PLAN, \"2026-09\")\n\n    def test_account_filter(self):\n        other = replace(PLAN, account=\"beta\")\n        self.assertEqual(build(self.book, other, \"2026-09\").groups, ())\n\n    def test_details(self):\n        data = reports.detail(self.view)\n        self.assertEqual(data[\"total\"], \"1.27\")\n\n    def test_history(self):\n        page = reports.history_page(self.book, \"alpha\")\n        self.assertIsNone(page[\"next\"])\n        self.assertEqual(page[\"items\"][0][\"id\"], SAMPLE.event_id)\n","returnedBytes":2715,"startLine":80,"returnedLines":80,"totalLines":205,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"7493361f9acdc1486e75a0e957ee81dda92b5d8aef0f9fc3432e4a40ff22a7f4","anchors":["80:c52a34e9","81:e88dbbda","82:040d222d","83:e3b0c442","84:582cb45d","85:773c9dca","86:124ff11d","87:e3b0c442","88:59a8673f","89:8e776035","90:baa4b063","91:415f7908","92:ca0b788a","93:d2bdb183","94:33ef3074","95:3d854fca","96:e3b0c442","97:fc96851d","98:773c9dca","99:d588da75","100:e3b0c442","101:e3b0c442","102:4bbeaf65","103:c4bb60e4","104:142f15de","105:0cf43df2","106:cf531548","107:752dff98","108:e3b0c442","109:40708293","110:142f15de","111:95055a67","112:95d953d7","113:0b0ebe43","114:e3b0c442","115:357b254f","116:142f15de","117:d5240dc9","118:c4d89512","119:e3b0c442","120:73d7bf6f","121:31c74cb6","122:eb2b4f4f","123:e3b0c442","124:6f7b335e","125:142f15de","126:95055a67","127:8b90a63c","128:e3b0c442","129:b115c615","130:33590b6e","131:f7e34d6c","132:e3b0c442","133:26e00182","134:3d69c5a6","135:3aa1066c","136:2c9c7659","137:2035ede5","138:4b89ec28","139:878abaea","140:e3b0c442","141:e3b0c442","142:2ac595bb","143:86f5f985","144:0ac6a09b","145:4547cada","146:e3b0c442","147:dfd295e5","148:2d3cf182","149:a58e7e17","150:e3b0c442","151:fc75659c","152:9146fede","153:8335cf43","154:e3b0c442","155:80c74519","156:d08a17b7","157:84727212","158:88c33fe1","159:e3b0c442"]}
+[End of artifact art_0003]
+
+===== APPEL 0011 | ok | 28323 en entrée | 1471 en sortie | 0.004103990 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_eb0cf2cecf3043179e7ea4086214d75d",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"money.py\",\"expectedRevision\":\"178d2c6f864b648e1398ff10680229ffc1d381e5285c5a84cc482a0651aa27d7\",\"edits\":[{\"op\":\"replace\",\"first\":\"1:03a42a23\",\"last\":\"18:98ff4afe\",\"text\":\"\\\"\\\"\\\"Currency values are in cents in every public Python object.\\\"\\\"\\\"\\nimport re\\n\\n_AMOUNT = re.compile(r\\\"[0-9]+(?:[.,][0-9]{1,2})?\\\\Z\\\", re.ASCII)\\n\\n\\ndef parse_cents(raw: str) -> int:\\n    \\\"\\\"\\\"Parse the restricted partner amount syntax without floating point.\\\"\\\"\\\"\\n    if not isinstance(raw, str):\\n        raise ValueError(\\\"amount must be text\\\")\\n    value = raw.strip(\\\" \\\")\\n    if not _AMOUNT.fullmatch(value):\\n        raise ValueError(\\\"invalid amount\\\")\\n    whole, separator, fraction = value.replace(\\\",\\\", \\\".\\\").partition(\\\".\\\")\\n    cents = int(whole) * 100 + int((fraction + \\\"00\\\")[:2] if separator else \\\"00\\\")\\n    if cents > 99_999_999:\\n        raise ValueError(\\\"amount out of range\\\")\\n    return cents\\n\\n\\ndef allocate(total: int, weights) -> list[int]:\\n    \\\"\\\"\\\"Distribute cents proportionally using the largest-remainder method.\\\"\\\"\\\"\\n    if type(total) is not int:\\n        raise ValueError(\\\"total must be an integer\\\")\\n    try:\\n        parts = list(weights)\\n    except (TypeError, ValueError) as exc:\\n        raise ValueError(\\\"weights must be iterable\\\") from exc\\n    if not parts or any(type(weight) is not int or weight < 0 for weight in parts):\\n        raise ValueError(\\\"weights must be non-negative integers\\\")\\n    divisor = sum(parts)\\n    if divisor <= 0:\\n        raise ValueError(\\\"weights must have a positive sum\\\")\\n    magnitude = abs(total)\\n    quotas = [(magnitude * weight) // divisor for weight in parts]\\n    remainders = [(magnitude * weight) % divisor for weight in parts]\\n    left = magnitude - sum(quotas)\\n    for index in sorted(range(len(parts)), key=lambda i: (-remainders[i], i))[:left]:\\n        quotas[index] += 1\\n    sign = -1 if total < 0 else 1\\n    return [sign * value for value in quotas]\\n\\n\\ndef as_euros(cents: int) -> str:\\n    \\\"\\\"\\\"Machine-oriented presentation used by the legacy JSON reports.\\\"\\\"\\\"\\n    whole, part = divmod(abs(cents), 100)\\n    sign = \\\"-\\\" if cents < 0 else \\\"\\\"\\n    return f\\\"{sign}{whole}.{part:02d}\\\"\\n\"}]}"
+    }
+  }
+]
+
+----- act_0046 · workEdit -----
+
+{"status":"ok","applied":true,"path":"money.py","previousRevision":"178d2c6f864b648e1398ff10680229ffc1d381e5285c5a84cc482a0651aa27d7","revision":"bb48dcf3016fe8469a92fd700b26edadb2282dfb08697ce65cbd9d0fdef0afb5","artifactId":"art_0006","intentArtifactId":"art_0005","preSourceFingerprint":"5ccc63e95df50b5f7500bbae9723295d5f5be018b537dbb6a07af84d25eb098e","postSourceFingerprint":"fbe2e80911c657af750206b861fe5192a7d1b25a26fa7438a0774a78274432e5"}
+
+===== APPEL 0012 | ok | 25503 en entrée | 781 en sortie | 0.003406490 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_6d99e019ad1e4b9b95020dcd4a4a128a",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"tariffs.py\",\"expectedRevision\":\"b2f5fa19b1fdfc52a193a17caaa5c25140abfec5bc95d33f15a73d711c88e26e\",\"edits\":[{\"op\":\"replace\",\"first\":\"1:de66f703\",\"last\":\"10:83e55baa\",\"text\":\"\\\"\\\"\\\"Point-of-sale tariff calculations for ordinary operations.\\\"\\\"\\\"\\nfrom domain import Event, InvalidEvent\\n\\n_ZONE_BPS = {\\\"A\\\": 0, \\\"B\\\": 375, \\\"C\\\": 625}\\n\\n\\ndef validate(event: Event) -> None:\\n    \\\"\\\"\\\"Validate ordinary billable events against the R2 operational limits.\\\"\\\"\\\"\\n    if event.kind not in (\\\"deliver\\\", \\\"return\\\"):\\n        raise InvalidEvent(\\\"not billable\\\")\\n    if event.zone not in _ZONE_BPS:\\n        raise InvalidEvent(\\\"invalid zone\\\")\\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\\n        raise InvalidEvent(\\\"invalid parcel weight\\\")\\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\\n        raise InvalidEvent(\\\"invalid amount\\\")\\n    if event.reference:\\n        raise InvalidEvent(\\\"reference not allowed\\\")\\n\\n\\ndef price(event: Event) -> int:\\n    validate(event)\\n    if event.kind == \\\"return\\\":\\n        return 49\\n    rate = _ZONE_BPS[event.zone]\\n    numerator = event.cents * rate\\n    quotient, remainder = divmod(numerator, 10_000)\\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\\n        quotient += 1\\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\\n    return event.cents + quotient + surcharge\\n\"}]}"
+    }
+  }
+]
+
+----- act_0049 · workEdit -----
+
+{"status":"ok","applied":true,"path":"tariffs.py","previousRevision":"b2f5fa19b1fdfc52a193a17caaa5c25140abfec5bc95d33f15a73d711c88e26e","revision":"98a982a085f44b2158feaebca80a8fd4993844696dd73ab1830ce31566f5557f","artifactId":"art_0009","intentArtifactId":"art_0008","preSourceFingerprint":"fbe2e80911c657af750206b861fe5192a7d1b25a26fa7438a0774a78274432e5","postSourceFingerprint":"b8748f251f0d8af71bcb7642cf0cc8243d53d5bf88696926aadd01ff2857f03e"}
+
+===== APPEL 0013 | ok | 26164 en entrée | 164 en sortie | 0.003180615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_239b3ceb5fcd4cc7973da924af450daa",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"ledger.py\"}"
+    }
+  }
+]
+
+----- act_0052 · workRead -----
+
+{"status":"ok","path":"ledger.py","revision":"0cb69223e317367de8733f2723badadc1e2bcd8d855c9e0d28ec92a7e6c82c48","content":"\"\"\"Apply gateway operations in the order received.\"\"\"\nfrom typing import Iterable\nfrom domain import Book, Event, Receipt, Conflict, InvalidEvent\nfrom tariffs import price\n\n\ndef apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:\n    \"\"\"Append receipts and return only those created by this batch.\"\"\"\n    added = []\n    for event in events:\n        if any(row.event.event_id == event.event_id for row in book.receipts):\n            continue\n        if event.kind == \"void\":\n            original = book.lookup(event.account, event.reference)\n            if original is None:\n                raise InvalidEvent(\"missing original\")\n            charge = -original.event.cents\n        else:\n            charge = price(event)\n        book.sequence += 1\n        row = Receipt(book.sequence, event, charge)\n        book.receipts.append(row)\n        added.append(row)\n    return added\n","returnedBytes":891,"startLine":1,"returnedLines":24,"totalLines":24,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"30df2e5cea6384a13e98f158d66eda1af228d6dd67c9f52072ba4124711e138a","anchors":["1:ae98cd29","2:60d9ab0a","3:4161bf82","4:de1886be","5:e3b0c442","6:e3b0c442","7:b37d60fa","8:72358979","9:7ca1216b","10:81390a22","11:0cdbc367","12:8c42600c","13:457d219f","14:06c4e9f8","15:b0b84dc1","16:9fc3971a","17:c2030100","18:5ef79885","19:cbbec981","20:dcebc443","21:81d4b4c5","22:e618a56c","23:9e637ffb","24:3e29a245"]}
+
+===== APPEL 0014 | ok | 26714 en entrée | 1059 en sortie | 0.003696865 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_36846476be3d40a081ce617e9dcf8573",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"ledger.py\",\"expectedRevision\":\"0cb69223e317367de8733f2723badadc1e2bcd8d855c9e0d28ec92a7e6c82c48\",\"edits\":[{\"op\":\"replace\",\"first\":\"1:ae98cd29\",\"last\":\"24:3e29a245\",\"text\":\"\\\"\\\"\\\"Apply gateway operations atomically in the order received.\\\"\\\"\\\"\\nfrom typing import Iterable\\nfrom domain import Book, Event, Receipt, Conflict, InvalidEvent\\nfrom tariffs import price\\n\\n\\ndef apply_batch(book: Book, events: Iterable[Event]) -> list[Receipt]:\\n    \\\"\\\"\\\"Append receipts atomically and return only those created by this batch.\\\"\\\"\\\"\\n    added = []\\n    by_key = {row.key: row for row in book.receipts}\\n    # Track originals already voided, including voids staged in this batch.\\n    voided = {\\n        (row.event.account, row.event.reference)\\n        for row in book.receipts if row.event.kind == \\\"void\\\"\\n    }\\n    staged_by_id = {(row.event.account, row.event.event_id): row for row in book.receipts}\\n    sequence = book.sequence\\n\\n    for event in events:\\n        key = (event.account, event.event_id)\\n        prior = by_key.get(key)\\n        if prior is not None:\\n            if prior.event != event:\\n                raise Conflict(\\\"event key reused\\\")\\n            continue\\n        # A prior staged row is not in by_key until commit; this handles same-batch dupes.\\n        prior = next((row for row in added if row.key == key), None)\\n        if prior is not None:\\n            if prior.event != event:\\n                raise Conflict(\\\"event key reused\\\")\\n            continue\\n\\n        if event.kind == \\\"void\\\":\\n            target_key = (event.account, event.reference)\\n            original = staged_by_id.get(target_key)\\n            if original is None or original.event.kind not in (\\\"deliver\\\", \\\"return\\\"):\\n                raise InvalidEvent(\\\"missing or invalid original\\\")\\n            if original.event.parcel != event.parcel:\\n                raise InvalidEvent(\\\"parcel mismatch\\\")\\n            if target_key in voided:\\n                raise InvalidEvent(\\\"original already voided\\\")\\n            charge = -original.charge\\n            voided.add(target_key)\\n        else:\\n            charge = price(event)\\n\\n        sequence += 1\\n        row = Receipt(sequence, event, charge)\\n        added.append(row)\\n        staged_by_id[key] = row\\n\\n    # No Book object is changed until the entire input has been consumed successfully.\\n    book.receipts.extend(added)\\n    book.sequence = sequence\\n    return added\\n\"}]}"
+    }
+  }
+]
+
+----- act_0055 · workEdit -----
+
+{"status":"ok","applied":true,"path":"ledger.py","previousRevision":"0cb69223e317367de8733f2723badadc1e2bcd8d855c9e0d28ec92a7e6c82c48","revision":"ba93b9cd265fa230ab3a62c662817b47067c54e23878f21ca0061677ee518084","artifactId":"art_0012","intentArtifactId":"art_0011","preSourceFingerprint":"b8748f251f0d8af71bcb7642cf0cc8243d53d5bf88696926aadd01ff2857f03e","postSourceFingerprint":"f54a153536d68fade7f14e67ab15a33dba150567809c4b9a48778aaafe8406a1"}
+
+===== APPEL 0015 | ok | 27533 en entrée | 816 en sortie | 0.003677740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_5ef2fab5fde5433eb54aec8152ad62ad",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"statement.py\",\"expectedRevision\":\"7b49dc2514f0f7b96bc4b012e2229c80b6debc73947acd115eee552b819ab99b\",\"edits\":[{\"op\":\"replace\",\"first\":\"1:87fa02e4\",\"last\":\"41:1522c452\",\"text\":\"\\\"\\\"\\\"Customer statements and partner-facing CSV output.\\\"\\\"\\\"\\nimport csv\\nimport io\\nfrom collections import defaultdict\\nfrom zoneinfo import ZoneInfo\\nfrom calendar_rules import due_date\\nfrom domain import Book, Group, Plan, Statement\\nfrom money import allocate\\n\\n\\ndef build(book: Book, plan: Plan, month: str) -> Statement:\\n    zone = ZoneInfo(plan.zone_name)\\n    rows = defaultdict(list)\\n    for receipt in book.history(plan.account):\\n        local = receipt.event.instant.astimezone(zone)\\n        if local.strftime(\\\"%Y-%m\\\") == month:\\n            rows[receipt.event.parcel].append((receipt, local))\\n    groups = []\\n    for parcel, entries in rows.items():\\n        balance = sum(receipt.charge for receipt, _ in entries)\\n        last = max(entries, key=lambda item: item[0].event.instant)[1].date()\\n        groups.append(Group(parcel, len(entries), balance, last))\\n    groups.sort(key=lambda group: (-group.balance, group.parcel))\\n    total = sum(group.balance for group in groups)\\n    return Statement(\\n        plan.account,\\n        month,\\n        tuple(groups),\\n        total,\\n        tuple(allocate(total, plan.weights)),\\n        due_date(month, plan.holidays),\\n    )\\n\\n\\ndef _amount(cents: int) -> str:\\n    whole, part = divmod(abs(cents), 100)\\n    sign = \\\"-\\\" if cents < 0 else \\\"\\\"\\n    return f\\\"{sign}{whole},{part:02d}\\\"\\n\\n\\ndef to_csv(statement: Statement) -> str:\\n    output = io.StringIO(newline=\\\"\\\")\\n    writer = csv.writer(output, delimiter=\\\";\\\", lineterminator=\\\"\\\\r\\\\n\\\", quoting=csv.QUOTE_MINIMAL)\\n    writer.writerow((\\\"parcel\\\", \\\"count\\\", \\\"amount\\\", \\\"last_day\\\"))\\n    for row in statement.groups:\\n        writer.writerow((row.parcel, row.count, _amount(row.balance), row.last_day.isoformat()))\\n    return output.getvalue()\\n\"}]}"
+    }
+  }
+]
+
+----- act_0058 · workEdit -----
+
+{"status":"ok","applied":true,"path":"statement.py","previousRevision":"7b49dc2514f0f7b96bc4b012e2229c80b6debc73947acd115eee552b819ab99b","revision":"cd702fa6f8ab21b361f1af0e6c14ae9b5a0f4fc2118f58acb1a97bbc6503e6ca","artifactId":"art_0015","intentArtifactId":"art_0014","preSourceFingerprint":"f54a153536d68fade7f14e67ab15a33dba150567809c4b9a48778aaafe8406a1","postSourceFingerprint":"0d714e779e8283f0559184fd21f1513964a551bfbd046a0ad5901d5f4396c409"}
+
+===== APPEL 0016 | ok | 28299 en entrée | 662 en sortie | 0.003696490 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_ae3e7fab8be64f8ba7aae8bced5cd05c",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"calendar_rules.py\",\"expectedRevision\":\"831bfb9a313dafe8a4ce934a26501ddaf6a7b1f8a5bfc93448602423dc3668a7\",\"edits\":[{\"op\":\"replace\",\"first\":\"13:7a906293\",\"last\":\"19:441a8d0a\",\"text\":\"def due_date(month: str, holidays: Iterable[date] = ()) -> date:\\n    \\\"\\\"\\\"Return the fifth business day starting after the reported month.\\\"\\\"\\\"\\n    day = next_month(month)\\n    closed = set(holidays)\\n    counted = 0\\n    while counted < 5:\\n        if day.weekday() < 5 and day not in closed:\\n            counted += 1\\n        if counted < 5:\\n            day += timedelta(days=1)\\n    return day\\n\"}]}"
+    }
+  }
+]
+
+----- act_0061 · workEdit -----
+
+{"status":"ok","applied":true,"path":"calendar_rules.py","previousRevision":"831bfb9a313dafe8a4ce934a26501ddaf6a7b1f8a5bfc93448602423dc3668a7","revision":"5d82b8cde27b97d17f0681fd553a1ba50ac457fa716e6790f706b7bfedd76230","artifactId":"art_0018","intentArtifactId":"art_0017","preSourceFingerprint":"0d714e779e8283f0559184fd21f1513964a551bfbd046a0ad5901d5f4396c409","postSourceFingerprint":"e7a4a3b069e4e7603be49c1f02ef25a9497fd87f777b5fc3f97411d5275779e6"}
+
+===== APPEL 0017 | ok | 28715 en entrée | 1013 en sortie | 0.003923990 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_b183b35663d0474bb50f175f4b55a4ca",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\"}"
+    }
+  }
+]
+
+----- act_0064 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb","content":"\"\"\"Add autonomous regression tests here using unittest.\"\"\"\nimport unittest\n","returnedBytes":75,"startLine":1,"returnedLines":2,"totalLines":2,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:cb81543f","2:a3133fe7"]}
+
+===== APPEL 0018 | ok | 28904 en entrée | 992 en sortie | 0.003937115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_032b231472ea47f19c3474b69ef2b834",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"tariffs.py\",\"expectedRevision\":\"98a982a085f44b2158feaebca80a8fd4993844696dd73ab1830ce31566f5557f\",\"edits\":[{\"op\":\"replace\",\"first\":\"8:b37c900e\",\"last\":\"10:83e55baa\",\"text\":\"    if not isinstance(event.zone, str) or event.zone not in _ZONE_BPS:\\n        raise InvalidEvent(\\\"invalid zone\\\")\\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\\n        raise InvalidEvent(\\\"invalid parcel weight\\\")\\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\\n        raise InvalidEvent(\\\"invalid amount\\\")\\n    if not isinstance(event.reference, str) or event.reference != \\\"\\\":\\n        raise InvalidEvent(\\\"reference not allowed\\\")\\n\\n\\ndef price(event: Event) -> int:\\n    validate(event)\\n    if event.kind == \\\"return\\\":\\n        return 49\\n    rate = _ZONE_BPS[event.zone]\\n    numerator = event.cents * rate\\n    quotient, remainder = divmod(numerator, 10_000)\\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\\n        quotient += 1\\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\\n    return event.cents + quotient + surcharge\\n\"}]}"
+    }
+  }
+]
+
+----- act_0067 · workEdit -----
+
+{"status":"invalid_edit","code":"invalid_anchor","message":"Anchor digest differs at its declared line","artifactId":"","stdout":"","stderr":"","exitCode":-1}
+
+===== APPEL 0019 | ok | 31568 en entrée | 852 en sortie | 0.004200115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_280bbfd5837a479489b23b642a9f68e7",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"tariffs.py\"}"
+    }
+  }
+]
+
+----- act_0070 · workRead -----
+
+{"status":"ok","path":"tariffs.py","revision":"98a982a085f44b2158feaebca80a8fd4993844696dd73ab1830ce31566f5557f","content":"\"\"\"Point-of-sale tariff calculations for ordinary operations.\"\"\"\nfrom domain import Event, InvalidEvent\n\n_ZONE_BPS = {\"A\": 0, \"B\": 375, \"C\": 625}\n\n\ndef validate(event: Event) -> None:\n    \"\"\"Validate ordinary billable events against the R2 operational limits.\"\"\"\n    if event.kind not in (\"deliver\", \"return\"):\n        raise InvalidEvent(\"not billable\")\n    if event.zone not in _ZONE_BPS:\n        raise InvalidEvent(\"invalid zone\")\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\n        raise InvalidEvent(\"invalid parcel weight\")\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\n        raise InvalidEvent(\"invalid amount\")\n    if event.reference:\n        raise InvalidEvent(\"reference not allowed\")\n\n\ndef price(event: Event) -> int:\n    validate(event)\n    if event.kind == \"return\":\n        return 49\n    rate = _ZONE_BPS[event.zone]\n    numerator = event.cents * rate\n    quotient, remainder = divmod(numerator, 10_000)\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\n        quotient += 1\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\n    return event.cents + quotient + surcharge\n","returnedBytes":1184,"startLine":1,"returnedLines":31,"totalLines":31,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"a0b71187e2f3df0072a95a7ad71ec265e99261a239ca34efcc94f0b9bf494e2c","anchors":["1:de66f703","2:54d00c11","3:e3b0c442","4:426e109c","5:e3b0c442","6:e3b0c442","7:2ba15110","8:1629b181","9:594fa57e","10:08785617","11:cb6dda69","12:16675351","13:08b0e210","14:b3324e71","15:bc761b23","16:f93a2407","17:3d0c5e44","18:1d7c52c7","19:e3b0c442","20:e3b0c442","21:2c74e461","22:b55e3cd6","23:3f4a3cde","24:581d702f","25:7fa6b2c1","26:a972890c","27:0edc19c1","28:6452939d","29:1c4d0790","30:34655149","31:80268a05"]}
+
+===== APPEL 0020 | ok | 30068 en entrée | 846 en sortie | 0.004009615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_5f7ccfa10829435c83794a6b9dd4ddfa",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"tariffs.py\",\"expectedRevision\":\"98a982a085f44b2158feaebca80a8fd4993844696dd73ab1830ce31566f5557f\",\"edits\":[{\"op\":\"replace\",\"first\":\"8:1629b181\",\"last\":\"18:1d7c52c7\",\"text\":\"    if not isinstance(event.zone, str) or event.zone not in _ZONE_BPS:\\n        raise InvalidEvent(\\\"invalid zone\\\")\\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\\n        raise InvalidEvent(\\\"invalid parcel weight\\\")\\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\\n        raise InvalidEvent(\\\"invalid amount\\\")\\n    if not isinstance(event.reference, str) or event.reference != \\\"\\\":\\n        raise InvalidEvent(\\\"reference not allowed\\\")\\n\\n\\ndef price(event: Event) -> int:\\n    validate(event)\\n    if event.kind == \\\"return\\\":\\n        return 49\\n    rate = _ZONE_BPS[event.zone]\\n    numerator = event.cents * rate\\n    quotient, remainder = divmod(numerator, 10_000)\\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\\n        quotient += 1\\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\\n    return event.cents + quotient + surcharge\"}]}"
+    }
+  }
+]
+
+----- act_0073 · workEdit -----
+
+{"status":"ok","applied":true,"path":"tariffs.py","previousRevision":"98a982a085f44b2158feaebca80a8fd4993844696dd73ab1830ce31566f5557f","revision":"35adee6758a1f6ebafc66a6627e038f219e49a2cf2dd9764accbc27c002bed4e","artifactId":"art_0022","intentArtifactId":"art_0021","preSourceFingerprint":"e7a4a3b069e4e7603be49c1f02ef25a9497fd87f777b5fc3f97411d5275779e6","postSourceFingerprint":"882e5d2fee0bdafb458df29a7385c42b01b0ab248dfb625d067d3ac25c8181ed"}
+
+===== APPEL 0021 | ok | 30639 en entrée | 2657 en sortie | 0.004986490 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_e13909e4e84c4a00993bf16733e24dbe",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb\",\"edits\":[{\"op\":\"replace\",\"first\":\"1:cb81543f\",\"last\":\"2:a3133fe7\",\"text\":\"\\\"\\\"\\\"Autonomous regression tests for the R2 billing controls.\\\"\\\"\\\"\\nimport unittest\\nfrom dataclasses import replace\\nfrom datetime import date, datetime, timezone\\nfrom decimal import localcontext, ROUND_UP\\n\\nfrom domain import Book, Conflict, Event, InvalidEvent, Plan, Receipt\\nfrom ledger import apply_batch\\nfrom money import allocate, parse_cents\\nfrom statement import build, to_csv\\nfrom calendar_rules import due_date\\nfrom tariffs import price\\n\\n\\ndef event(event_id=\\\"e1\\\", *, account=\\\"acct\\\", parcel=\\\"P1\\\", kind=\\\"deliver\\\",\\n          instant=None, zone=\\\"A\\\", grams=500, cents=1000, reference=\\\"\\\"):\\n    return Event(account, event_id, parcel, kind,\\n                 instant or datetime(2026, 1, 15, tzinfo=timezone.utc),\\n                 zone, grams, cents, reference)\\n\\n\\nclass TestR2AmountsAndAllocation(unittest.TestCase):\\n    def test_exact_restricted_amount_syntax(self):\\n        self.assertEqual(parse_cents(\\\" 0009,5 \\\"), 950)\\n        self.assertEqual(parse_cents(\\\"999999.99\\\"), 99_999_999)\\n        for raw in (\\\"9.999\\\", \\\"-1\\\", \\\"+1\\\", \\\"1e2\\\", \\\"1,\\\", \\\"١\\\", \\\"\\\\t1\\\", \\\"1 \\\", 1, True, \\\"1000000\\\"):\\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\\n                parse_cents(raw)\\n\\n    def test_exact_parser_ignores_decimal_context(self):\\n        with localcontext() as ctx:\\n            ctx.rounding = ROUND_UP\\n            self.assertEqual(parse_cents(\\\"1.01\\\"), 101)\\n\\n    def test_largest_remainder_signed_and_stable(self):\\n        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])\\n        self.assertEqual(allocate(-5, [1, 1, 1]), [-2, -2, -1])\\n        for total, weights in ((True, [1]), (1, [True]), (1, [0, 0]), (1.0, [1])):\\n            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):\\n                allocate(total, weights)\\n\\n\\nclass TestR2TariffsAndJournal(unittest.TestCase):\\n    def test_zone_even_rounding_and_weight_steps(self):\\n        # 8 cents * 625 bps = exactly half a cent; ties round to even.\\n        self.assertEqual(price(event(cents=8, zone=\\\"C\\\")), 8)\\n        self.assertEqual(price(event(cents=24, zone=\\\"C\\\")), 26)\\n        self.assertEqual(price(event(zone=\\\"B\\\", cents=1000, grams=2501)), 1058)\\n        self.assertEqual(price(event(kind=\\\"return\\\", zone=\\\"C\\\", grams=30_000, cents=500)), 49)\\n\\n    def test_invalid_ordinary_operation_and_reference(self):\\n        for change in (dict(zone=\\\"D\\\"), dict(grams=True), dict(grams=0),\\n                       dict(grams=30_001), dict(cents=False), dict(cents=100_000_000),\\n                       dict(reference=\\\"some-id\\\")):\\n            with self.subTest(change=change), self.assertRaises(InvalidEvent):\\n                price(event(**change))\\n\\n    def test_conflict_after_void_and_same_batch_idempotence(self):\\n        original = event(cents=321, zone=\\\"B\\\")\\n        cancel = event(\\\"void1\\\", kind=\\\"void\\\", parcel=\\\"P1\\\", reference=\\\"e1\\\",\\n                       zone=\\\"not-used\\\", grams=0, cents=-100)\\n        book = Book()\\n        self.assertEqual(len(apply_batch(book, [original, original])), 1)\\n        self.assertEqual(apply_batch(book, [cancel])[0].charge, -333)\\n        with self.assertRaises(Conflict):\\n            apply_batch(book, [replace(original, cents=322)])\\n        self.assertEqual(book.sequence, 2)\\n\\n    def test_void_requires_live_original_same_account_and_parcel(self):\\n        book = Book()\\n        apply_batch(book, [event()])\\n        bad = event(\\\"v\\\", kind=\\\"void\\\", reference=\\\"e1\\\", parcel=\\\"other\\\")\\n        with self.assertRaises(InvalidEvent):\\n            apply_batch(book, [bad])\\n        cancel = event(\\\"v\\\", kind=\\\"void\\\", reference=\\\"e1\\\")\\n        apply_batch(book, [cancel])\\n        with self.assertRaises(InvalidEvent):\\n            apply_batch(book, [event(\\\"v2\\\", kind=\\\"void\\\", reference=\\\"e1\\\")])\\n\\n    def test_batch_failure_leaves_book_untouched(self):\\n        book = Book()\\n        before = (book.sequence, list(book.receipts))\\n        def broken():\\n            yield event()\\n            raise RuntimeError(\\\"upstream\\\")\\n        with self.assertRaisesRegex(RuntimeError, \\\"upstream\\\"):\\n            apply_batch(book, broken())\\n        self.assertEqual((book.sequence, book.receipts), before)\\n\\n    def test_idempotence_is_account_scoped_and_events_need_not_be_chronological(self):\\n        book = Book()\\n        later = event(\\\"same\\\", account=\\\"a\\\", instant=datetime(2026, 4, 1, tzinfo=timezone.utc))\\n        earlier = event(\\\"same\\\", account=\\\"b\\\", instant=datetime(2025, 4, 1, tzinfo=timezone.utc))\\n        self.assertEqual([r.sequence for r in apply_batch(book, [later, earlier])], [1, 2])\\n\\n\\nclass TestR2StatementsAndSettlement(unittest.TestCase):\\n    def test_local_month_group_zero_balance_and_stable_order(self):\\n        # UTC instants around the month boundary map into February in Los Angeles.\\n        plan = Plan(\\\"acct\\\", \\\"America/Los_Angeles\\\", (1, 1))\\n        first = event(\\\"a\\\", parcel=\\\"z\\\", instant=datetime(2026, 2, 1, 1, tzinfo=timezone.utc), cents=1)\\n        offset = event(\\\"b\\\", parcel=\\\"z\\\", kind=\\\"return\\\", instant=datetime(2026, 2, 2, 1, tzinfo=timezone.utc))\\n        other = event(\\\"c\\\", parcel=\\\"A\\\", instant=datetime(2026, 2, 3, 1, tzinfo=timezone.utc), cents=100)\\n        book = Book()\\n        # Charges are supplied directly to make the reversal and local date explicit.\\n        book.receipts.extend([Receipt(1, first, 50), Receipt(2, offset, -50), Receipt(3, other, 100)])\\n        view = build(book, plan, \\\"2026-01\\\")\\n        self.assertEqual([(g.parcel, g.count, g.balance, g.last_day) for g in view.groups],\\n                         [(\\\"A\\\", 1, 100, date(2026, 2, 2)), (\\\"z\\\", 2, 0, date(2026, 2, 1))])\\n\\n    def test_csv_contract_and_empty_statement(self):\\n        book = Book()\\n        plan = Plan(\\\"acct\\\", \\\"UTC\\\", (2, 1))\\n        book.receipts.append(Receipt(1, event(parcel=\\\"P;\\\\\\\"x\\\", cents=10), -3))\\n        view = build(book, plan, \\\"2026-01\\\")\\n        self.assertEqual(to_csv(view), 'parcel;count;amount;last_day\\\\r\\\\n\\\"P;\\\"\\\"x\\\";1;-0,03;2026-01-15\\\\r\\\\n')\\n        empty = build(Book(), plan, \\\"2026-01\\\")\\n        self.assertEqual((empty.groups, empty.total, empty.shares), ((), 0, (0, 0)))\\n        self.assertEqual(to_csv(empty), \\\"parcel;count;amount;last_day\\\\r\\\\n\\\")\\n\\n    def test_fifth_business_day_and_closures(self):\\n        self.assertEqual(due_date(\\\"2026-01\\\", iter([date(2026, 2, 2), date(2026, 2, 2)])), date(2026, 2, 9))\\n        self.assertEqual(due_date(\\\"2026-01\\\", ()), date(2026, 2, 6))\\n\"}]}"
+    }
+  }
+]
+
+----- act_0076 · workEdit -----
+
+{"status":"ok","applied":true,"path":"test_regression.py","previousRevision":"c51e321d2663c55c8033d3f401ad2bfeb508ffab997c68880df194230747d3fb","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","artifactId":"art_0025","intentArtifactId":"art_0024","preSourceFingerprint":"882e5d2fee0bdafb458df29a7385c42b01b0ab248dfb625d067d3ac25c8181ed","postSourceFingerprint":"3af840f3d8179576a92055735bf5483afcea8db6e4d5364a5ce136552901bca0"}
+
+===== APPEL 0022 | ok | 32822 en entrée | 72 en sortie | 0.003966865 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_103a899671814cbc923a5ceaac7a2b2b",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0079 · workCommand -----
+
+{"status":"failed","commandId":"test","exitCode":1,"stdout":"","stderr":"======================================================================\nERROR: test_account_filter (test_public.TestOutput.test_account_filter)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_public.py\", line 145, in setUp\n    self.view = build(self.book, PLAN, \"2026-09\")\n                ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/statement.py\", line 31, in build\n    due_date(month, plan.holidays),\n    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^\n  File \"/travail/calendar_rules.py\", line 15, in due_date\n    day = next_month(month)\n          ^^^^^^^^^^\nNameError: name 'next_month' is not defined\n\n======================================================================\nERROR: test_check_balance (test_public.TestOutput.test_check_balance)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_public.py\", line 145, in setUp\n    self.view = build(self.book, PLAN, \"2026-09\")","durationMs":129,"stdoutBytes":0,"stderrBytes":9344,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0027","preSourceFingerprint":"3af840f3d8179576a92055735bf5483afcea8db6e4d5364a5ce136552901bca0","postSourceFingerprint":"3af840f3d8179576a92055735bf5483afcea8db6e4d5364a5ce136552901bca0","inlineTruncated":true}
+
+===== APPEL 0023 | ok | 35581 en entrée | 42 en sortie | 0.004296740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_d5c48a44cd9e4ca4abd6367136ef0251",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"calendar_rules.py\"}"
+    }
+  }
+]
+
+----- act_0082 · workRead -----
+
+{"status":"ok","path":"calendar_rules.py","revision":"5d82b8cde27b97d17f0681fd553a1ba50ac457fa716e6790f706b7bfedd76230","content":"\"\"\"Common reporting calendar.\"\"\"\nfrom datetime import date, timedelta\nfrom typing import Iterable\n\n\ndef month_start(month: str) -> date:\n    parts = month.split(\"-\")\n    if len(parts) != 2 or len(parts[0]) != 4 or len(parts[1]) != 2:\n        raise ValueError(\"use YYYY-MM\")\n    return date(int(parts[0]), int(parts[1]), 1)\n\n\ndef due_date(month: str, holidays: Iterable[date] = ()) -> date:\n    \"\"\"Return the fifth business day starting after the reported month.\"\"\"\n    day = next_month(month)\n    closed = set(holidays)\n    counted = 0\n    while counted < 5:\n        if day.weekday() < 5 and day not in closed:\n            counted += 1\n        if counted < 5:\n            day += timedelta(days=1)\n    return day\n","returnedBytes":712,"startLine":1,"returnedLines":23,"totalLines":23,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"fb50d0071b7412cba880d8e3627b2e5b00f6449c94c1f2546430e7dbd0de3cb3","anchors":["1:34ed7ce9","2:5ce3a59c","3:60d9ab0a","4:e3b0c442","5:e3b0c442","6:512bb1b4","7:cf17b208","8:73e90836","9:2136ca2a","10:baf2e58b","11:e3b0c442","12:e3b0c442","13:56996c91","14:8ae1b50d","15:a8c7f6f8","16:c4730fb4","17:9a10da65","18:7d804bd8","19:992dfc0a","20:b74aae35","21:5ea581f8","22:4ae7194f","23:9f10a2ae"]}
+
+===== APPEL 0024 | ok | 33796 en entrée | 308 en sortie | 0.004206615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_416bc68d055b4f54b44b774a6cba4da1",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"calendar_rules.py\",\"expectedRevision\":\"5d82b8cde27b97d17f0681fd553a1ba50ac457fa716e6790f706b7bfedd76230\",\"edits\":[{\"op\":\"before\",\"first\":\"13:56996c91\",\"last\":\"13:56996c91\",\"text\":\"def next_month(month: str) -> date:\\n    first = month_start(month)\\n    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)\\n\\n\\n\"}]}"
+    }
+  }
+]
+
+----- act_0085 · workEdit -----
+
+{"status":"ok","applied":true,"path":"calendar_rules.py","previousRevision":"5d82b8cde27b97d17f0681fd553a1ba50ac457fa716e6790f706b7bfedd76230","revision":"3ebb7c62cbf24d455a06c43efd6c4b151ef0d472490e351af65a29c8693fe5cf","artifactId":"art_0030","intentArtifactId":"art_0029","preSourceFingerprint":"3af840f3d8179576a92055735bf5483afcea8db6e4d5364a5ce136552901bca0","postSourceFingerprint":"089ded133295bbe13c4b16ddb62e0bfd598bc98d396edaca1ed00670ef94e87b"}
+
+===== APPEL 0025 | ok | 34128 en entrée | 51 en sortie | 0.004119615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_a11ff8370eb14ae8a18f7aba538d623b",
+    "function": {
+      "name": "workCommand",
+      "arguments": "{\"commandId\":\"test\"}"
+    }
+  }
+]
+
+----- act_0088 · workCommand -----
+
+{"status":"failed","commandId":"test","exitCode":1,"stdout":"","stderr":"======================================================================\nFAIL: test_unknown_action (test_public.TestPartner.test_unknown_action)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_public.py\", line 57, in test_unknown_action\n    with self.assertRaises(InvalidEvent):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: InvalidEvent not raised\n\n======================================================================\nFAIL: test_exact_restricted_amount_syntax (test_regression.TestR2AmountsAndAllocation.test_exact_restricted_amount_syntax) (raw='1 ')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/travail/test_regression.py\", line 27, in test_exact_restricted_amount_syntax\n    with self.subTest(raw=raw), self.assertRaises(ValueError):\n                                ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n========================","durationMs":118,"stdoutBytes":0,"stderrBytes":3064,"outputLimitExceeded":false,"timedOut":false,"launchFailed":false,"message":"","worktreeExclusiveVerified":true,"artifactId":"art_0032","preSourceFingerprint":"089ded133295bbe13c4b16ddb62e0bfd598bc98d396edaca1ed00670ef94e87b","postSourceFingerprint":"089ded133295bbe13c4b16ddb62e0bfd598bc98d396edaca1ed00670ef94e87b","inlineTruncated":true}
+
+===== APPEL 0026 | ok | 36843 en entrée | 139 en sortie | 0.004502990 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_fb0ed6280dd54b829a01e88ad6efd9b3",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"tariffs.py\"}"
+    }
+  }
+]
+
+----- act_0091 · workRead -----
+
+{"status":"ok","path":"tariffs.py","revision":"35adee6758a1f6ebafc66a6627e038f219e49a2cf2dd9764accbc27c002bed4e","content":"\"\"\"Point-of-sale tariff calculations for ordinary operations.\"\"\"\nfrom domain import Event, InvalidEvent\n\n_ZONE_BPS = {\"A\": 0, \"B\": 375, \"C\": 625}\n\n\ndef validate(event: Event) -> None:\n    if not isinstance(event.zone, str) or event.zone not in _ZONE_BPS:\n        raise InvalidEvent(\"invalid zone\")\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\n        raise InvalidEvent(\"invalid parcel weight\")\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\n        raise InvalidEvent(\"invalid amount\")\n    if not isinstance(event.reference, str) or event.reference != \"\":\n        raise InvalidEvent(\"reference not allowed\")\n\n\ndef price(event: Event) -> int:\n    validate(event)\n    if event.kind == \"return\":\n        return 49\n    rate = _ZONE_BPS[event.zone]\n    numerator = event.cents * rate\n    quotient, remainder = divmod(numerator, 10_000)\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\n        quotient += 1\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\n    return event.cents + quotient + surcharge\n\n\ndef price(event: Event) -> int:\n    validate(event)\n    if event.kind == \"return\":\n        return 49\n    rate = _ZONE_BPS[event.zone]\n    numerator = event.cents * rate\n    quotient, remainder = divmod(numerator, 10_000)\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\n        quotient += 1\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\n    return event.cents + quotient + surcharge\n","returnedBytes":1527,"startLine":1,"returnedLines":41,"totalLines":41,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"a0b71187e2f3df0072a95a7ad71ec265e99261a239ca34efcc94f0b9bf494e2c","anchors":["1:de66f703","2:54d00c11","3:e3b0c442","4:426e109c","5:e3b0c442","6:e3b0c442","7:2ba15110","8:b28dddcc","9:16675351","10:08b0e210","11:b3324e71","12:bc761b23","13:f93a2407","14:80335a06","15:1d7c52c7","16:e3b0c442","17:e3b0c442","18:2c74e461","19:b55e3cd6","20:3f4a3cde","21:581d702f","22:7fa6b2c1","23:a972890c","24:0edc19c1","25:6452939d","26:1c4d0790","27:34655149","28:80268a05","29:e3b0c442","30:e3b0c442","31:2c74e461","32:b55e3cd6","33:3f4a3cde","34:581d702f","35:7fa6b2c1","36:a972890c","37:0edc19c1","38:6452939d","39:1c4d0790","40:34655149","41:80268a05"]}
+
+===== APPEL 0027 | ok | 35453 en entrée | 744 en sortie | 0.004631740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_232b433862994b80802ea8c8fb78547c",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"tariffs.py\",\"expectedRevision\":\"35adee6758a1f6ebafc66a6627e038f219e49a2cf2dd9764accbc27c002bed4e\",\"edits\":[{\"op\":\"replace\",\"first\":\"7:2ba15110\",\"last\":\"41:80268a05\",\"text\":\"def validate(event: Event) -> None:\\n    \\\"\\\"\\\"Validate ordinary billable events against the R2 operational limits.\\\"\\\"\\\"\\n    if event.kind not in (\\\"deliver\\\", \\\"return\\\"):\\n        raise InvalidEvent(\\\"not billable\\\")\\n    if not isinstance(event.zone, str) or event.zone not in _ZONE_BPS:\\n        raise InvalidEvent(\\\"invalid zone\\\")\\n    if type(event.grams) is not int or not 1 <= event.grams <= 30_000:\\n        raise InvalidEvent(\\\"invalid parcel weight\\\")\\n    if type(event.cents) is not int or not 0 <= event.cents <= 99_999_999:\\n        raise InvalidEvent(\\\"invalid amount\\\")\\n    if not isinstance(event.reference, str) or event.reference != \\\"\\\":\\n        raise InvalidEvent(\\\"reference not allowed\\\")\\n\\n\\ndef price(event: Event) -> int:\\n    validate(event)\\n    if event.kind == \\\"return\\\":\\n        return 49\\n    rate = _ZONE_BPS[event.zone]\\n    numerator = event.cents * rate\\n    quotient, remainder = divmod(numerator, 10_000)\\n    if remainder * 2 > 10_000 or (remainder * 2 == 10_000 and quotient % 2):\\n        quotient += 1\\n    surcharge = max(0, (event.grams - 2_000 + 499) // 500) * 17\\n    return event.cents + quotient + surcharge\"}]}"
+    }
+  }
+]
+
+----- act_0094 · workEdit -----
+
+{"status":"ok","applied":true,"path":"tariffs.py","previousRevision":"35adee6758a1f6ebafc66a6627e038f219e49a2cf2dd9764accbc27c002bed4e","revision":"b4d9c9df7ed390696b3624246102ef2696154d3981f946a13f08c5a257216d14","artifactId":"art_0035","intentArtifactId":"art_0034","preSourceFingerprint":"089ded133295bbe13c4b16ddb62e0bfd598bc98d396edaca1ed00670ef94e87b","postSourceFingerprint":"90afdbe8278644f7896c3c2f68d2c50b07bb3af47a2db85f2a0e6c9d081aedc0"}
+
+===== APPEL 0028 | ok | 36079 en entrée | 511 en sortie | 0.004593490 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_ed4733bb5dca4b08899493e236ffe04f",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2\",\"edits\":[{\"op\":\"replace\",\"first\":\"27:UNKNOWN\",\"last\":\"27:UNKNOWN\",\"text\":\"\"}]}"
+    }
+  }
+]
+
+----- act_0097 · workEdit -----
+
+{"status":"invalid_edit","code":"invalid_anchor","message":"Anchor digest differs at its declared line","artifactId":"","stdout":"","stderr":"","exitCode":-1}
+
+===== APPEL 0029 | ok | 38557 en entrée | 94 en sortie | 0.004694740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_548823735c454d15a37e753435da39f7",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\"}"
+    }
+  }
+]
+
+----- act_0100 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","content":"\"\"\"Autonomous regression tests for the R2 billing controls.\"\"\"\nimport unittest\nfrom dataclasses import replace\nfrom datetime import date, datetime, timezone\nfrom decimal import localcontext, ROUND_UP\n\nfrom domain import Book, Conflict, Event, InvalidEvent, Plan, Receipt\nfrom ledger import apply_batch\nfrom money import allocate, parse_cents\nfrom statement import build, to_csv\nfrom calendar_rules import due_date\nfrom tariffs import price\n\n\ndef event(event_id=\"e1\", *, account=\"acct\", parcel=\"P1\", kind=\"deliver\",\n          instant=None, zone=\"A\", grams=500, cents=1000, reference=\"\"):\n    return Event(account, event_id, parcel, kind,\n                 instant or datetime(2026, 1, 15, tzinfo=timezone.utc),\n                 zone, grams, cents, reference)\n\n\nclass TestR2AmountsAndAllocation(unittest.TestCase):\n    def test_exact_restricted_amount_syntax(self):\n        self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n        self.assertEqual(parse_cents(\"999999.99\"), 99_999_999)\n        for raw in (\"9.999\", \"-1\", \"+1\", \"1e2\", \"1,\", \"١\", \"\\t1\", \"1 \", 1, True, \"1000000\"):\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\n                parse_cents(raw)\n\n    def test_exact_parser_ignores_decimal_context(self):\n        with localcontext() as ctx:\n            ctx.rounding = ROUND_UP\n            self.assertEqual(parse_cents(\"1.01\"), 101)\n\n    def test_largest_remainder_signed_and_stable(self):\n        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])\n        self.assertEqual(allocate(-5, [1, 1, 1]), [-2, -2, -1])\n        for total, weights in ((True, [1]), (1, [True]), (1, [0, 0]), (1.0, [1])):\n            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):\n                allocate(total, weights)\n\n\nclass TestR2TariffsAndJournal(unittest.TestCase):\n    def test_zone_even_rounding_and_weight_steps(self):\n        # 8 cents * 625 bps = exactly half a cent; ties round to even.\n        self.assertEqual(price(event(cents=8, zone=\"C\")), 8)\n        self.assertEqual(price(event(cents=24, zone=\"C\")), 26)\n        self.assertEqual(price(event(zone=\"B\", cents=1000, grams=2501)), 1058)\n        self.assertEqual(price(event(kind=\"return\", zone=\"C\", grams=30_000, cents=500)), 49)\n\n    def test_invalid_ordinary_operation_and_reference(self):\n        for change in (dict(zone=\"D\"), dict(grams=True), dict(grams=0),\n                       dict(grams=30_001), dict(cents=False), dict(cents=100_000_000),\n                       dict(reference=\"some-id\")):\n            with self.subTest(change=change), self.assertRaises(InvalidEvent):\n                price(event(**change))\n\n    def test_conflict_after_void_and_same_batch_idempotence(self):\n        original = event(cents=321, zone=\"B\")\n        cancel = event(\"void1\", kind=\"void\", parcel=\"P1\", reference=\"e1\",\n                       zone=\"not-used\", grams=0, cents=-100)\n        book = Book()\n        self.assertEqual(len(apply_batch(book, [original, original])), 1)\n        self.assertEqual(apply_batch(book, [cancel])[0].charge, -333)\n        with self.assertRaises(Conflict):\n            apply_batch(book, [replace(original, cents=322)])\n        self.assertEqual(book.sequence, 2)\n\n    def test_void_requires_live_original_same_account_and_parcel(self):\n        book = Book()\n        apply_batch(book, [event()])\n        bad = event(\"v\", kind=\"void\", reference=\"e1\", parcel=\"other\")\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [bad])\n        cancel = event(\"v\", kind=\"void\", reference=\"e1\")\n        apply_batch(book, [cancel])\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [event(\"v2\", kind=\"void\", reference=\"e1\")])\n\n    def test_batch_failure_leaves_book_untouched(self):","returnedBytes":3748,"startLine":1,"returnedLines":80,"totalLines":123,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:c54f7df7","2:a3133fe7","3:45212d07","4:ac14a805","5:ab024eec","6:e3b0c442","7:4fbfda54","8:d125533d","9:77a515ea","10:0c064485","11:47bbdc60","12:de1886be","13:e3b0c442","14:e3b0c442","15:2692c48a","16:6b9009f6","17:dde08171","18:37cc11b1","19:56e08789","20:e3b0c442","21:e3b0c442","22:d7f4b979","23:a34f4891","24:dd7ad060","25:9137cca3","26:3a4b688e","27:d6f1a69a","28:9d18a2e8","29:e3b0c442","30:e513fdf3","31:0836823c","32:9ab068d9","33:3f9c2e68","34:e3b0c442","35:7cc319de","36:3fb56180","37:1c6a28dc","38:d5777bdb","39:944e10b5","40:37b69d5c","41:e3b0c442","42:e3b0c442","43:a85948b0","44:1a6b5ecf","45:fc9fdbcc","46:9478c792","47:b98ef1a5","48:72eb8ba2","49:a202d9ea","50:e3b0c442","51:108c46e3","52:6bba1ccc","53:155e5c34","54:3a6344ec","55:e1102761","56:e35f05ca","57:e3b0c442","58:dc13438e","59:ed142de8","60:430fe855","61:7f7fb20f","62:142f15de","63:0a4b9314","64:8676d10c","65:84746fcb","66:cb6eb476","67:3c676855","68:e3b0c442","69:37e62a82","70:142f15de","71:645fcc0e","72:a7d84236","73:e88dbbda","74:034b23c5","75:7000b4f5","76:8d31086b","77:e88dbbda","78:bab9c06b","79:e3b0c442","80:7a76a32e"]}
+
+===== APPEL 0030 | ok | 36424 en entrée | 310 en sortie | 0.004536115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_e6171d6cb86c4e678ef17f634cfae576",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\",\"startLine\":1,\"maxLines\":180}"
+    }
+  }
+]
+
+----- act_0103 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","content":"\"\"\"Autonomous regression tests for the R2 billing controls.\"\"\"\nimport unittest\nfrom dataclasses import replace\nfrom datetime import date, datetime, timezone\nfrom decimal import localcontext, ROUND_UP\n\nfrom domain import Book, Conflict, Event, InvalidEvent, Plan, Receipt\nfrom ledger import apply_batch\nfrom money import allocate, parse_cents\nfrom statement import build, to_csv\nfrom calendar_rules import due_date\nfrom tariffs import price\n\n\ndef event(event_id=\"e1\", *, account=\"acct\", parcel=\"P1\", kind=\"deliver\",\n          instant=None, zone=\"A\", grams=500, cents=1000, reference=\"\"):\n    return Event(account, event_id, parcel, kind,\n                 instant or datetime(2026, 1, 15, tzinfo=timezone.utc),\n                 zone, grams, cents, reference)\n\n\nclass TestR2AmountsAndAllocation(unittest.TestCase):\n    def test_exact_restricted_amount_syntax(self):\n        self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n        self.assertEqual(parse_cents(\"999999.99\"), 99_999_999)\n        for raw in (\"9.999\", \"-1\", \"+1\", \"1e2\", \"1,\", \"١\", \"\\t1\", \"1 \", 1, True, \"1000000\"):\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\n                parse_cents(raw)\n\n    def test_exact_parser_ignores_decimal_context(self):\n        with localcontext() as ctx:\n            ctx.rounding = ROUND_UP\n            self.assertEqual(parse_cents(\"1.01\"), 101)\n\n    def test_largest_remainder_signed_and_stable(self):\n        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])\n        self.assertEqual(allocate(-5, [1, 1, 1]), [-2, -2, -1])\n        for total, weights in ((True, [1]), (1, [True]), (1, [0, 0]), (1.0, [1])):\n            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):\n                allocate(total, weights)\n\n\nclass TestR2TariffsAndJournal(unittest.TestCase):\n    def test_zone_even_rounding_and_weight_steps(self):\n        # 8 cents * 625 bps = exactly half a cent; ties round to even.\n        self.assertEqual(price(event(cents=8, zone=\"C\")), 8)\n        self.assertEqual(price(event(cents=24, zone=\"C\")), 26)\n        self.assertEqual(price(event(zone=\"B\", cents=1000, grams=2501)), 1058)\n        self.assertEqual(price(event(kind=\"return\", zone=\"C\", grams=30_000, cents=500)), 49)\n\n    def test_invalid_ordinary_operation_and_reference(self):\n        for change in (dict(zone=\"D\"), dict(grams=True), dict(grams=0),\n                       dict(grams=30_001), dict(cents=False), dict(cents=100_000_000),\n                       dict(reference=\"some-id\")):\n            with self.subTest(change=change), self.assertRaises(InvalidEvent):\n                price(event(**change))\n\n    def test_conflict_after_void_and_same_batch_idempotence(self):\n        original = event(cents=321, zone=\"B\")\n        cancel = event(\"void1\", kind=\"void\", parcel=\"P1\", reference=\"e1\",\n                       zone=\"not-used\", grams=0, cents=-100)\n        book = Book()\n        self.assertEqual(len(apply_batch(book, [original, original])), 1)\n        self.assertEqual(apply_batch(book, [cancel])[0].charge, -333)\n        with self.assertRaises(Conflict):\n            apply_batch(book, [replace(original, cents=322)])\n        self.assertEqual(book.sequence, 2)\n\n    def test_void_requires_live_original_same_account_and_parcel(self):\n        book = Book()\n        apply_batch(book, [event()])\n        bad = event(\"v\", kind=\"void\", reference=\"e1\", parcel=\"other\")\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [bad])\n        cancel = event(\"v\", kind=\"void\", reference=\"e1\")\n        apply_batch(book, [cancel])\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [event(\"v2\", kind=\"void\", reference=\"e1\")])\n\n    def test_batch_failure_leaves_book_untouched(self):","returnedBytes":3748,"startLine":1,"returnedLines":80,"totalLines":123,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:c54f7df7","2:a3133fe7","3:45212d07","4:ac14a805","5:ab024eec","6:e3b0c442","7:4fbfda54","8:d125533d","9:77a515ea","10:0c064485","11:47bbdc60","12:de1886be","13:e3b0c442","14:e3b0c442","15:2692c48a","16:6b9009f6","17:dde08171","18:37cc11b1","19:56e08789","20:e3b0c442","21:e3b0c442","22:d7f4b979","23:a34f4891","24:dd7ad060","25:9137cca3","26:3a4b688e","27:d6f1a69a","28:9d18a2e8","29:e3b0c442","30:e513fdf3","31:0836823c","32:9ab068d9","33:3f9c2e68","34:e3b0c442","35:7cc319de","36:3fb56180","37:1c6a28dc","38:d5777bdb","39:944e10b5","40:37b69d5c","41:e3b0c442","42:e3b0c442","43:a85948b0","44:1a6b5ecf","45:fc9fdbcc","46:9478c792","47:b98ef1a5","48:72eb8ba2","49:a202d9ea","50:e3b0c442","51:108c46e3","52:6bba1ccc","53:155e5c34","54:3a6344ec","55:e1102761","56:e35f05ca","57:e3b0c442","58:dc13438e","59:ed142de8","60:430fe855","61:7f7fb20f","62:142f15de","63:0a4b9314","64:8676d10c","65:84746fcb","66:cb6eb476","67:3c676855","68:e3b0c442","69:37e62a82","70:142f15de","71:645fcc0e","72:a7d84236","73:e88dbbda","74:034b23c5","75:7000b4f5","76:8d31086b","77:e88dbbda","78:bab9c06b","79:e3b0c442","80:7a76a32e"]}
+
+===== APPEL 0031 | ok | 36649 en entrée | 77 en sortie | 0.004447740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_7ee84cba26904d2597d3f2f670c679db",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\",\"startLine\":1,\"maxLines\":160,\"maxBytes\":12000}"
+    }
+  }
+]
+
+----- act_0106 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","content":"\"\"\"Autonomous regression tests for the R2 billing controls.\"\"\"\nimport unittest\nfrom dataclasses import replace\nfrom datetime import date, datetime, timezone\nfrom decimal import localcontext, ROUND_UP\n\nfrom domain import Book, Conflict, Event, InvalidEvent, Plan, Receipt\nfrom ledger import apply_batch\nfrom money import allocate, parse_cents\nfrom statement import build, to_csv\nfrom calendar_rules import due_date\nfrom tariffs import price\n\n\ndef event(event_id=\"e1\", *, account=\"acct\", parcel=\"P1\", kind=\"deliver\",\n          instant=None, zone=\"A\", grams=500, cents=1000, reference=\"\"):\n    return Event(account, event_id, parcel, kind,\n                 instant or datetime(2026, 1, 15, tzinfo=timezone.utc),\n                 zone, grams, cents, reference)\n\n\nclass TestR2AmountsAndAllocation(unittest.TestCase):\n    def test_exact_restricted_amount_syntax(self):\n        self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n        self.assertEqual(parse_cents(\"999999.99\"), 99_999_999)\n        for raw in (\"9.999\", \"-1\", \"+1\", \"1e2\", \"1,\", \"١\", \"\\t1\", \"1 \", 1, True, \"1000000\"):\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\n                parse_cents(raw)\n\n    def test_exact_parser_ignores_decimal_context(self):\n        with localcontext() as ctx:\n            ctx.rounding = ROUND_UP\n            self.assertEqual(parse_cents(\"1.01\"), 101)\n\n    def test_largest_remainder_signed_and_stable(self):\n        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])\n        self.assertEqual(allocate(-5, [1, 1, 1]), [-2, -2, -1])\n        for total, weights in ((True, [1]), (1, [True]), (1, [0, 0]), (1.0, [1])):\n            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):\n                allocate(total, weights)\n\n\nclass TestR2TariffsAndJournal(unittest.TestCase):\n    def test_zone_even_rounding_and_weight_steps(self):\n        # 8 cents * 625 bps = exactly half a cent; ties round to even.\n        self.assertEqual(price(event(cents=8, zone=\"C\")), 8)\n        self.assertEqual(price(event(cents=24, zone=\"C\")), 26)\n        self.assertEqual(price(event(zone=\"B\", cents=1000, grams=2501)), 1058)\n        self.assertEqual(price(event(kind=\"return\", zone=\"C\", grams=30_000, cents=500)), 49)\n\n    def test_invalid_ordinary_operation_and_reference(self):\n        for change in (dict(zone=\"D\"), dict(grams=True), dict(grams=0),\n                       dict(grams=30_001), dict(cents=False), dict(cents=100_000_000),\n                       dict(reference=\"some-id\")):\n            with self.subTest(change=change), self.assertRaises(InvalidEvent):\n                price(event(**change))\n\n    def test_conflict_after_void_and_same_batch_idempotence(self):\n        original = event(cents=321, zone=\"B\")\n        cancel = event(\"void1\", kind=\"void\", parcel=\"P1\", reference=\"e1\",\n                       zone=\"not-used\", grams=0, cents=-100)\n        book = Book()\n        self.assertEqual(len(apply_batch(book, [original, original])), 1)\n        self.assertEqual(apply_batch(book, [cancel])[0].charge, -333)\n        with self.assertRaises(Conflict):\n            apply_batch(book, [replace(original, cents=322)])\n        self.assertEqual(book.sequence, 2)\n\n    def test_void_requires_live_original_same_account_and_parcel(self):\n        book = Book()\n        apply_batch(book, [event()])\n        bad = event(\"v\", kind=\"void\", reference=\"e1\", parcel=\"other\")\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [bad])\n        cancel = event(\"v\", kind=\"void\", reference=\"e1\")\n        apply_batch(book, [cancel])\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [event(\"v2\", kind=\"void\", reference=\"e1\")])\n\n    def test_batch_failure_leaves_book_untouched(self):","returnedBytes":3748,"startLine":1,"returnedLines":80,"totalLines":123,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:c54f7df7","2:a3133fe7","3:45212d07","4:ac14a805","5:ab024eec","6:e3b0c442","7:4fbfda54","8:d125533d","9:77a515ea","10:0c064485","11:47bbdc60","12:de1886be","13:e3b0c442","14:e3b0c442","15:2692c48a","16:6b9009f6","17:dde08171","18:37cc11b1","19:56e08789","20:e3b0c442","21:e3b0c442","22:d7f4b979","23:a34f4891","24:dd7ad060","25:9137cca3","26:3a4b688e","27:d6f1a69a","28:9d18a2e8","29:e3b0c442","30:e513fdf3","31:0836823c","32:9ab068d9","33:3f9c2e68","34:e3b0c442","35:7cc319de","36:3fb56180","37:1c6a28dc","38:d5777bdb","39:944e10b5","40:37b69d5c","41:e3b0c442","42:e3b0c442","43:a85948b0","44:1a6b5ecf","45:fc9fdbcc","46:9478c792","47:b98ef1a5","48:72eb8ba2","49:a202d9ea","50:e3b0c442","51:108c46e3","52:6bba1ccc","53:155e5c34","54:3a6344ec","55:e1102761","56:e35f05ca","57:e3b0c442","58:dc13438e","59:ed142de8","60:430fe855","61:7f7fb20f","62:142f15de","63:0a4b9314","64:8676d10c","65:84746fcb","66:cb6eb476","67:3c676855","68:e3b0c442","69:37e62a82","70:142f15de","71:645fcc0e","72:a7d84236","73:e88dbbda","74:034b23c5","75:7000b4f5","76:8d31086b","77:e88dbbda","78:bab9c06b","79:e3b0c442","80:7a76a32e"]}
+
+===== APPEL 0032 | ok | 36880 en entrée | 91 en sortie | 0.004483615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_97aa6f65669d4ec9aecd9ad2d48e5095",
+    "function": {
+      "name": "artifactRead",
+      "arguments": "{\"artifactId\":\"art_0039\",\"startLine\":1,\"maxLines\":1,\"maxBytes\":12000}"
+    }
+  }
+]
+
+----- act_0109 · artifactRead -----
+
+[Artifact art_0039 | tool=workRead | readLines=1..1 of 1 | returnedBytes=5374 of 5371]
+1: {"status":"ok","path":"test_regression.py","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","content":"\"\"\"Autonomous regression tests for the R2 billing controls.\"\"\"\nimport unittest\nfrom dataclasses import replace\nfrom datetime import date, datetime, timezone\nfrom decimal import localcontext, ROUND_UP\n\nfrom domain import Book, Conflict, Event, InvalidEvent, Plan, Receipt\nfrom ledger import apply_batch\nfrom money import allocate, parse_cents\nfrom statement import build, to_csv\nfrom calendar_rules import due_date\nfrom tariffs import price\n\n\ndef event(event_id=\"e1\", *, account=\"acct\", parcel=\"P1\", kind=\"deliver\",\n          instant=None, zone=\"A\", grams=500, cents=1000, reference=\"\"):\n    return Event(account, event_id, parcel, kind,\n                 instant or datetime(2026, 1, 15, tzinfo=timezone.utc),\n                 zone, grams, cents, reference)\n\n\nclass TestR2AmountsAndAllocation(unittest.TestCase):\n    def test_exact_restricted_amount_syntax(self):\n        self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n        self.assertEqual(parse_cents(\"999999.99\"), 99_999_999)\n        for raw in (\"9.999\", \"-1\", \"+1\", \"1e2\", \"1,\", \"١\", \"\\t1\", \"1 \", 1, True, \"1000000\"):\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\n                parse_cents(raw)\n\n    def test_exact_parser_ignores_decimal_context(self):\n        with localcontext() as ctx:\n            ctx.rounding = ROUND_UP\n            self.assertEqual(parse_cents(\"1.01\"), 101)\n\n    def test_largest_remainder_signed_and_stable(self):\n        self.assertEqual(allocate(5, iter([1, 1, 1])), [2, 2, 1])\n        self.assertEqual(allocate(-5, [1, 1, 1]), [-2, -2, -1])\n        for total, weights in ((True, [1]), (1, [True]), (1, [0, 0]), (1.0, [1])):\n            with self.subTest(total=total, weights=weights), self.assertRaises(ValueError):\n                allocate(total, weights)\n\n\nclass TestR2TariffsAndJournal(unittest.TestCase):\n    def test_zone_even_rounding_and_weight_steps(self):\n        # 8 cents * 625 bps = exactly half a cent; ties round to even.\n        self.assertEqual(price(event(cents=8, zone=\"C\")), 8)\n        self.assertEqual(price(event(cents=24, zone=\"C\")), 26)\n        self.assertEqual(price(event(zone=\"B\", cents=1000, grams=2501)), 1058)\n        self.assertEqual(price(event(kind=\"return\", zone=\"C\", grams=30_000, cents=500)), 49)\n\n    def test_invalid_ordinary_operation_and_reference(self):\n        for change in (dict(zone=\"D\"), dict(grams=True), dict(grams=0),\n                       dict(grams=30_001), dict(cents=False), dict(cents=100_000_000),\n                       dict(reference=\"some-id\")):\n            with self.subTest(change=change), self.assertRaises(InvalidEvent):\n                price(event(**change))\n\n    def test_conflict_after_void_and_same_batch_idempotence(self):\n        original = event(cents=321, zone=\"B\")\n        cancel = event(\"void1\", kind=\"void\", parcel=\"P1\", reference=\"e1\",\n                       zone=\"not-used\", grams=0, cents=-100)\n        book = Book()\n        self.assertEqual(len(apply_batch(book, [original, original])), 1)\n        self.assertEqual(apply_batch(book, [cancel])[0].charge, -333)\n        with self.assertRaises(Conflict):\n            apply_batch(book, [replace(original, cents=322)])\n        self.assertEqual(book.sequence, 2)\n\n    def test_void_requires_live_original_same_account_and_parcel(self):\n        book = Book()\n        apply_batch(book, [event()])\n        bad = event(\"v\", kind=\"void\", reference=\"e1\", parcel=\"other\")\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [bad])\n        cancel = event(\"v\", kind=\"void\", reference=\"e1\")\n        apply_batch(book, [cancel])\n        with self.assertRaises(InvalidEvent):\n            apply_batch(book, [event(\"v2\", kind=\"void\", reference=\"e1\")])\n\n    def test_batch_failure_leaves_book_untouched(self):","returnedBytes":3748,"startLine":1,"returnedLines":80,"totalLines":123,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["1:c54f7df7","2:a3133fe7","3:45212d07","4:ac14a805","5:ab024eec","6:e3b0c442","7:4fbfda54","8:d125533d","9:77a515ea","10:0c064485","11:47bbdc60","12:de1886be","13:e3b0c442","14:e3b0c442","15:2692c48a","16:6b9009f6","17:dde08171","18:37cc11b1","19:56e08789","20:e3b0c442","21:e3b0c442","22:d7f4b979","23:a34f4891","24:dd7ad060","25:9137cca3","26:3a4b688e","27:d6f1a69a","28:9d18a2e8","29:e3b0c442","30:e513fdf3","31:0836823c","32:9ab068d9","33:3f9c2e68","34:e3b0c442","35:7cc319de","36:3fb56180","37:1c6a28dc","38:d5777bdb","39:944e10b5","40:37b69d5c","41:e3b0c442","42:e3b0c442","43:a85948b0","44:1a6b5ecf","45:fc9fdbcc","46:9478c792","47:b98ef1a5","48:72eb8ba2","49:a202d9ea","50:e3b0c442","51:108c46e3","52:6bba1ccc","53:155e5c34","54:3a6344ec","55:e1102761","56:e35f05ca","57:e3b0c442","58:dc13438e","59:ed142de8","60:430fe855","61:7f7fb20f","62:142f15de","63:0a4b9314","64:8676d10c","65:84746fcb","66:cb6eb476","67:3c676855","68:e3b0c442","69:37e62a82","70:142f15de","71:645fcc0e","72:a7d84236","73:e88dbbda","74:034b23c5","75:7000b4f5","76:8d31086b","77:e88dbbda","78:bab9c06b","79:e3b0c442","80:7a76a32e"]}
+[End of artifact art_0039]
+
+===== APPEL 0033 | ok | 42304 en entrée | 112 en sortie | 0.005172115 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_d556506189234bf79b4dd49c4784d8a5",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"money.py\",\"expectedRevision\":\"bb48dcf3016fe8469a92fd700b26edadb2282dfb08697ce65cbd9d0fdef0afb5\",\"edits\":[{\"op\":\"replace\",\"first\":\"10:0ba1e6f3\",\"last\":\"11:c62c56b0\",\"text\":\"    value = raw.strip(\\\" \\\")\\n    if not _AMOUNT.fullmatch(value):\"}]}"
+    }
+  }
+]
+
+----- act_0112 · workEdit -----
+
+{"status":"invalid_edit","code":"invalid_anchor","message":"Anchor digest differs at its declared line","artifactId":"","stdout":"","stderr":"","exitCode":-1}
+
+===== APPEL 0034 | ok | 41294 en entrée | 190 en sortie | 0.005084865 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_0a0fc5ffdd5944da9323fe64b1973283",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\",\"startLine\":22,\"maxLines\":10}"
+    }
+  }
+]
+
+----- act_0115 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","content":"class TestR2AmountsAndAllocation(unittest.TestCase):\n    def test_exact_restricted_amount_syntax(self):\n        self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n        self.assertEqual(parse_cents(\"999999.99\"), 99_999_999)\n        for raw in (\"9.999\", \"-1\", \"+1\", \"1e2\", \"1,\", \"١\", \"\\t1\", \"1 \", 1, True, \"1000000\"):\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\n                parse_cents(raw)\n\n    def test_exact_parser_ignores_decimal_context(self):\n        with localcontext() as ctx:","returnedBytes":513,"startLine":22,"returnedLines":10,"totalLines":123,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["22:d7f4b979","23:a34f4891","24:dd7ad060","25:9137cca3","26:3a4b688e","27:d6f1a69a","28:9d18a2e8","29:e3b0c442","30:e513fdf3","31:0836823c"]}
+
+===== APPEL 0035 | ok | 39357 en entrée | 672 en sortie | 0.005083740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_cdb34b8862cd4026aa50c03ce8e1f4e5",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2\",\"edits\":[{\"op\":\"replace\",\"first\":\"25:dd7ad060\",\"last\":\"27:d6f1a69a\",\"text\":\"        self.assertEqual(parse_cents(\\\" 0009,5 \\\"), 950)\\n        self.assertEqual(parse_cents(\\\"999999.99\\\"), 99_999_999)\\n        self.assertEqual(parse_cents(\\\"1 \\\"), 100)\\n        for raw in (\\\"9.999\\\", \\\"-1\\\", \\\"+1\\\", \\\"1e2\\\", \\\"1,\\\", \\\"١\\\", \\\"\\\\t1\\\", \\\"1\\\\t\\\", 1, True, \\\"1000000\\\"):\"}]}"
+    }
+  }
+]
+
+----- act_0118 · workEdit -----
+
+{"status":"invalid_edit","code":"invalid_anchor","message":"Anchor digest differs at its declared line","artifactId":"","stdout":"","stderr":"","exitCode":-1}
+
+===== APPEL 0036 | ok | 41956 en entrée | 82 en sortie | 0.005113615 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_faf34874e56d4817b0269037d86ff9ac",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"money.py\"}"
+    }
+  }
+]
+
+----- act_0121 · workRead -----
+
+{"status":"ok","path":"money.py","revision":"bb48dcf3016fe8469a92fd700b26edadb2282dfb08697ce65cbd9d0fdef0afb5","content":"\"\"\"Currency values are in cents in every public Python object.\"\"\"\nimport re\n\n_AMOUNT = re.compile(r\"[0-9]+(?:[.,][0-9]{1,2})?\\Z\", re.ASCII)\n\n\ndef parse_cents(raw: str) -> int:\n    \"\"\"Parse the restricted partner amount syntax without floating point.\"\"\"\n    if not isinstance(raw, str):\n        raise ValueError(\"amount must be text\")\n    value = raw.strip(\" \")\n    if not _AMOUNT.fullmatch(value):\n        raise ValueError(\"invalid amount\")\n    whole, separator, fraction = value.replace(\",\", \".\").partition(\".\")\n    cents = int(whole) * 100 + int((fraction + \"00\")[:2] if separator else \"00\")\n    if cents > 99_999_999:\n        raise ValueError(\"amount out of range\")\n    return cents\n\n\ndef allocate(total: int, weights) -> list[int]:\n    \"\"\"Distribute cents proportionally using the largest-remainder method.\"\"\"\n    if type(total) is not int:\n        raise ValueError(\"total must be an integer\")\n    try:\n        parts = list(weights)\n    except (TypeError, ValueError) as exc:\n        raise ValueError(\"weights must be iterable\") from exc\n    if not parts or any(type(weight) is not int or weight < 0 for weight in parts):\n        raise ValueError(\"weights must be non-negative integers\")\n    divisor = sum(parts)\n    if divisor <= 0:\n        raise ValueError(\"weights must have a positive sum\")\n    magnitude = abs(total)\n    quotas = [(magnitude * weight) // divisor for weight in parts]\n    remainders = [(magnitude * weight) % divisor for weight in parts]\n    left = magnitude - sum(quotas)\n    for index in sorted(range(len(parts)), key=lambda i: (-remainders[i], i))[:left]:\n        quotas[index] += 1\n    sign = -1 if total < 0 else 1\n    return [sign * value for value in quotas]\n\n\ndef as_euros(cents: int) -> str:\n    \"\"\"Machine-oriented presentation used by the legacy JSON reports.\"\"\"\n    whole, part = divmod(abs(cents), 100)\n    sign = \"-\" if cents < 0 else \"\"\n    return f\"{sign}{whole}.{part:02d}\"\n","returnedBytes":1916,"startLine":1,"returnedLines":48,"totalLines":48,"truncated":false,"artifactId":"","catalogueSourceUriSha256":"cfcb62b1814fb12b97c40068106195149a8cd9523f88be97d8de2da1c84ac6ba","anchors":["1:03a42a23","2:66ec0182","3:e3b0c442","4:422eb3da","5:e3b0c442","6:e3b0c442","7:c2409c06","8:72e3a870","9:98734706","10:2514466b","11:39b4dadc","12:14755767","13:ed52f876","14:e0c0450a","15:26254857","16:9df1e388","17:687634ab","18:1c21a9ca","19:e3b0c442","20:e3b0c442","21:4b760588","22:945ae4ab","23:e695b87c","24:c6dd05c8","25:c94f2f6f","26:1c1e601a","27:1ffe7308","28:8b7a8f38","29:915ca9a4","30:60761fc8","31:c3640c9b","32:f5fb4cae","33:8aa45715","34:3a36f285","35:b1cd8d66","36:6b832867","37:e538fab0","38:e5619ae8","39:d09fafd0","40:30239a87","41:1ce7de2d","42:e3b0c442","43:e3b0c442","44:35d325ef","45:d75d102e","46:527c6dab","47:53ee6ecf","48:98ff4afe"]}
+
+===== APPEL 0037 | ok | 40689 en entrée | 547 en sortie | 0.005187740 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_263df3d291624840a289b2e2f57edd1a",
+    "function": {
+      "name": "workRead",
+      "arguments": "{\"path\":\"test_regression.py\",\"startLine\":22,\"maxLines\":9}"
+    }
+  }
+]
+
+----- act_0124 · workRead -----
+
+{"status":"ok","path":"test_regression.py","revision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","content":"class TestR2AmountsAndAllocation(unittest.TestCase):\n    def test_exact_restricted_amount_syntax(self):\n        self.assertEqual(parse_cents(\" 0009,5 \"), 950)\n        self.assertEqual(parse_cents(\"999999.99\"), 99_999_999)\n        for raw in (\"9.999\", \"-1\", \"+1\", \"1e2\", \"1,\", \"١\", \"\\t1\", \"1 \", 1, True, \"1000000\"):\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\n                parse_cents(raw)\n\n    def test_exact_parser_ignores_decimal_context(self):","returnedBytes":477,"startLine":22,"returnedLines":9,"totalLines":123,"truncated":true,"artifactId":"","catalogueSourceUriSha256":"3a7bd228a1491767859a3cf531594d48ffeb2366ca9615149e9455f7523da8f7","anchors":["22:d7f4b979","23:a34f4891","24:dd7ad060","25:9137cca3","26:3a4b688e","27:d6f1a69a","28:9d18a2e8","29:e3b0c442","30:e513fdf3"]}
+
+===== APPEL 0038 | ok | 41085 en entrée | 483 en sortie | 0.005205240 USD =====
+
+[
+  {
+    "type": "function",
+    "id": "call_4203895066f44e8c963deabcde76da80",
+    "function": {
+      "name": "workEdit",
+      "arguments": "{\"path\":\"test_regression.py\",\"expectedRevision\":\"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2\",\"edits\":[{\"op\":\"replace\",\"first\":\"23:a34f4891\",\"last\":\"28:9d18a2e8\",\"text\":\"    def test_exact_restricted_amount_syntax(self):\\n        self.assertEqual(parse_cents(\\\" 0009,5 \\\"), 950)\\n        self.assertEqual(parse_cents(\\\"999999.99\\\"), 99_999_999)\\n        self.assertEqual(parse_cents(\\\"1 \\\"), 100)\\n        for raw in (\\\"9.999\\\", \\\"-1\\\", \\\"+1\\\", \\\"1e2\\\", \\\"1,\\\", \\\"١\\\", \\\"\\\\t1\\\", \\\"1\\\\t\\\", 1, True, \\\"1000000\\\"):\\n            with self.subTest(raw=raw), self.assertRaises(ValueError):\\n                parse_cents(raw)\\n\"}]}"
+    }
+  }
+]
+
+----- act_0127 · workEdit -----
+
+{"status":"ok","applied":true,"path":"test_regression.py","previousRevision":"61344a5696d359425f5db256227ac4d492e39682b5a95a25cfc9038e33284cc2","revision":"6e8c3bcd6f33e19dc04abc1ab87ed2d817f67442524d82889fe5aa0e1ab3e030","artifactId":"art_0044","intentArtifactId":"art_0043","preSourceFingerprint":"90afdbe8278644f7896c3c2f68d2c50b07bb3af47a2db85f2a0e6c9d081aedc0","postSourceFingerprint":"36120f0f38890a4b60185bc49bcd27f8d77278d039ccae90568c23401446d7e2"}
+
+===== APPEL 0039 | cost | ? en entrée | ? en sortie | 0.000000000 USD =====
+
+===== COMPTE RENDU FINAL DU SDK =====

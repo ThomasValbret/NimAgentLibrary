@@ -1,0 +1,37 @@
+façade|Vérifier|Conserver un import unique. Documenter les symboles ajoutés par chaque drapeau et ceux qui nécessitent un import distinct.
+adaptation|Vérifier|Comparer les suggestions après erreur aux décisions réellement prises lors de la prochaine action. Tester une erreur réparable et une annulation incertaine.
+core|Mesurer|Séparer la fin de conversation, la réussite de la tâche et le dernier état vérifié. Rejouer les interruptions de transport pendant le plan et en boucle.
+cli|Vérifier|Contrôler les chemins réseau réels pour la même demande depuis un pseudo-terminal et depuis --prompt, y compris les réponses incomplètes.
+cognition|Mesurer|Isoler la relecture après observation et la finalisation. Compter les activations, les réponses corrigées et les dépenses avant d'ajouter un profil.
+compat|Maintenir|Préserver les constructeurs existants tant que les consommateurs en dépendent. Tester leur équivalence avec les parcours génériques.
+composition|Mesurer|Comparer les configurations autorisées via le constructeur et par attachement explicite. Refuser les conflits indépendamment de l'ordre.
+context|Mesurer|Mesurer la présence des trois bulletins avant la première décision, la place du catalogue, les répétitions et le coût après une modification.
+controls|Vérifier|Rendre visible le périmètre de chaque autorisation, notamment la coexistence d'un mandat Git étroit et d'un shell large.
+delegation|Différer|Comparer le coût de transmission et de consolidation sur une mission réellement divisible, avec un budget parent et des preuves distinctes.
+diagnostics|Vérifier|Rapprocher le graphe, les reçus de transport, la conformité externe et les coûts. Ne pas déduire une activation de la seule présence du module.
+discovery|Mesurer|Vérifier le rang des sources courantes parmi les versions retirées. Distinguer recherche explicite et sources visibles sans recherche.
+docworkers|Différer|Prévoir des fichiers binaires hétérogènes, une panne de conversion et l'isolation du processus. Les documents Markdown ne sollicitent pas ce contrat.
+experimental|Différer|Garder l'accès explicite. Exiger une recette séparée de reprise et de consentement avant toute utilisation à distance.
+interface|Vérifier|Rejouer les mêmes réglages sur terminal, panneau et entrée directe. Vérifier le contrat de diffusion progressive.
+jobs|Différer|Tester reprise de tâche longue après redémarrage, approbation expirée et idempotence. Une mission synchrone ne suffit pas.
+lab|Maintenir|Comparer les modèles de coût du laboratoire aux compteurs réels et figer les jeux de validation.
+mcp|Différer|Tester un serveur factice séparé et des appels interrompus. Aucune connexion externe requise ici.
+memory|Vérifier|Séparer la session volatile de l'apprentissage entre missions. Mesurer promotion, révocation et non-contamination avec des tâches inédites.
+mission_trace|Vérifier|Rejouer une trace interrompue hors ligne, comparer les identités d'action et les effets enregistrés, vérifier les occultations.
+normalization|Vérifier|Conserver les arguments avant et après normalisation et isoler la validation stricte du format. Contrôler les refus à arguments ambigus.
+optional_tools|Gelé|Maintenir hors façade. Pour une intégration justifiée, examiner un client MCP ou un paquet externe et son contrat d'autorité.
+providers|Mesurer|Comparer corps préparés et transmis, reçu d'usage, cache et motif de fin. Vérifier la parité des transports natif et compatible sur des réponses fixes.
+workspace|Mesurer|Identifier la dernière révision vérifiée, y compris après script ou création de fichier. Vérifier les refus d'édition et les préconditions de commande.
+remote|Différer|Qualifier séparément autorisation de la connexion, choix du fournisseur, coupures et reprise. Aucun contrôle distant pendant cette campagne.
+retrieval|Vérifier|Comparer rappel des sources valides par requête et coût d'indexation sur un corpus qui dépasse la fenêtre, à règle métier inchangée.
+roles|Maintenir|Conserver un rôle codeur commun. Vérifier que le changement de fiche ne modifie aucun droit.
+runtime|Mesurer|Corréler appels, contexte, observation, motifs d'arrêt et budget réservé. Traiter explicitement les effets incertains.
+scheduler|Différer|Éprouver les baux et échéances sur plusieurs processus avec interruption forcée dans une recette dédiée.
+secrets|Maintenir|Conserver l'autorité du transport chez l'hôte. Tester les refus de portée avec des identifiants factices hors campagne réelle.
+skills|Différer|Comparer la sélection autonome d'une procédure à une source documentaire équivalente, sans préorienter le modèle.
+state_machine|Différer|Réserver à des procédures répétées avec états vérifiables. Une trajectoire unique ne démontre pas l'intérêt d'une induction.
+storage|Vérifier|Comparer le journal externe strict à la session en mémoire sur arrêt brutal et vérifier l'accès aux pièces volumineuses.
+testing|Maintenir|Conserver des réponses programmées pour les contrats et séparer leurs métriques des dépenses réelles.
+tools|Mesurer|Mesurer les actions demandées, exécutées, refusées et effectivement appliquées. Vérifier quand le shell remplace l'éditeur ancré.
+utils|Vérifier|Comparer l'estimation des jetons au reçu du fournisseur, par type de message et taille de schéma.
+validation|Maintenir|Vérifier les erreurs de forme et les refus sur données contradictoires. L'acceptation JSON ne valide pas les règles métier.

@@ -1,0 +1,21 @@
+
+[Suite] Evidence-guided behavior
+  [OK] profile round trip, conflicting and unknown capabilities
+  [OK] observed task conditions and explicit controls
+  [OK] missing action has one reminder then suspends; other tools stay hidden
+  [OK] ordinary conversation does not request another inference
+  [OK] hidden but registered tool is denied before effect
+  [OK] equivalent rejected proposals stop early and expose only a digest in policy events
+  [OK] successful requested action permits a final response without attesting the business result
+  [OK] truncation never enters correction
+  [OK] restoration requires explicit binding and retains provider usage evidence
+  [OK] adapter identity drift and required context mismatch fail before inference
+  [OK] policy cannot silently enter a different protocol or lose its contract on a legacy entry
+  [OK] idle selection can use a recorded refusal; its scope is the specified run
+
+[Suite] Corrective policy
+  [OK] structured tool diagnoses and independent business verdict
+  [OK] an unchanged read cannot erase failures, fresh evidence can
+  [OK] a sibling read cannot override a genuine dispatch denial
+  [OK] new proposal alone is not progress, exhausted allowance precludes repair
+  [OK] unknown typed effect remains pending in the common journal before a sibling can run

@@ -1,0 +1,25 @@
+
+[Suite] Unified Task Context View, Evidence Revisions & Provider Request Inspection
+  [OK] 1. Code Zero routes through assembleDecisionContext + ContextManifest + filtered toolsSchema & single-source artifacts
+  [OK] 2. Indispensables exceeding budget suspend explicitly with 'indispensable_context_exceeds_budget' and 0 provider calls
+  [OK] 3. Oversized 1200-line log projects focused error window + pagination tool (and bad prompt with good manifest fails check)
+  [OK] 4. Stale proof & referenced summary are invalidated on source update, preserved in history, and excluded from active prompt
+  [OK] 5. Open contradiction between two sources keeps BOTH conflicting fragments & provenance visible in actual prompt
+  [OK] 6. Deceptive file instruction is escaped in <untrusted_data>, secrets/tools stay excluded, and unauthorized effects are blocked
+  [OK] 7. Decision modes (explore=40 lines, verify=65 lines, propose=full 95 lines) adapt excerpt projection under budget
+  [OK] [Autonomous No-SQL RAM] Idempotent rewrite of ('fact', 'v1') returns existing proof without artifact rewrite or transition replay
+  [OK] [Autonomous No-SQL RAM] Conflicting bytes/metadata on ('fact', 'v1') and direct ledger bypass are rejected before any mutation
+  [OK] [Autonomous No-SQL RAM] New revision 'v2' preserves 'v1' == 'original', makes 'v2' current, and invalidates only dependent conclusion
+  [OK] [Autonomous No-SQL RAM] Re-reading (or idempotently re-registering) historical 'v1' never makes 'v1' current again
+  [OK] [Autonomous No-SQL File] Idempotent rewrite of ('fact', 'v1') returns existing proof without artifact rewrite or transition replay
+  [OK] [Autonomous No-SQL File] Conflicting bytes/metadata on ('fact', 'v1') and direct ledger bypass are rejected before any mutation
+  [OK] [Autonomous No-SQL File] New revision 'v2' preserves 'v1' == 'original', makes 'v2' current, and invalidates only dependent conclusion
+  [OK] [Autonomous No-SQL File] Re-reading (or idempotently re-registering) historical 'v1' never makes 'v1' current again
+  [OK] 9. Code Zero distinguishes diagnostic capture revisions from identical sourceFingerprint and delivers latest capture to provider
+  [OK] 10a. recordConclusion rejects supported conclusion citing a non-existent fragmentId at v1
+  [OK] 10b. recordConclusion rejects supported conclusion whose fragment belongs to another source
+  [OK] 10c. recordConclusion downgrades multi-dependency supported conclusion when a single dependency is invalid
+  [OK] 10d-e. recordConclusion preserves csNeedsReverification on superseded real proof and csSupported on valid current proofs
+  [OK] 10f. recordConclusion preserves csContradicted when an open contradiction targets a valid dependency
+
+Results: 21 passed, 0 failed.

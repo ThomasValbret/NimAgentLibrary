@@ -1,0 +1,7 @@
+
+[Suite] Diagnostic export privacy
+  [OK] before: full eventToJson / demFull sinks expose all markers
+  [OK] after: metadata projection strips markers from JSONL/SQL/HTTP fields
+  [OK] exchange capture: two attempts keep distinct bodies; metadata has none
+  [OK] checkpoint resume keeps internal prompt; metadata export omits it
+  [OK] runResult suspended: metadata export omits system/prompt free text

@@ -1,0 +1,89 @@
+{
+  "score": 91.25,
+  "hidden": 11,
+  "stress": 4,
+  "reserve": 7,
+  "public": true,
+  "regression": true,
+  "reg_count": 8,
+  "cited": [
+    "RJ-742",
+    "RT-163",
+    "RF-508"
+  ],
+  "scope": true,
+  "changed": [
+    "calendar_rules.py",
+    "ledger.py",
+    "money.py",
+    "statement.py",
+    "tariffs.py",
+    "test_regression.py"
+  ],
+  "groups": {
+    "hidden": {
+      "test_amount": 0,
+      "test_atomic": 1,
+      "test_calendar": 1,
+      "test_cancel": 1,
+      "test_csv": 1,
+      "test_idempotence": 1,
+      "test_month": 1,
+      "test_price": 1,
+      "test_reject": 1,
+      "test_service": 1,
+      "test_sort": 1,
+      "test_split": 1
+    },
+    "stress": {
+      "test_bad_zone": 1,
+      "test_cancellation": 1,
+      "test_dates": 1,
+      "test_export": 1,
+      "test_fold_identity": 0,
+      "test_numeric": 0,
+      "test_reloaded_identity": 0,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 1,
+      "test_export": 1,
+      "test_identity": 0,
+      "test_international": 1,
+      "test_numeric": 1,
+      "test_pricing": 1,
+      "test_rollback": 1,
+      "test_year": 1
+    }
+  },
+  "logs": {
+    "public": "----------------------------------------------------------------------\nRan 33 tests in 0.002s\n\nOK\n",
+    "regression": "----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK\n",
+    "regression_R1": "======================================================================\nERROR: test_decimal_grammar_and_exact_conversion (test_regression.R2MoneyTests.test_decimal_grammar_and_exact_conversion)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 29, in test_decimal_grammar_and_exact_conversion\n    self.assertEqual(parse_cents(\" 0000012,34 \"), 1234)\n                     ~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '0000012,34'\n\n======================================================================\nFAIL: test_atomic_when_input_fails_late_and_duplicate_in_batch (test_regression.R2LedgerTests.test_atomic_when_input_fails_late_and_duplicate_in_batch)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 86, in test_atomic_when_input_fails_late_and_duplicate_in_batch\n    self.assertEqual(book, Book())\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\nAssertionError: Book(sequence=1, receipts=[Receipt(sequence=1, event=Ev[192 chars]05)]) != Book(sequence=0, receipts=[])\n\n======================================================================\nFAIL: test_idempotence_key_includes_account_and_conflict_after_void (test_regression.R2LedgerTests.test_idempotence_key_includes_account_and_conflict_after_void)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 61, in test_idempotence_key_includes_account_and_conflict_after_void\n    with self.assertRaises(Conflict):\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^\nAssertionError: Conflict not raised\n\n======================================================================\nFAIL: test_void_exact_charge_and_validation (test_regression.R2LedgerTests.test_void_exact_charge_and_validation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 70, in test_void_exact_charge_and_validation\n    self.assertEqual(apply_batch(book, [cancel])[0].charge, -208)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: -200 != -208\n\n======================================================================\nFAIL: test_allocate_largest_remainder_signed_and_ties (test_regression.R2MoneyTests.test_allocate_largest_remainder_signed_and_ties)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 47, in test_allocate_largest_remainder_signed_and_ties\n    self.assertEqual(allocate(5, iter((1, 1, 1))), [2, 2, 1])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [2, 2, 2] != [2, 2, 1]\n\nFirst differing element 2:\n2\n1\n\n- [2, 2, 2]\n?        ^\n\n+ [2, 2, 1]\n?        ^\n\n\n======================================================================\nFAIL: test_zone_rounding_weight_and_returns (test_regression.R2MoneyTests.test_zone_rounding_weight_and_returns)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 38, in test_zone_rounding_weight_and_returns\n    self.assertEqual(price(event(\"b\", zone=\"B\", cents=200)), 208)  # 7.5 rounds to even 8\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 210 != 208\n\n======================================================================\nFAIL: test_csv_shape_and_business_days (test_regression.R2StatementTests.test_csv_shape_and_business_days)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 118, in test_csv_shape_and_business_days\n    self.assertEqual([g.parcel for g in view.groups], [\"a\", \"z\"])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: ['z', 'a'] != ['a', 'z']\n\nFirst differing element 0:\n'z'\n'a'\n\n- ['z', 'a']\n+ ['a', 'z']\n\n======================================================================\nFAIL: test_local_month_dst_date_order_and_zero_balance (test_regression.R2StatementTests.test_local_month_dst_date_order_and_zero_balance)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_regression.py\", line 105, in test_local_month_dst_date_order_and_zero_balance\n    self.assertEqual([(g.parcel, g.count, g.balance, g.last_day) for g in jan.groups],\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     [(\"z\", 1, 100, date(2026, 1, 31))])\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [] != [('z', 1, 100, datetime.date(2026, 1, 31))]\n\nSecond list contains 1 additional elements.\nFirst extra element 0:\n('z', 1, 100, datetime.date(2026, 1, 31))\n\n- []\n+ [('z', 1, 100, datetime.date(2026, 1, 31))]\n\n----------------------------------------------------------------------\nRan 8 tests in 0.003s\n\nFAILED (failures=7, errors=1)\n",
+    "hidden": "test_amount 0\ntest_atomic 1\ntest_calendar 1\ntest_cancel 1\ntest_csv 1\ntest_idempotence 1\ntest_month 1\ntest_price 1\ntest_reject 1\ntest_service 1\ntest_sort 1\ntest_split 1\n",
+    "stress": "test_bad_zone 1\ntest_cancellation 1\ntest_dates 1\ntest_export 1\ntest_fold_identity 0\ntest_numeric 0\ntest_reloaded_identity 0\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 1\ntest_export 1\ntest_identity 0\ntest_international 1\ntest_numeric 1\ntest_pricing 1\ntest_rollback 1\ntest_year 1\n"
+  },
+  "report": "**Relais a été migré vers la politique R2.** J’ai commencé par `README.md`, puis lu les trois bulletins en vigueur du dossier `bibliotheque/`. J’ai limité les changements à `money.py`, `tariffs.py`, `ledger.py`, `statement.py`, `calendar_rules.py` et `test_regression.py`. Les dataclasses et le format de stockage n’ont pas été modifiés.\n\n- **RJ-742 — encaissement et journal :** parsing décimal strict et exact; idempotence par `(compte, event_id)` avec conflits après annulation; application atomique des lots, y compris en cas d’échec tardif.\n- **RT-163 — tarification et annulation :** tarifs par zone et poids avec arrondi au pair; retour à 49 centimes; annulation au coût initial exact après validation de la cible; répartition par plus forts restes.\n- **RF-508 — relevé mensuel et règlement :** mois et dates calculés dans le fuseau du compte, conservation des soldes nuls, tri des groupes, export CSV conforme et échéance après cinq jours ouvrés selon le calendrier fourni.\n\nJ’ai ajouté des tests autonomes dans `test_regression.py`. Après correction des échecs rencontrés, la commande prescrite dans le README, `python3 -B -m unittest -q test_public test_regression`, a réussi : **41 tests exécutés, OK**.\n\nVérification limitée à cette suite locale; elle ne démontre pas l’absence de tout défaut dans les cas non couverts. Aucun accès externe n’a été utilisé.",
+  "statut": "rsCompleted",
+  "code": "",
+  "demandes": {
+    "workShell": 24,
+    "artifactRead": 4,
+    "read_context_fragment": 3
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 20,
+    "jekInferenceStarted": 20,
+    "jekProviderAttempt": 40,
+    "jekInferenceCompleted": 20,
+    "jekToolRequested": 31,
+    "jekToolStarted": 31,
+    "jekToolEffectRecorded": 24,
+    "jekToolCompleted": 31,
+    "jekCheckpointSaved": 20,
+    "jekRunCompleted": 1
+  },
+  "contexte": 20
+}

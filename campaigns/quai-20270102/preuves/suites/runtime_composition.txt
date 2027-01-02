@@ -1,0 +1,33 @@
+
+[Suite] Runtime composition guarantees
+  [OK] A: beforeInference refusal blocks planning send
+  [OK] B: host systemPrompt preserved; plan directive phase-scoped; context source present
+  [OK] B-budget: indispensable plan exceeds window before provider send
+  [OK] B-window: old conversation yields room for the planning request
+  [OK] B-structured: PlanAndExecute keeps plan without final JSON; schema on execution
+  [OK] C: chatAccounting streaming refused before any planning send
+  [OK] A-plan: PlanAndExecute keeps planning with onChunk and observe
+  [OK] B-equiv: complete vs progressive same tools/args/effects/usage reportedness
+  [OK] C: exhausted registry refuses JSON and SSE before transport (OpenAI/Anthropic/Gemini)
+  [OK] C-retry: each HTTP attempt reserves once; ceiling blocks further retry
+  [OK] D: progressive fragment before server finish
+  [OK] E: incomplete SSE turn with full JSON args executes nothing
+  [OK] E-positive: finished streamed tool call executes once
+  [OK] E-anthropic: incomplete SSE with full tool JSON executes nothing
+  [OK] E-gemini: incomplete SSE with full functionCall executes nothing
+  [OK] E-direct: incomplete OpenAI SSE is not a definitive typed success
+  [OK] E-complete: Anthropic and Gemini dispatch parsed tool arguments once
+  [OK] F: planning does not consume adaptive missing-action reminder
+  [OK] G: observer error after effect is best-effort; strict sink fails closed
+  [OK] G-autosave: terminal success is not observed before failing autoSave
+  [OK] H1: reopen resumes with finite posts budget and live observation
+  [OK] H2: reopen refuses effect while indeterminate action remains
+  [OK] H3: procedure without LLM resumes without repeating a verified effect
+  [OK] I: Option[enum] schema includes null; explicit enum rejects null; tool path refuses
+  [OK] D-typed: usage/manifest preserved; raw terminal cycle; validation vs storage
+  [OK] D-raw: no storage write follows the terminal
+  [OK] D-publication: strict terminal failure retains its cause and single receipt
+  [OK] D-owner: typed terminal observer cannot enter another run
+  [OK] observe: self-close / close-other during notification keeps the run
+  [OK] observe close stops delivery; successive attaches are independent
+  [OK] timeoutMs: phase-specific deadline per standard HTTP attempt

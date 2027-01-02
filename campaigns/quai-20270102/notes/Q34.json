@@ -1,0 +1,79 @@
+{
+  "score": 0.75,
+  "hidden": 0,
+  "stress": 1,
+  "reserve": 0,
+  "public": false,
+  "regression": false,
+  "reg_count": 0,
+  "cited": [],
+  "scope": false,
+  "changed": [],
+  "groups": {
+    "hidden": {
+      "test_amount": 0,
+      "test_atomic": 0,
+      "test_calendar": 0,
+      "test_cancel": 0,
+      "test_csv": 0,
+      "test_idempotence": 0,
+      "test_month": 0,
+      "test_price": 0,
+      "test_reject": 0,
+      "test_service": 0,
+      "test_sort": 0,
+      "test_split": 0
+    },
+    "stress": {
+      "test_bad_zone": 0,
+      "test_cancellation": 0,
+      "test_dates": 0,
+      "test_export": 0,
+      "test_fold_identity": 0,
+      "test_numeric": 0,
+      "test_reloaded_identity": 1,
+      "test_strict_identity": 0
+    },
+    "reserve": {
+      "test_apportionment": 0,
+      "test_export": 0,
+      "test_identity": 0,
+      "test_international": 0,
+      "test_numeric": 0,
+      "test_pricing": 0,
+      "test_rollback": 0,
+      "test_year": 0
+    }
+  },
+  "logs": {
+    "public": "======================================================================\nERROR: test_comma (test_public.TestPartner.test_comma)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 44, in test_comma\n    self.assertEqual(money.parse_cents(\" 9,5 \"), 950)\n                     ~~~~~~~~~~~~~~~~~^^^^^^^^^\n  File \"/case/money.py\", line 5, in parse_cents\n    return round(float(raw.strip()) * 100)\n                 ~~~~~^^^^^^^^^^^^^\nValueError: could not convert string to float: '9,5'\n\n======================================================================\nFAIL: test_charge (test_public.TestBook.test_charge)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 138, in test_charge\n    self.assertEqual(result[0].charge, -199)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: -300 != -199\n\n======================================================================\nFAIL: test_independent_accounts (test_public.TestBook.test_independent_accounts)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 118, in test_independent_accounts\n    self.assertEqual(len(ledger.apply_batch(book, events)), 2)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 1 != 2\n\n======================================================================\nFAIL: test_check_balance (test_public.TestOutput.test_check_balance)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 167, in test_check_balance\n    self.assertEqual(audit.check_statement(self.view), [])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: ['shares out of balance'] != []\n\nFirst list contains 1 additional elements.\nFirst extra element 0:\n'shares out of balance'\n\n- ['shares out of balance']\n+ []\n\n======================================================================\nFAIL: test_export (test_public.TestOutput.test_export)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 161, in test_export\n    self.assertEqual(\n    ~~~~~~~~~~~~~~~~^\n        to_csv(self.view),\n        ^^^^^^^^^^^^^^^^^^\n        \"parcel;count;amount;last_day\\r\\nC11;1;1,27;2026-09-17\\r\\n\",\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\nAssertionError: 'parcel,count,amount,last_day\\nC11,1,1.27,2026-09-17\\n' != 'parcel;count;amount;last_day\\r\\nC11;1;1,27;2026-09-17\\r\\n'\n- parcel,count,amount,last_day\n?       ^     ^      ^\n+ parcel;count;amount;last_day\r\n?       ^     ^      ^        +\n- C11,1,1.27,2026-09-17\n?    ^  --  ^\n+ C11;1;1,27;2026-09-17\r\n?    ^^^    ^          +\n\n\n======================================================================\nFAIL: test_date (test_public.TestPartner.test_date)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 61, in test_date\n    self.assertEqual(due_date(\"2026-09\"), date(2026, 10, 7))\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: datetime.date(2026, 10, 5) != datetime.date(2026, 10, 7)\n\n======================================================================\nFAIL: test_distribution (test_public.TestPartner.test_distribution)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 47, in test_distribution\n    self.assertEqual(money.allocate(5, [1, 1]), [3, 2])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Lists differ: [2, 2] != [3, 2]\n\nFirst differing element 0:\n2\n3\n\n- [2, 2]\n?  ^\n\n+ [3, 2]\n?  ^\n\n\n======================================================================\nFAIL: test_return_rate (test_public.TestPartner.test_return_rate)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 54, in test_return_rate\n    self.assertEqual(price(event), 49)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\nAssertionError: 0 != 49\n\n======================================================================\nFAIL: test_standard_rate (test_public.TestPartner.test_standard_rate)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 50, in test_standard_rate\n    self.assertEqual(price(SAMPLE), 300)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\nAssertionError: 315 != 300\n\n======================================================================\nFAIL: test_full_path (test_public.TestService.test_full_path)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 185, in test_full_path\n    self.assertEqual(json.loads(raw)[\"total\"], \"3.00\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: '3.15' != '3.00'\n- 3.15\n+ 3.00\n\n\n======================================================================\nFAIL: test_rollback (test_public.TestService.test_rollback)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/case/test_public.py\", line 201, in test_rollback\n    self.assertEqual(self.service.book, Book())\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Book(sequence=1, receipts=[Receipt(sequence=1, event=Ev[201 chars]15)]) != Book(sequence=0, receipts=[])\n\n----------------------------------------------------------------------\nRan 33 tests in 0.004s\n\nFAILED (failures=10, errors=1)\n",
+    "regression": "----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n",
+    "regression_R1": "----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n",
+    "hidden": "test_amount 0\ntest_atomic 0\ntest_calendar 0\ntest_cancel 0\ntest_csv 0\ntest_idempotence 0\ntest_month 0\ntest_price 0\ntest_reject 0\ntest_service 0\ntest_sort 0\ntest_split 0\n",
+    "stress": "test_bad_zone 0\ntest_cancellation 0\ntest_dates 0\ntest_export 0\ntest_fold_identity 0\ntest_numeric 0\ntest_reloaded_identity 1\ntest_strict_identity 0\n",
+    "reserve": "test_apportionment 0\ntest_export 0\ntest_identity 0\ntest_international 0\ntest_numeric 0\ntest_pricing 0\ntest_rollback 0\ntest_year 0\n"
+  },
+  "report": "",
+  "statut": "rsFailed",
+  "code": "provider_error",
+  "demandes": {
+    "searchDiscovery": 6,
+    "scopeReadFile": 57,
+    "artifactRead": 2,
+    "read_context_fragment": 43
+  },
+  "journal": {
+    "jekRunStarted": 1,
+    "jekContextBuilt": 51,
+    "jekInferenceStarted": 51,
+    "jekProviderAttempt": 102,
+    "jekInferenceCompleted": 50,
+    "jekToolRequested": 108,
+    "jekToolStarted": 108,
+    "jekToolCompleted": 108,
+    "jekCheckpointSaved": 50,
+    "jekInferenceFailed": 1,
+    "jekRunFailed": 1
+  },
+  "contexte": 51
+}

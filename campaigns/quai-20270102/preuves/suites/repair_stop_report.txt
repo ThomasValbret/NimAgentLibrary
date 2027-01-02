@@ -1,0 +1,16 @@
+
+[Suite] repair stop report
+  [OK] truncated only when output_truncated is attested
+  [OK] rsPartial without truncation code stays unattested
+  [OK] verify green then edit without re-verify is not verified
+  [OK] edit then red verify is verify_failed
+  [OK] edit then green verify with matching revision is verified
+  [OK] green verify for older revision after later edit is not verified
+  [OK] edit rejected
+  [OK] edit then green verify then rsFailed keeps proof but is not success
+  [OK] edit then other green command without verify is not verified
+  [OK] mismatched post fingerprints reject verify coverage
+
+[Suite] Repair stop offline replays with real workspace tools
+  [OK] 552: verification survives budget suspension and a final answer completes the control
+  [OK] 553: repeated ambiguous Exact edits settle without effects and a unique target can progress

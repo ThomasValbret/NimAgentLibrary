@@ -1,0 +1,39 @@
+
+[Suite] Jalon B — Context Storage Profiles (SQLite FTS5 / Fallback vs Autonomous No-SQL)
+  [OK] SqliteContextStore auto-detects and enables FTS5 when libsqlite3 supports it
+  [OK] Scoped exact anchors and two-hop current references: SDK avec SQL (SQLite + FTS5 + FileStorageBackend)
+  [OK] Verified read participates in scoped ranking: SDK avec SQL (SQLite + FTS5 + FileStorageBackend)
+  [OK] Read feedback cannot widen scope: SDK avec SQL (SQLite + FTS5 + FileStorageBackend)
+  [OK] Contract parity passed on profile: SDK avec SQL (SQLite + FTS5 + FileStorageBackend)
+  [OK] SqliteContextStore cleanly activates documented SQL lexical fallback when FTS5 is disabled
+  [OK] Scoped exact anchors and two-hop current references: SDK avec SQL (SQLite lexical fallback without FTS5)
+  [OK] Verified read participates in scoped ranking: SDK avec SQL (SQLite lexical fallback without FTS5)
+  [OK] Read feedback cannot widen scope: SDK avec SQL (SQLite lexical fallback without FTS5)
+  [OK] Contract parity passed on profile: SDK avec SQL (SQLite lexical fallback without FTS5)
+  [OK] Scoped exact anchors and two-hop current references: Autonome sans SQL (MemoryStorageBackend + in-memory lexical index)
+  [OK] Verified read participates in scoped ranking: Autonome sans SQL (MemoryStorageBackend + in-memory lexical index)
+  [OK] Read feedback cannot widen scope: Autonome sans SQL (MemoryStorageBackend + in-memory lexical index)
+  [OK] Contract parity passed on profile: Autonome sans SQL (MemoryStorageBackend + in-memory lexical index)
+  [OK] Scoped exact anchors and two-hop current references: Autonome sans SQL (FileStorageBackend + reconstructed index on restart)
+  [OK] Verified read participates in scoped ranking: Autonome sans SQL (FileStorageBackend + reconstructed index on restart)
+  [OK] Read feedback cannot widen scope: Autonome sans SQL (FileStorageBackend + reconstructed index on restart)
+  [OK] Contract parity passed on profile: Autonome sans SQL (FileStorageBackend + reconstructed index on restart)
+  [OK] ExecutionJournal SqlJournalSink (events) and SqliteContextStore (context fragments) maintain distinct tables & responsibilities
+  [OK] Standalone Autonomous No-SQL binary compiles, runs, and links ZERO sqlite symbols/libraries (nimcache + ldd + nm -D)
+  [OK] [SDK SQLite+FTS5] Idempotent rewrite of ('fact', 'v1') returns existing proof without artifact rewrite or transition replay
+  [OK] [SDK SQLite+FTS5] Conflicting bytes/metadata on ('fact', 'v1') and direct ledger bypass are rejected before any mutation
+  [OK] [SDK SQLite+FTS5] New revision 'v2' preserves 'v1' == 'original', makes 'v2' current, and invalidates only dependent conclusion
+  [OK] [SDK SQLite+FTS5] Re-reading (or idempotently re-registering) historical 'v1' never makes 'v1' current again
+  [OK] [SDK SQLite Lexical Fallback] Idempotent rewrite of ('fact', 'v1') returns existing proof without artifact rewrite or transition replay
+  [OK] [SDK SQLite Lexical Fallback] Conflicting bytes/metadata on ('fact', 'v1') and direct ledger bypass are rejected before any mutation
+  [OK] [SDK SQLite Lexical Fallback] New revision 'v2' preserves 'v1' == 'original', makes 'v2' current, and invalidates only dependent conclusion
+  [OK] [SDK SQLite Lexical Fallback] Re-reading (or idempotently re-registering) historical 'v1' never makes 'v1' current again
+  [OK] SqliteContextStore enforces immutable (fragmentId, revision) contract, rejects conflicting v1 before mutation, and advances cleanly to v2
+  [OK] Bloquant B.1: File-backed SqliteContextStore rejects nil/RAM StorageBackend explicitly while keeping ':memory:' ephemeral mode
+  [OK] Bloquant B.2: Reopening durable FileStorageBackend + SqliteContextStore preserves exact content, SHA-256, revision, and FTS5/lexical search
+  [OK] Bloquant B.3: Missing referenced artifact returns content_unavailable across getFragment/pagination, is excluded from search, and is omitted from prompt
+  [OK] Bloquant B.4: Genuinely empty fragment returns ok with empty string and empty-bytes SHA-256, strictly distinct from content_unavailable
+  [OK] SqliteContextStore rejects 'plain-mode=memory.sqlite' (and non-exact ':memory:') without durable backend BEFORE creating any file
+  [OK] SqliteContextStore preserves ':memory:', durable reopen bytes/SHA-256, and 'content_unavailable' on missing artifact
+
+Results: 35 passed, 0 failed.
