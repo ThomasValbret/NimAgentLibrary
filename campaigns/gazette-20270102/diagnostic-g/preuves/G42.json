@@ -1,0 +1,138 @@
+{
+  "id": "G42",
+  "concordance": true,
+  "empreintes": {
+    "0001.reply": "f2373044230d509658692f353c75c5b5921e3d81195f3da0463ea2572043ead3",
+    "0001.request": "e4422d129e0ffe4e6885ecfd29d641c1c474770d297e8fb86698f2bf689434b2",
+    "0001.response": "97e1155c1cd0aeb2ce4ce698a066530798b12b4e3e061b5ef666d1ea01586eaf",
+    "0001.sdk": "f5de83505afce366fffd20d26adb66b5b97caac42f42151445e06d98e4f2c5ac",
+    "fin.json": "6fbc64f1754bcb938f11a2f99991742c9a47b8ecebd53041647d464eb85cdc8b",
+    "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+    "journal.jsonl": "5911a961333915c92c50d55c54caab59e3b862df33e178e45fdf812efa260764",
+    "records.jsonl": "f8f982e36ebb09e91b35d2480d7984811213f98085bcdf2ee36a95f2df1e9f0a",
+    "registre.json": "06cc623ab6882a56fbf247ed4b6ef85653e8db61412a8a8bbc61fe1bbb1052ed",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "refus": {
+    "racine indisponible": 1
+  },
+  "evenements": [
+    [
+      3,
+      0,
+      "jekRunStarted",
+      "",
+      ""
+    ],
+    [
+      6,
+      49,
+      "jekPolicyDecision",
+      "",
+      ""
+    ],
+    [
+      7,
+      49,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      8,
+      50,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      12,
+      58,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      13,
+      632,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      14,
+      633,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      16,
+      633,
+      "jekToolRequested",
+      "searchDiscovery",
+      ""
+    ],
+    [
+      17,
+      633,
+      "jekToolDenied",
+      "searchDiscovery",
+      "racine indisponible"
+    ],
+    [
+      20,
+      634,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      21,
+      634,
+      "jekPolicyDecision",
+      "",
+      "authority_denied"
+    ],
+    [
+      22,
+      634,
+      "jekRunCompleted",
+      "",
+      ""
+    ]
+  ],
+  "manifestes": [
+    {
+      "step": 1,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    }
+  ],
+  "reçus": [
+    {
+      "n": 1,
+      "state": "ok",
+      "amount": 400175,
+      "reservation": 66700750,
+      "http": 200,
+      "i": 3022,
+      "o": 45,
+      "c": 0,
+      "w": 3019,
+      "off": false
+    }
+  ]
+}

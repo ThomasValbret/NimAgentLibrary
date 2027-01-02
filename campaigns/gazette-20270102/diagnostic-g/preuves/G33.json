@@ -1,0 +1,152 @@
+{
+  "id": "G33",
+  "concordance": true,
+  "empreintes": {
+    "0001.reply": "3eea704812381f642a24c087d5c03be309d364a3d1e943562f55459270559514",
+    "0001.request": "12887474529cdb3bbafb9c1963848a7b51882092cf679f1d8b029a494c07b96e",
+    "0001.response": "3eea704812381f642a24c087d5c03be309d364a3d1e943562f55459270559514",
+    "0001.sdk": "1b077d19320fd0bd097ccb106a7626a12f8f4bdd006627f6439e4f404b718821",
+    "fin.json": "fd29cc53d25220acb8acee97208897725474d0dd7d04fbdda54ce4a2368912f7",
+    "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+    "journal.jsonl": "ad4a30c4081239bab5eda7fb22ac71e79c7c64aa37526ba54680b70330cbb6e8",
+    "records.jsonl": "60d8ce537e0296c1e2c280b04c86648a48180078f0f3e78fc9793f303707816d",
+    "registre.json": "e0aa4593f27296488aaafc66b64cfa213a85863179bd0a7919443e74b2837e8e",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "refus": {
+    "racine indisponible": 2
+  },
+  "evenements": [
+    [
+      3,
+      0,
+      "jekRunStarted",
+      "",
+      ""
+    ],
+    [
+      6,
+      54,
+      "jekPolicyDecision",
+      "",
+      ""
+    ],
+    [
+      7,
+      55,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      8,
+      55,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      12,
+      62,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      13,
+      1162,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      14,
+      1163,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      16,
+      1163,
+      "jekToolRequested",
+      "searchDiscovery",
+      ""
+    ],
+    [
+      17,
+      1164,
+      "jekToolDenied",
+      "searchDiscovery",
+      "racine indisponible"
+    ],
+    [
+      19,
+      1164,
+      "jekToolRequested",
+      "searchDiscovery",
+      ""
+    ],
+    [
+      20,
+      1164,
+      "jekToolDenied",
+      "searchDiscovery",
+      "racine indisponible"
+    ],
+    [
+      23,
+      1164,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      24,
+      1165,
+      "jekPolicyDecision",
+      "",
+      "authority_denied"
+    ],
+    [
+      25,
+      1165,
+      "jekRunCompleted",
+      "",
+      ""
+    ]
+  ],
+  "manifestes": [
+    {
+      "step": 1,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    }
+  ],
+  "reçus": [
+    {
+      "n": 1,
+      "state": "ok",
+      "amount": 2696100,
+      "reservation": 547813200,
+      "http": 200,
+      "i": 3728,
+      "o": 119,
+      "c": 0,
+      "w": 0,
+      "off": true
+    }
+  ]
+}

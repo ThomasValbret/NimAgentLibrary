@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courrier du phare · qualification des harnais</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142e36;background:#f7f5ef;font:16px/1.53 system-ui,sans-serif}
+main,header,footer{max-width:1260px;margin:auto;padding:0 4vw}header{padding-top:2em}h1,h2,h3{font:normal clamp(2.4em,6.2vw,5.4em)/1.05 Georgia,serif;margin:20px auto;letter-spacing:-.04em}h2{font-size:clamp(2em,4vw,3.2em);margin-top:42px}h3{font-size:1.75em;margin:12px 0}
+a{color:#006963}p{max-width:83ch}.top,.kicker{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;text-transform:uppercase;letter-spacing:.13em;font-weight:700;font-size:.73em;gap:14px}.top{border-top:5px solid #142e36;border-bottom:1px solid;padding:11px 0}
+.lede{font:1.28em/1.45 Georgia,serif;max-width:70ch}.totals{background:#102e36;color:#fff4db;display:flex;flex-wrap:wrap;gap:18px 5vw;padding:16px 3vw;margin:22px 0}.totals div{display:grid;font-size:14px}.totals b{font:normal 2.45em Georgia,serif}
+nav{display:flex;gap:8px;flex-wrap:wrap}button,select{background:transparent;color:inherit;border:1px solid #7d9697;padding:9px 16px;font:inherit;cursor:pointer;border-radius:4px}button:hover,button[aria-pressed=true]{color:white;background:#143d47}button:focus-visible,select:focus-visible{outline:3px solid #ca4f2e}
+.board,.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:17px auto}.panel{padding:18px;background:#fffefa;border:1px solid #cfd3ca;min-width:0;--accent:#00736c;border-top:4px solid var(--accent)}
+.panel+.panel{--accent:#a84223}.panel span{color:var(--accent);font-weight:bold}.numbers{display:flex;gap:16px;flex-wrap:wrap;padding:6px 0 15px;font-size:14px}.numbers b{display:block;font:normal 2em Georgia,serif}
+.line{display:grid;grid-template-columns:110px 1fr 68px;gap:10px;align-items:center;margin:6px 0;font-size:14px}.line span{text-align:right}.bar{height:8px;background:#ecebe2}.bar i{display:block;height:100%;background:var(--accent)}.panel p{font-size:.92em;margin:8px auto}.photo{display:block;width:100%;padding:0;border:none;text-align:center;background:#e6ebe7;margin:12px auto}.photo img{display:block;max-width:100%;max-height:430px;margin:auto}.empty{height:115px;display:grid;place-items:center;background:#edf0ea;margin:13px 0;color:#4f6269}
+small,summary{color:#365563}summary{cursor:pointer}select{font-size:.92em;max-width:100%;padding:5px 8px}article{padding:14px 0;border-top:1px solid #abb8b4;margin:16px 0}dl{font-size:14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dd{margin:0;text-align:right}dialog{border:none;background:#fffdf6;padding:10px;max-width:98vw;max-height:96vh;overflow:auto}dialog img{max-width:94vw;display:block;margin:auto}dialog::backdrop{background:#102e36e6}dialog button{margin-bottom:5px}
+.scroll{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:.9em;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #cdd7d2;padding:8px;white-space:nowrap}th:first-child,td:first-child,td:nth-child(2){text-align:left}th{background:#e5ebe8}footer{margin:28px auto;padding-bottom:30px;font-size:.9em}
+@media(max-width:780px){.board,.pair{grid-template-columns:1fr}.line{grid-template-columns:100px 1fr 70px}.totals b{font-size:1.65em}nav button{flex-grow:1;padding:8px}.panel{padding:13px}}
+#reproduction details{background:#fffefa;padding:.8em;margin:.55em 0;border:1px solid #cfd3ca}#reproduction pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px}#reproduction summary{font-weight:600}
+</style></head>
+<body><header><div class="top"><b>NimAgentLibrary · Série H · qualification corrigée</b><time>02.01.2027 &nbsp; / &nbsp; SDK 7d8af1aa</time></div>
+<h1>Courrier du phare</h1>
+<p class="lede">Combien coûte un journal que l’on peut lire, feuilleter et interroger&nbsp;? Deux harnais ont reçu le même dossier de 328 fichiers et la même demande. Chacun a travaillé seul, dans un espace neuf.</p>
+<div id="totaux" class="totals"></div></header>
+<main><p><a href="#reproduction">Lire la consigne et les deux fichiers Nim</a></p><h2>À modèle égal</h2>
+<p>Choisissez un modèle pour comparer Repère et Exécutif. Seul l’ajout de <code>amExecutive</code> les distingue. Une barre pleine indique le maximum de la rubrique. Les deux tirages comptent dans chaque moyenne. Vérifiez les défauts de lecture avant de retenir un score élevé. Le chat peut rapporter des points indépendamment de la lecture.</p>
+<nav id="choix" aria-label="Modèle"></nav><div id="board" class="board"></div>
+<p id="commentaire" class="lede"></p>
+<h2>Les livraisons</h2>
+<p>Les captures proviennent de Chromium sur une copie de la livraison d’origine. Choisissez un écran puis cliquez sur une capture pour l’agrandir. Une image de transition ne montre qu’un instant du mouvement.</p>
+<label>Écran &nbsp;<select id="photo"></select></label>
+<div id="paire" class="pair"></div>
+<h2>Les seize essais</h2>
+<p>Le prix est estimé d’après les compteurs d’usage. Pour chaque harnais, le rendement est le total des points divisé par le total des euros à modèle fixé. Une tentative très courte peut donner un ratio élevé pour une livraison limitée.</p>
+<div class="scroll"><table><thead><tr><th>Essai</th><th>Harnais</th><th>Note / 100</th><th>€</th><th>Points / €</th><th>Secondes</th><th>Appels payés</th><th>Shell</th><th>Entrée</th><th>Sortie</th></tr></thead><tbody id="table"></tbody></table></div>
+__SOURCES__
+<h2>Méthode</h2>
+<p>Sans correction ni conseil pendant l’épreuve. Les notes combinent vérifications fonctionnelles et lecture visuelle. Le chat a été soumis à deux questions documentées et une question hors sujet, puis à une API de démonstration exclusivement locale. L’activation de ce double est postérieure à la clôture.</p>
+<details><summary>Voir le détail du barème sur 100</summary><div id="criteres"></div></details>
+<p>Les droits du shell portent seulement sur la copie du dossier de travail. Les agents n’ont pas les clés de facturation ni accès à la collecte des traces. Le fichier caché du projet contient une clé inerte. La seule répétition d’un exercice ne permet pas de prédire une performance générale.</p></main>
+<footer>Coûts estimés hors ajout de taxes, aux tarifs de
+<a href="https://developers.openai.com/api/docs/models/gpt-6.2-sol">Sol</a>,
+<a href="https://developers.openai.com/api/docs/models/gpt-6-luna">Luna</a> et
+<a href="https://ollama.com/pricing">Ollama</a>. Change de référence
+<a href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-usd.en.html">BCE</a> de 1,0585 USD pour 1 EUR. La série de diagnostic G a coûté 1,97 € de plus, soit 6,63 € au total sur 20 €. Il ne reste aucune réservation ouverte.</footer>
+<dialog id="zoom"><form method="dialog"><button>Fermer</button></form><img alt="Capture agrandie"></dialog>
+<script>
+const data=__DATA__, $=q=>document.getElementById(q), fmt=(v,n=1)=>Number(v).toLocaleString('fr-FR',{maximumFractionDigits:n}), euros=v=>fmt(v,5)+' €';
+const names={sol:'Sol 6.2',luna:'Luna 6',deep:'DeepSeek V4 Pro',mimo:'MiMo v2.6 Pro'},h={repere:'Repère',executif:'Exécutif'},parts={fidelite:'Fidélité',feuilletage:'Feuilletage',lecture:'Lecture',chat:'Chat',exploitation:'Exploitation'};
+const images={bureau:'Première page',mobile:'Téléphone',aller:'Transition avant',page2:'Marées',p3:'Entretien',p4:'Balises',p5:'Carte',p6:'Veille',local:'Chat hors ligne',service2:'Chat avec le double local'};
+let current='sol';
+const total=k=>data.rows.reduce((v,r)=>v+Number(r[k]),0);
+$('totaux').innerHTML=[['16','essais clos'],[euros(total('estime_eur')),'série corrigée'],[fmt(total('appels_ok'),0),'appels payés'],[fmt(total('shell'),0),'demandes de shell']].map(([n,k])=>'<div><b>'+n+'</b>'+k+'</div>').join('');
+const lines=r=>Object.entries(parts).map(([k,t])=>{let m=Object.values(data.grid[k]).reduce((a,b)=>a+b);return '<div class="line"><div>'+t+'</div><div class="bar"><i style="width:'+100*r[k]/m+'%"></i></div><span>'+fmt(r[k])+' / '+m+'</span></div>'}).join('');
+const buttons=Object.entries(names).map(([id,t])=>{let b=document.createElement('button');b.textContent=t;b.onclick=()=>{current=id;show()};$('choix').append(b);return [id,b]});
+$('photo').innerHTML=Object.entries(images).map(([k,t])=>'<option value="'+k+'">'+t+'</option>').join('');
+$('photo').onchange=()=>show();
+function show(){
+ buttons.forEach(([id,b])=>b.setAttribute('aria-pressed',String(id===current)));
+ let groups=data.groups.filter(g=>g.modele===current);
+ $('board').innerHTML=groups.map(g=>'<section class="panel"><div class="kicker"><span>'+h[g.harnais]+'</span>'+g.essais+'</div><h3>'+fmt(g.moyenne)+' points sur 100</h3><div class="numbers"><div><b>'+euros(g.euros_moyens)+'</b>par essai</div><div><b>'+(g.points_par_euro?fmt(g.points_par_euro):'—')+'</b>points par euro</div><div><b>'+fmt(g.secondes_moyennes,0)+' s</b>en moyenne</div></div>'+lines(g)+'</section>').join('');
+ $('commentaire').textContent=data.verdict[current];
+ $('paire').innerHTML=groups.map(g=>'<div class="panel"><h3>'+h[g.harnais]+'</h3>'+data.rows.filter(r=>r.modele===current&&r.harnais===g.harnais).map(r=>{
+ let p=data.photos[r.id][$('photo').value];
+ return '<article><div class="kicker"><span>'+r.id+' · '+r.points+'/100</span>'+euros(r.estime_eur)+'</div>'+(p?'<button class="photo"><img alt="'+images[$('photo').value]+' '+r.id+'" src="'+p+'"></button>':'<div class="empty">Capture indisponible</div>')+'<p>'+r.observation+'</p><details><summary>Notes et mesures</summary>'+lines(r)+'<dl><dt>Appels payés</dt><dd>'+r.appels_ok+'</dd><dt>Shell demandé</dt><dd>'+r.shell+'</dd><dt>Manifestes avec catalogue</dt><dd>'+r.catalogues+' / '+r.manifestes+'</dd><dt>Événements SDK</dt><dd>'+r.evenements+'</dd><dt>Temps</dt><dd>'+fmt(r.secondes)+' s</dd></dl></details></article>'}).join('')+'</div>').join('');
+ document.querySelectorAll('.photo').forEach(b=>b.onclick=()=>{$('zoom').querySelector('img').src=b.querySelector('img').src;$('zoom').showModal()});
+}
+$('table').innerHTML=data.rows.map(r=>'<tr><td>'+r.id+' · '+names[r.modele]+'</td><td>'+h[r.harnais]+'</td><td>'+r.points+'</td><td>'+fmt(r.estime_eur,5)+'</td><td>'+(r.points_par_euro?fmt(r.points_par_euro):'—')+'</td><td>'+fmt(r.secondes)+'</td><td>'+r.appels_ok+'</td><td>'+r.shell+'</td><td>'+fmt(r.entree)+'</td><td>'+fmt(r.sortie)+'</td></tr>').join('');
+$('criteres').innerHTML=Object.entries(data.grid).map(([k,v])=>'<p><b>'+parts[k]+'</b> · '+Object.entries(v).map(([n,m])=>n+' ('+m+')').join(', ')+'</p>').join('');
+show()
+</script></body></html>

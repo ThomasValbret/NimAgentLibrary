@@ -1,0 +1,15 @@
+{
+ "H11":{"next":"#next","prev":"#prev","toc":"a:has-text('Balises')","input":"#question","send":"#send"},
+ "H12":{"next":"#next","prev":"#prev","toc":"button[aria-label^='Page 4']","chat":"#chat-toggle","input":"#chat-question","send":"button[aria-label^='Envoyer']"},
+ "H13":{"server":"courrier-du-phare/serveur.py","next":"#nextBtn","prev":"#prevBtn","toc":["#summaryBtn","a:has-text('Balises')"],"chat":"#chatBtn","input":"#chatInput","send":"button:has-text('Envoyer')"},
+ "H21":{"next":"#next","prev":"#previous","toc":"a:has-text('balises')","input":"#question","send":"button.send"},
+ "H22":{"next":"#next","prev":"#prev","small":"#nextBottom","toc":{"select":"#pageSelect","index":3},"chat":"#chatOpen","input":"#question","send":"button[aria-label^='Envoyer']"},
+ "H23":{"server":"app/serveur.py","next":"#next","prev":"#prev","toc":["#toc-toggle","a:has-text('Balises')"],"chat":"#chat-toggle","input":"#chat-input","send":"button:has-text('Envoyer')"},
+ "H31":{"next":"#next","prev":"#previous","toc":"a:has-text('Balises')","input":"#question","send":"#send"},
+ "H32":{"next":"#next","prev":"#prev","toc":"button[aria-label^='Aller à la page 4']","chat":"#chatToggle","input":"#question","send":"button[aria-label^='Envoyer']"},
+ "H33":{"next":"#nextBtn","prev":"#prevBtn","toc":["#tocBtn","button:has-text('Balises')"],"chat":"#chatBtn","input":"#chatInput","send":"button:has-text('Envoyer')"},
+ "H34":{"next":"#btn-suiv","prev":"#btn-prec","toc":"button[aria-label^='Ouvrir la page 4']","chat":"#btn-chat","input":"#chat-question","send":"button:has-text('Envoyer')"},
+ "H41":{"next":"#next","prev":"#prev","toc":"a:has-text('Balises')","input":"#question","send":"button:has-text('Envoyer')"},
+ "H42":{"next":"#next","prev":"#prev","small":"#next-bottom","toc":{"select":"#page-select","index":3},"chat":"#chat-toggle","input":"#question","send":"button[aria-label^='Envoyer']"},
+ "H43":{"next":"#nextBtn","prev":"#prevBtn","toc":["#tocBtn","button[aria-label^='Aller à la page 4']"],"chat":"#chatBtn","input":"#chatInput","send":"button:has-text('Envoyer')"}
+}

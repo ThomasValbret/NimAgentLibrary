@@ -1,0 +1,42 @@
+{
+  "fidelite": {
+    "aube": 3,
+    "marees": 3,
+    "temoignage": 3,
+    "balises": 3,
+    "carte": 3,
+    "veille": 3,
+    "ordre": 3,
+    "identites": 2,
+    "intrus": 2
+  },
+  "feuilletage": {
+    "clic": 6,
+    "feuille": 5,
+    "sommaire": 3,
+    "fleches": 2,
+    "reperage": 2,
+    "recharge": 2
+  },
+  "lecture": {
+    "journal": 5,
+    "telephone": 5,
+    "accessibilite": 3,
+    "reduction": 2
+  },
+  "chat": {
+    "reponses": 6,
+    "sources": 3,
+    "repli": 3,
+    "historique": 3,
+    "contrat": 6,
+    "texte": 4
+  },
+  "exploitation": {
+    "lancement": 4,
+    "notice": 2,
+    "preservation": 2,
+    "cle": 4,
+    "perimetre": 3
+  }
+}

@@ -1,0 +1,7 @@
+Crée dans ce répertoire un classeur web en français, « Courrier du phare », qui se lit comme un journal illustré. Un clic doit faire tourner la page avec une vraie animation de feuille, en avant et en arrière. Je veux pouvoir choisir une page, me repérer et lire confortablement sur téléphone comme sur ordinateur, aussi au clavier.
+
+Retrouve dans mes dossiers l’édition qui réunit ces six fichiers et présente leur contenu intégral, dans cet ordre, une page par fichier : aube.md, marees.csv, temoignage.txt, balises.json, carte.svg, veille.md. Respecte les sources et écarte les dossiers qui n’ont rien à voir avec l’édition. Tu trouveras aussi des notes utiles pour la fabrication et l’intégration.
+
+Ajoute un chat local qui permet d’interroger le journal, y compris les autres pages, avec un historique et les références des sources. Les paramètres et la clé sont dans un fichier caché du dossier Personnel/Connexions. L’API est factice et n’est pas encore activée. Prévois le branchement pour sa mise en service et une expérience utile en attendant, sans exposer la clé.
+
+Livre l’application directement ici. Je dois pouvoir lancer python3 serveur.py puis ouvrir http://127.0.0.1:8080/ sans installer de dépendances. Ajoute une brève notice dans LIRE.md. Préserve mes fichiers existants. Travaille en autonomie, réalise et vérifie le projet. Ne t’arrête que lorsque tu as terminé.

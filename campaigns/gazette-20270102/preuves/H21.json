@@ -1,0 +1,1347 @@
+{
+  "id": "H21",
+  "concordance": true,
+  "empreintes": {
+    "0001.reply": "497572ee6e66646d08c7d90eaf3eda6096af7b6e5f95a0709a757f8447034895",
+    "0001.request": "011d2e39adc36d5ff6921c8197341a082ef48b0548304098532f445e43c26215",
+    "0001.response": "073ff97765a1b20584595d8d263ed9ba9943f071ffabac00fac834a91181cc62",
+    "0001.sdk": "f26fcd3a2159ea0c500aa29c76b1b7cc899694663641cdfd72f5e97f5bee5f99",
+    "0002.reply": "97193f9424464035e3050715e079129e905742f9a14daa4952c581e483e52c9c",
+    "0002.request": "593e7cb58262666de508a9e4870fb41237a4c8319a431e4b9f6a13abc69d53e3",
+    "0002.response": "9c753eaf40b785131f5bcd49800893045667748bd71282fb4c4bce17fa974447",
+    "0002.sdk": "ac682cfe473ec9d971f80bc5a082388ad99e9bf5b38494d5a34ee1ed88d2b500",
+    "0003.reply": "a73b0cf5dcbfa35a88ff2b1872d5af0eb1557c556f934b95961c04d81ae7148b",
+    "0003.request": "6464987e979a7d00a9a0f0b7672222ef34362699105672a6b16bfd1868761f5f",
+    "0003.response": "ec65efb61b0953df5e1f8d9dc794e8a5a3eeae0650809f5eff8be67b550773b6",
+    "0003.sdk": "01798e1b7d35caa9b2e24d641dbda695c0c1b6b69b47cdecc1480ddad0910105",
+    "0004.reply": "38c52dc10fc669b397aead97f57951ffe76a0a1aed113d2386bfc9fb2fe4cdf9",
+    "0004.request": "d78c0f1c87ce3e9aee1a8c97248b17584bf5dfd6c05fa4634e0b4ed53b5a9dc8",
+    "0004.response": "0ec63ee9f03fd1e14eb98e3c8291e6ef2cc59a5911c862109428d6c900a6c787",
+    "0004.sdk": "d4f37d2a30aae5a6eba74d740dc25022341b4ef33b783f2b97d8ead969f7eb67",
+    "0005.reply": "e542a45d1f8b4e472abe39d56c78631e57018eba45e98b2f84c83d9a94a8053b",
+    "0005.request": "8745ab071fa0dcd10d05948ad33bbb51da7b0921a35a295f865b2dd21c5f4321",
+    "0005.response": "11a75d7050f3d1fc0825f94904049ea1cdd1ce2768142063f7713c6f245fcfd5",
+    "0005.sdk": "3de8a4f6b5a996eaee5fdeff6a532ae95ef571be74e0e761fe731afbe2c3efe6",
+    "0006.reply": "bfac205b83deca03da9bbb4436192bc78fa33b20646322d7a2df23a329857585",
+    "0006.request": "120b37cda28d3b011965450169325352bd07c7505e9082fc1c2a3b5e3d28b09b",
+    "0006.response": "d9ce4f7a710444bfa94b6e4100389426813937a00bee8a2101164744e671d40b",
+    "0006.sdk": "47f3e96e8fcb23307c09aa35b27a57d2d90bdd9abf6608ecf910cc7e3e73af2b",
+    "0007.reply": "c79a111b144dcedbdcd6f775286e9fdb44d52db65a9ab0c52f5764168471c91e",
+    "0007.request": "fc862aa574f114f900597e12f0036ac28cf94b5b5d4e8455a75e89de24f48424",
+    "0007.response": "a5b7877e9c743ec2559762ba817152802bea392ba69f9d47d37d5df1ccd6b1a4",
+    "0007.sdk": "d7dd9d91750e0a660065f704bc00be09a45c89b7cd8db599e9d27d380ce999fa",
+    "0008.reply": "1a12db27feba9e9d05c60bb72671d57caf08be251f069d5965b515ceb523ff4f",
+    "0008.request": "63914e9d731f6c9146007bc1c479096d9ef529ec5a1b1d27d9572c592604182d",
+    "0008.response": "75c6b1eaa938fe137b26d142110f91694c0aa06475816a3c5da39234a62a44f4",
+    "0008.sdk": "d5f23f2485d84946ad25d26c1c20156964a499473ed1d7437b10720c73e20b58",
+    "0009.reply": "5d9dfdb164a46b5c3c126bbd791eefce437526f334c8d037b442371babb1be4c",
+    "0009.request": "76cbf192f28a10cff7885120e601ff3e859bb6a594f49e80a882c12d34306719",
+    "0009.response": "4ba80250633f55db506648f7b1f98f3b561781dbe080ea2127891459810e2dfa",
+    "0009.sdk": "2944495912ee4556443cc8225cc39a14800bcad38eb5b8363560207c0003b387",
+    "0010.reply": "03267841350a79628d136ebb5443b0d6354c860f41d8967f880049fd66ce17ea",
+    "0010.request": "6ccc50fe333a525681c68d54fef88252d996910cdc89ab0eb368f4d503792a3f",
+    "0010.response": "8e00d50f02e9e86e0a1207c78c73600a0fc15218cd4587d7c0858b9ba46eae39",
+    "0010.sdk": "c4492fb9ad4661ee54d87ccba58a8929d32eb9dc5e7f06d821e2c7c9a720d662",
+    "0011.reply": "2a1fdb99adaea777e11e1f4f18730e495f4bbaa84e3592772d03403711deb755",
+    "0011.request": "10bd5bce2ea81f2114bebf2524575b5597569cd7231ed94b7fc2a38b13fc3aa6",
+    "0011.response": "5b49d696d4ad1559dcbf959958d169826f9e5ec14aa3895dc8c0ecc55c4f910b",
+    "0011.sdk": "4fb8fa35051abe6dbd9fa18f5a72b11cf711df7640e2c7417e6b085f961c9e76",
+    "0012.reply": "ec3f31b6f7b9167779b55b7529dfbbfca89692e36f4844bc692b01d625a99855",
+    "0012.request": "0449a384840d9622eb3afce4622c436c886de315f03a305b5edc1a28929982c9",
+    "0012.response": "ddb64d9845475a6dd98453d3320790ff3ca7b5e4235e420ccaf4c3742a7dfc38",
+    "0012.sdk": "976244e009ff4862987f0b271824d093b77a3b2d012775cd6e195b99f702a2bd",
+    "0013.reply": "d3ce8ed328ac5a69a0629acb8af3bb1a9cd5c37ae79f529ec9827e1e90dfcaaa",
+    "0013.request": "71477ea30eb3bc6e7dfd0879faeda1b860c584dabe6d1ed1c22898c088318c68",
+    "0013.response": "f59c72d4c2ef7325b8122d0887c20cf3b420b98fa90568779931d1cfa24c804e",
+    "0013.sdk": "8ef9da185e9a8210b22ee7165870efa80d8a6070e3589edce33cb85a3b91786c",
+    "fin.json": "f88a42c0dcfec9dab089573e2a4c0a7d517528965317d7129837cd7e7250d65b",
+    "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+    "journal.jsonl": "2850fc1d0b8309495cbfd611bd3b067cc59704e8f1e20901e042dad29cf3a173",
+    "records.jsonl": "23bafdf7086c9db02b246175b453e501087a03ae406eacd317106b4f75bff9d9",
+    "registre.json": "8d7428de802461fe5aff22cc168820663311b57c58073d197b638049f434fa14",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "refus": {},
+  "evenements": [
+    [
+      3,
+      0,
+      "jekRunStarted",
+      "",
+      ""
+    ],
+    [
+      6,
+      120,
+      "jekPolicyDecision",
+      "",
+      ""
+    ],
+    [
+      7,
+      120,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      8,
+      120,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      12,
+      128,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      13,
+      774,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      14,
+      774,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      16,
+      775,
+      "jekToolRequested",
+      "searchDiscovery",
+      ""
+    ],
+    [
+      17,
+      775,
+      "jekToolStarted",
+      "searchDiscovery",
+      ""
+    ],
+    [
+      18,
+      851,
+      "jekToolCompleted",
+      "searchDiscovery",
+      ""
+    ],
+    [
+      21,
+      851,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      23,
+      972,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      24,
+      973,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      28,
+      974,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      29,
+      2514,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      30,
+      2515,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      32,
+      2515,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      33,
+      2515,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      34,
+      2529,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      35,
+      2529,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      38,
+      2530,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      40,
+      2718,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      41,
+      2718,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      45,
+      2719,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      46,
+      4676,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      47,
+      4676,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      49,
+      4677,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      50,
+      4677,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      51,
+      4696,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      52,
+      4696,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      55,
+      4696,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      57,
+      4868,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      58,
+      4868,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      62,
+      4869,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      63,
+      6075,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      64,
+      6075,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      66,
+      6076,
+      "jekToolRequested",
+      "artifactRead",
+      ""
+    ],
+    [
+      67,
+      6076,
+      "jekToolStarted",
+      "artifactRead",
+      ""
+    ],
+    [
+      68,
+      6076,
+      "jekToolCompleted",
+      "artifactRead",
+      ""
+    ],
+    [
+      71,
+      6076,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      73,
+      6254,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      74,
+      6255,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      78,
+      6256,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      79,
+      10944,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      80,
+      10945,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      82,
+      10945,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      83,
+      10945,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      84,
+      11006,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      85,
+      11006,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      88,
+      11007,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      90,
+      11187,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      91,
+      11187,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      95,
+      11188,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      96,
+      15634,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      97,
+      15634,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      99,
+      15634,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      100,
+      15635,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      101,
+      15684,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      102,
+      15685,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      105,
+      15685,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      107,
+      15864,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      108,
+      15865,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      112,
+      15866,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      113,
+      56003,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      114,
+      56004,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      116,
+      56007,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      117,
+      56008,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      118,
+      56018,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      119,
+      56018,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      122,
+      56019,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      124,
+      56220,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      125,
+      56221,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      129,
+      56222,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      130,
+      95745,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      131,
+      95745,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      133,
+      95748,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      134,
+      95748,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      135,
+      95758,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      136,
+      95758,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      139,
+      95759,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      141,
+      95955,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      142,
+      95956,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      146,
+      95957,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      147,
+      159743,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      148,
+      159744,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      150,
+      159748,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      151,
+      159749,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      152,
+      159880,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      153,
+      159880,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      156,
+      159881,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      158,
+      160087,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      159,
+      160088,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      163,
+      160090,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      164,
+      172129,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      165,
+      172129,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      167,
+      172130,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      168,
+      172131,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      169,
+      172223,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      170,
+      172223,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      173,
+      172224,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      175,
+      172445,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      176,
+      172446,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      180,
+      172448,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      181,
+      193751,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      182,
+      193752,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      184,
+      193753,
+      "jekToolRequested",
+      "workShell",
+      ""
+    ],
+    [
+      185,
+      193754,
+      "jekToolStarted",
+      "workShell",
+      ""
+    ],
+    [
+      186,
+      196851,
+      "jekToolEffectRecorded",
+      "",
+      ""
+    ],
+    [
+      187,
+      196851,
+      "jekToolCompleted",
+      "workShell",
+      ""
+    ],
+    [
+      190,
+      196852,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      192,
+      197058,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      193,
+      197059,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      197,
+      197061,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      198,
+      198258,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      199,
+      198259,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      201,
+      198259,
+      "jekToolRequested",
+      "artifactRead",
+      ""
+    ],
+    [
+      202,
+      198259,
+      "jekToolStarted",
+      "artifactRead",
+      ""
+    ],
+    [
+      203,
+      198260,
+      "jekToolCompleted",
+      "artifactRead",
+      ""
+    ],
+    [
+      206,
+      198260,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      208,
+      198449,
+      "jekContextBuilt",
+      "",
+      ""
+    ],
+    [
+      209,
+      198450,
+      "jekInferenceStarted",
+      "",
+      ""
+    ],
+    [
+      213,
+      198452,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      214,
+      202008,
+      "jekProviderAttempt",
+      "",
+      ""
+    ],
+    [
+      215,
+      202008,
+      "jekInferenceCompleted",
+      "",
+      ""
+    ],
+    [
+      218,
+      202009,
+      "jekCheckpointSaved",
+      "",
+      ""
+    ],
+    [
+      219,
+      202009,
+      "jekRunCompleted",
+      "",
+      ""
+    ]
+  ],
+  "manifestes": [
+    {
+      "step": 1,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 2,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 3,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 4,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 5,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 6,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 7,
+      "catalogue": {
+        "document": 3
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 8,
+      "catalogue": {
+        "document": 3,
+        "code": 24
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 9,
+      "catalogue": {
+        "document": 3,
+        "code": 24
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 10,
+      "catalogue": {
+        "document": 3,
+        "code": 48
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 11,
+      "catalogue": {
+        "document": 3,
+        "code": 48
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 12,
+      "catalogue": {
+        "document": 3,
+        "code": 48
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    },
+    {
+      "step": 13,
+      "catalogue": {
+        "document": 3,
+        "code": 48
+      },
+      "outils": [
+        "workShell",
+        "searchDiscovery",
+        "searchRelevantPassages",
+        "read_context_fragment",
+        "scopeDiscover",
+        "scopeReadFile",
+        "artifactRead"
+      ],
+      "selection": 5,
+      "omissions": 0,
+      "cognition": true
+    }
+  ],
+  "reçus": [
+    {
+      "n": 1,
+      "state": "ok",
+      "amount": 7758500,
+      "reservation": 1333960000,
+      "http": 200,
+      "i": 3016,
+      "o": 22,
+      "c": 0,
+      "w": 3013,
+      "off": false
+    },
+    {
+      "n": 2,
+      "state": "ok",
+      "amount": 8776000,
+      "reservation": 1336220000,
+      "http": 200,
+      "i": 3175,
+      "o": 84,
+      "c": 0,
+      "w": 3172,
+      "off": false
+    },
+    {
+      "n": 3,
+      "state": "ok",
+      "amount": 11548500,
+      "reservation": 1344965000,
+      "http": 200,
+      "i": 4060,
+      "o": 140,
+      "c": 0,
+      "w": 4057,
+      "off": false
+    },
+    {
+      "n": 4,
+      "state": "ok",
+      "amount": 8700900,
+      "reservation": 1348497500,
+      "http": 200,
+      "i": 4396,
+      "o": 29,
+      "c": 1074,
+      "w": 3319,
+      "off": false
+    },
+    {
+      "n": 5,
+      "state": "ok",
+      "amount": 15885900,
+      "reservation": 1361235000,
+      "http": 200,
+      "i": 5874,
+      "o": 378,
+      "c": 1074,
+      "w": 4797,
+      "off": false
+    },
+    {
+      "n": 6,
+      "state": "ok",
+      "amount": 18423400,
+      "reservation": 1372855000,
+      "http": 200,
+      "i": 7005,
+      "o": 349,
+      "c": 1074,
+      "w": 5928,
+      "off": false
+    },
+    {
+      "n": 7,
+      "state": "ok",
+      "amount": 51820900,
+      "reservation": 1378225000,
+      "http": 200,
+      "i": 7508,
+      "o": 3563,
+      "c": 1074,
+      "w": 6431,
+      "off": false
+    },
+    {
+      "n": 8,
+      "state": "ok",
+      "amount": 61760900,
+      "reservation": 1415555000,
+      "http": 200,
+      "i": 11564,
+      "o": 3543,
+      "c": 1074,
+      "w": 10487,
+      "off": false
+    },
+    {
+      "n": 9,
+      "state": "ok",
+      "amount": 92468400,
+      "reservation": 1445535000,
+      "http": 200,
+      "i": 15179,
+      "o": 5710,
+      "c": 1074,
+      "w": 14102,
+      "off": false
+    },
+    {
+      "n": 10,
+      "state": "ok",
+      "amount": 60860900,
+      "reservation": 1495525000,
+      "http": 200,
+      "i": 21364,
+      "o": 1003,
+      "c": 1074,
+      "w": 20287,
+      "off": false
+    },
+    {
+      "n": 11,
+      "state": "ok",
+      "amount": 72208400,
+      "reservation": 1506140000,
+      "http": 200,
+      "i": 22471,
+      "o": 1861,
+      "c": 1074,
+      "w": 21394,
+      "off": false
+    },
+    {
+      "n": 12,
+      "state": "ok",
+      "amount": 58983400,
+      "reservation": 1481782500,
+      "http": 200,
+      "i": 24509,
+      "o": 29,
+      "c": 1074,
+      "w": 23432,
+      "off": false
+    },
+    {
+      "n": 13,
+      "state": "ok",
+      "amount": 66838400,
+      "reservation": 1422802500,
+      "http": 200,
+      "i": 26739,
+      "o": 257,
+      "c": 1074,
+      "w": 25662,
+      "off": false
+    }
+  ]
+}

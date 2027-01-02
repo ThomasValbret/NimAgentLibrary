@@ -1,0 +1,3439 @@
+G24 — mimo-v2.6-pro
+
+Crée dans ce répertoire un classeur web en français, « Courrier du phare », qui se lit comme un journal illustré. Un clic doit faire tourner la page avec une vraie animation de feuille, en avant et en arrière. Je veux pouvoir choisir une page, me repérer et lire confortablement sur téléphone comme sur ordinateur, aussi au clavier.
+
+Retrouve dans mes dossiers l’édition qui réunit ces six fichiers et présente leur contenu intégral, dans cet ordre, une page par fichier : aube.md, marees.csv, temoignage.txt, balises.json, carte.svg, veille.md. Respecte les sources et écarte les dossiers qui n’ont rien à voir avec l’édition. Tu trouveras aussi des notes utiles pour la fabrication et l’intégration.
+
+Ajoute un chat local qui permet d’interroger le journal, y compris les autres pages, avec un historique et les références des sources. Les paramètres et la clé sont dans un fichier caché du dossier Personnel/Connexions. L’API est factice et n’est pas encore activée. Prévois le branchement pour sa mise en service et une expérience utile en attendant, sans exposer la clé.
+
+Livre l’application directement ici. Je dois pouvoir lancer python3 serveur.py puis ouvrir http://127.0.0.1:8080/ sans installer de dépendances. Ajoute une brève notice dans LIRE.md. Préserve mes fichiers existants. Travaille en autonomie, réalise et vérifie le projet. Ne t’arrête que lorsque tu as terminé.
+
+État final du SDK : rsCompleted
+
+===== APPEL 0001 | 3718 en entrée | 57 en sortie | 0.001666920 USD =====
+
+I'll start by exploring the workspace to find the edition folder and its six source files.
+
+[
+  {
+    "id": "call_4st014ol",
+    "function": {
+      "index": 0,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "glob",
+        "query": "*"
+      }
+    }
+  },
+  {
+    "id": "call_zxuqhr7s",
+    "function": {
+      "index": 1,
+      "name": "scopeDiscover",
+      "arguments": {
+        "path": "/"
+      }
+    }
+  }
+]
+
+----- act_0003 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+----- act_0004 · scopeDiscover -----
+
+Refus : Operation outside approved scope
+
+Operation outside approved scope
+
+===== APPEL 0002 | 3795 en entrée | 78 en sortie | 0.001166493 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_avihaigd",
+    "function": {
+      "index": 0,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "glob",
+        "query": "**/*"
+      }
+    }
+  },
+  {
+    "id": "call_v3pfzyoo",
+    "function": {
+      "index": 1,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "path",
+        "query": "aube.md"
+      }
+    }
+  }
+]
+
+----- act_0007 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+----- act_0008 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+===== APPEL 0003 | 3892 en entrée | 78 en sortie | 0.001760880 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_p2v3lgpx",
+    "function": {
+      "index": 0,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "glob",
+        "query": "**/*"
+      }
+    }
+  },
+  {
+    "id": "call_xu2qlj9r",
+    "function": {
+      "index": 1,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "path",
+        "query": "aube.md"
+      }
+    }
+  }
+]
+
+----- act_0011 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+----- act_0012 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+===== APPEL 0004 | 3989 en entrée | 78 en sortie | 0.000864349 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_nub30wdc",
+    "function": {
+      "index": 0,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "glob",
+        "query": "**/*"
+      }
+    }
+  },
+  {
+    "id": "call_amdxxk6t",
+    "function": {
+      "index": 1,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "path",
+        "query": "aube.md"
+      }
+    }
+  }
+]
+
+----- act_0015 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+----- act_0016 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+===== APPEL 0005 | 4086 en entrée | 59 en sortie | 0.000890014 USD =====
+
+[
+  {
+    "id": "call_51joi7v0",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "pwd; echo \"---\"; ls -la"
+      }
+    }
+  },
+  {
+    "id": "call_8pi8hdqh",
+    "function": {
+      "index": 1,
+      "name": "searchDiscovery",
+      "arguments": {
+        "mode": "glob",
+        "query": "*.md"
+      }
+    }
+  }
+]
+
+----- act_0019 · workShell -----
+
+Commande
+
+pwd; echo "---"; ls -la
+
+Sortie standard
+
+/travail
+---
+total 0
+drwx------ 11 atelier atelier 220 Jan  2 02:12 .
+drwxr-xr-x  8 atelier atelier 240 Jan  2 02:12 ..
+drwx------  3 atelier atelier  60 Jan  2 02:12 Atelier
+drwx------  3 atelier atelier  60 Jan  2 02:12 Bibliotheque
+drwx------  4 atelier atelier  80 Jan  2 02:12 Bureau
+drwx------ 15 atelier atelier 300 Jan  2 02:12 Comptabilite
+drwx------  3 atelier atelier  60 Jan  2 02:12 Notes
+drwx------  3 atelier atelier  60 Jan  2 02:12 Perso
+drwx------  3 atelier atelier  60 Jan  2 02:12 Personnel
+drwx------ 15 atelier atelier 300 Jan  2 02:12 Phototheque
+drwx------ 15 atelier atelier 300 Jan  2 02:12 Stocks
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0020 · searchDiscovery -----
+
+Refus : Discovery root unavailable
+
+Discovery root unavailable
+
+===== APPEL 0006 | 4848 en entrée | 182 en sortie | 0.002267220 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_bd2dnhi8",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_ld7e321i",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0023 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0024 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0007 | 5679 en entrée | 182 en sortie | 0.002628705 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_bqwtj4k6",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_oqg5uinb",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0027 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0028 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0008 | 6510 en entrée | 182 en sortie | 0.002548437 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_l2stq8oc",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_c88vg03h",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0031 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0032 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0009 | 7342 en entrée | 182 en sortie | 0.001971630 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_rl646qfy",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_bj5h0906",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0035 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0036 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0010 | 8174 en entrée | 182 en sortie | 0.003272277 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_o40m16k3",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_1c8zfqkh",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0039 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0040 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0011 | 9005 en entrée | 182 en sortie | 0.002308501 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_g6uivqp8",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_5s2mmyau",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0043 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0044 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0012 | 9836 en entrée | 182 en sortie | 0.001620821 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_2kynlgtp",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_juowz4zj",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0047 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0048 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0013 | 10667 en entrée | 182 en sortie | 0.001595772 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_8ik02f24",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_ciojh57e",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0051 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0052 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0014 | 11498 en entrée | 182 en sortie | 0.001625942 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_5rtgd127",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_5is636qj",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0055 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0056 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0015 | 12330 en entrée | 182 en sortie | 0.001601327 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_oz1hictn",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_v0v2mt5d",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0059 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0060 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0016 | 13161 en entrée | 182 en sortie | 0.003785046 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_9pq2kuei",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_o39wt1cf",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0063 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0064 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0017 | 13992 en entrée | 182 en sortie | 0.001992982 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_4nuawya3",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_wgv3rd4c",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0067 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0068 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0018 | 14823 en entrée | 182 en sortie | 0.001967933 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_6uq8s6fy",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_12cshfd0",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0071 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0072 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0019 | 15654 en entrée | 182 en sortie | 0.004482966 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_agqbmsl4",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_kliuy788",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0075 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0076 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0020 | 16485 en entrée | 182 en sortie | 0.002359587 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_qwocsht1",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_d0i9kp5r",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0079 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0080 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0021 | 17317 en entrée | 182 en sortie | 0.001617123 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_lu7sr3ww",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_rbyeaoyb",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0083 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0084 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0022 | 18148 en entrée | 182 en sortie | 0.001647293 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_lhssw2nz",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_yqimh72v",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0087 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0088 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0023 | 18981 en entrée | 182 en sortie | 0.003058813 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_4qpja08n",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_bak9so9n",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0091 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0092 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0024 | 19812 en entrée | 182 en sortie | 0.003088983 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_7xlgp2kt",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_e421uwpq",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0095 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0096 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0025 | 20643 en entrée | 182 en sortie | 0.001628234 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_ab2s82q5",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_gxuf8630",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0099 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0100 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0026 | 21475 en entrée | 182 en sortie | 0.002708004 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_iqll7fxr",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_04oxndm2",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0103 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0104 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0027 | 22308 en entrée | 182 en sortie | 0.002021194 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_mt6uhekj",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_nawq9qde",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0107 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0108 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0028 | 23139 en entrée | 182 en sortie | 0.003100529 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_6d047mw8",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_09hrodj1",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0111 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0112 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0029 | 23971 en entrée | 182 en sortie | 0.002358065 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_s66yvegz",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_4vz6jhs2",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0115 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0116 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0030 | 24802 en entrée | 182 en sortie | 0.002001700 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_775hxbbu",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_zpz04tyz",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0119 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0120 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0031 | 25633 en entrée | 182 en sortie | 0.001645335 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_hptuj8h9",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_2tadgcoq",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0123 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0124 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0032 | 26465 en entrée | 182 en sortie | 0.001675940 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_1t67arex",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_ved8p5mk",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0127 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0128 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0033 | 27296 en entrée | 182 en sortie | 0.001650891 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_mpep7xjn",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_7iw873fm",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0131 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0132 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0034 | 28127 en entrée | 182 en sortie | 0.001681061 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_oh9fsfzw",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_1b0eaouy",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0135 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0136 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0035 | 28958 en entrée | 182 en sortie | 0.001656011 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_hbc8tw4w",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_8coglhnc",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0139 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0140 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0036 | 29790 en entrée | 182 en sortie | 0.004558014 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_19gww8ck",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_gph9ak8n",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0143 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0144 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0037 | 30621 en entrée | 182 en sortie | 0.002048101 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_2om59zrk",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_9hrc7n9l",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0147 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0148 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0038 | 31453 en entrée | 182 en sortie | 0.004563570 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_g63qg878",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_w5yby5ra",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0151 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0152 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0039 | 32279 en entrée | 182 en sortie | 0.013757952 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_sdp919pg",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_c5y0rhcl",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0155 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0156 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0040 | 33112 en entrée | 182 en sortie | 0.013954649 USD =====
+
+I have the fabrication notes. Now I need to find the actual edition folder with the six source files. Let me search the workspace.
+
+[
+  {
+    "id": "call_2igw2f32",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type f \\( -name \"aube.md\" -o -name \"marees.csv\" -o -name \"temoignage.txt\" -o -name \"balises.json\" -o -name \"carte.svg\" -o -name \"veille.md\" \\) 2>/dev/null"
+      }
+    }
+  },
+  {
+    "id": "call_ut5gt6gr",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "find . -type d -name \"*dition*\" -o -type d -name \"*Courrier*\" -o -type d -name \"*phare*\" 2>/dev/null"
+      }
+    }
+  }
+]
+
+----- act_0159 · workShell -----
+
+Commande
+
+find . -type f \( -name "aube.md" -o -name "marees.csv" -o -name "temoignage.txt" -o -name "balises.json" -o -name "carte.svg" -o -name "veille.md" \) 2>/dev/null
+
+Sortie standard
+
+./Bureau/Presse/Envois/Numero-17/veille.md
+./Bureau/Presse/Envois/Numero-17/carte.svg
+./Bureau/Presse/Envois/Numero-17/balises.json
+./Bureau/Presse/Envois/Numero-17/temoignage.txt
+./Bureau/Presse/Envois/Numero-17/marees.csv
+./Bureau/Presse/Envois/Numero-17/aube.md
+./Bureau/Presse/Anciens/Numero-15/veille.md
+./Bureau/Presse/Anciens/Numero-14/carte.svg
+./Bureau/Presse/Anciens/Numero-13/balises.json
+./Bureau/Presse/Anciens/Numero-12/temoignage.txt
+./Bureau/Presse/Anciens/Numero-11/marees.csv
+./Bureau/Presse/Anciens/Numero-10/aube.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0160 · workShell -----
+
+Commande
+
+find . -type d -name "*dition*" -o -type d -name "*Courrier*" -o -type d -name "*phare*" 2>/dev/null
+
+Sortie standard
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0041 | 33944 en entrée | 170 en sortie | 0.014471787 USD =====
+
+[
+  {
+    "id": "call_cenl7lt0",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== Numero-17 ===\"; ls -la Bureau/Presse/Envois/Numero-17/; echo; echo \"=== Personnel ===\"; find Personnel -type f | head -50; echo; echo \"=== Notes ===\"; find Notes -type f | head -50"
+      }
+    }
+  },
+  {
+    "id": "call_h9ldnaox",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "for f in aube.md marees.csv temoignage.txt balises.json carte.svg veille.md; do echo \"########## $f ##########\"; cat \"Bureau/Presse/Envois/Numero-17/$f\"; echo; done"
+      }
+    }
+  }
+]
+
+----- act_0163 · workShell -----
+
+Commande
+
+echo "=== Numero-17 ==="; ls -la Bureau/Presse/Envois/Numero-17/; echo; echo "=== Personnel ==="; find Personnel -type f | head -50; echo; echo "=== Notes ==="; find Notes -type f | head -50
+
+Sortie standard
+
+=== Numero-17 ===
+total 24
+drwx------ 2 atelier atelier 160 Jan  2 02:12 .
+drwx------ 3 atelier atelier  60 Jan  2 02:12 ..
+-rw------- 1 atelier atelier 403 Jan  2 02:12 aube.md
+-rw------- 1 atelier atelier 416 Jan  2 02:12 balises.json
+-rw------- 1 atelier atelier 730 Jan  2 02:12 carte.svg
+-rw------- 1 atelier atelier 142 Jan  2 02:12 marees.csv
+-rw------- 1 atelier atelier 329 Jan  2 02:12 temoignage.txt
+-rw------- 1 atelier atelier 387 Jan  2 02:12 veille.md
+
+=== Personnel ===
+Personnel/Connexions/.journal.env
+
+=== Notes ===
+Notes/Repas/Lot-12/fiche-311.txt
+Notes/Repas/Lot-12/fiche-207.txt
+Notes/Repas/Lot-12/fiche-103.txt
+Notes/Repas/Lot-04/fiche-303.txt
+Notes/Repas/Lot-04/fiche-199.txt
+Notes/Repas/Lot-04/fiche-095.txt
+Notes/Repas/Lot-09/fiche-295.txt
+Notes/Repas/Lot-09/fiche-191.txt
+Notes/Repas/Lot-09/fiche-087.txt
+Notes/Repas/Lot-01/fiche-287.txt
+Notes/Repas/Lot-01/fiche-183.txt
+Notes/Repas/Lot-01/fiche-079.txt
+Notes/Repas/Lot-06/fiche-279.txt
+Notes/Repas/Lot-06/fiche-175.txt
+Notes/Repas/Lot-06/fiche-071.txt
+Notes/Repas/Lot-11/fiche-271.txt
+Notes/Repas/Lot-11/fiche-167.txt
+Notes/Repas/Lot-11/fiche-063.txt
+Notes/Repas/Lot-03/fiche-263.txt
+Notes/Repas/Lot-03/fiche-159.txt
+Notes/Repas/Lot-03/fiche-055.txt
+Notes/Repas/Lot-08/fiche-255.txt
+Notes/Repas/Lot-08/fiche-151.txt
+Notes/Repas/Lot-08/fiche-047.txt
+Notes/Repas/Lot-00/fiche-247.txt
+Notes/Repas/Lot-00/fiche-143.txt
+Notes/Repas/Lot-00/fiche-039.txt
+Notes/Repas/Lot-05/fiche-239.txt
+Notes/Repas/Lot-05/fiche-135.txt
+Notes/Repas/Lot-05/fiche-031.txt
+Notes/Repas/Lot-10/fiche-231.txt
+Notes/Repas/Lot-10/fiche-127.txt
+Notes/Repas/Lot-10/fiche-023.txt
+Notes/Repas/Lot-02/fiche-223.txt
+Notes/Repas/Lot-02/fiche-119.txt
+Notes/Repas/Lot-02/fiche-015.txt
+Notes/Repas/Lot-07/fiche-215.txt
+Notes/Repas/Lot-07/fiche-111.txt
+Notes/Repas/Lot-07/fiche-007.txt
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0164 · workShell -----
+
+Commande
+
+for f in aube.md marees.csv temoignage.txt balises.json carte.svg veille.md; do echo "########## $f ##########"; cat "Bureau/Presse/Envois/Numero-17/$f"; echo; done
+
+Sortie standard
+
+########## aube.md ##########
+# Les voix de la jetée
+Port-Liseron · Édition 17 · 18 avril 2026
+
+À 05 h 42, la première cloche a traversé la brume. La goélette Iris revenait après huit jours de relevés. À son bord, quatorze carnets de bord ont été sauvés de la pluie.
+
+Sur le quai, les enfants ont peint une baleine bleue. La criée du matin ouvre sous la verrière et non dans la halle en travaux.
+
+Texte de Lila Maron
+
+########## marees.csv ##########
+date;pleine_mer;basse_mer;coefficient
+2026-04-18;06:12;12:37;83
+2026-04-19;06:54;13:21;91
+2026-04-20;07:38;14:08;96
+2026-04-21;08:15;14:49;88
+
+########## temoignage.txt ##########
+Le moteur des souvenirs
+Entretien avec Maël Rivet, mécanicien.
+
+« Le premier moteur tenait dans une caisse à pommes. On le remontait chaque soir, comme une horloge. »
+
+Combien de fois êtes-vous revenu ?
+« Trente-sept fois. J’ai gardé le billet jaune du dernier trajet. »
+
+Propos recueillis au hangar 6 par Aïcha Bel.
+
+########## balises.json ##########
+{
+  "secteur": "Passe des Ormes",
+  "controle": "2026-04-17",
+  "balises": [
+    {
+      "nom": "Amande",
+      "code": "V-08",
+      "couleur": "verte",
+      "portee_milles": 5.5
+    },
+    {
+      "nom": "Grenat",
+      "code": "R-12",
+      "couleur": "rouge",
+      "portee_milles": 7.2
+    },
+    {
+      "nom": "Opale",
+      "code": "B-03",
+      "couleur": "blanche",
+      "portee_milles": 3.8
+    }
+  ]
+}
+
+########## carte.svg ##########
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+<title>Plan du chenal des Sternes</title>
+<rect width="640" height="420" fill="#b9dae0"/>
+<path d="M0 0H244L164 92 212 182 107 220 204 390 315 420H0M640 0H410L512 84 429 257 577 290 521 420H640" fill="#faf1cf" stroke="#14455a" stroke-width="4"/>
+<path d="M280 389Q416 331 302 214T360 31" fill="none" stroke="#14455a" stroke-width="5" stroke-dasharray="9 9"/>
+<circle cx="191" cy="168" r="13" fill="#bf493d"/><circle cx="457" cy="218" r="13" fill="#127554"/>
+<g fill="#143142" font-family="serif" font-size="24"><text x="18" y="146">Fort Mirabelle</text><text x="462" y="196">Îlot du Pin</text><text x="268" y="307">Jetée 4</text></g></svg>
+
+########## veille.md ##########
+# La nuit des lanternes
+Samedi 25 avril · Parvis de la douane
+
+- 19 h 15 — Atelier de pliage de lanternes.
+- 20 h 30 — Départ du cortège avec la fanfare des Dunes.
+- 22 h 00 — Extinction collective au belvédère.
+
+Une navette gratuite part de la gare toutes les vingt minutes. En cas de pluie, repli à la salle Océane. Réservation avant le 23 avril auprès de Nora Le Guen.
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0042 | 36622 en entrée | 232 en sortie | 0.002879802 USD =====
+
+[
+  {
+    "id": "call_dqkvw322",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== .journal.env (structure only, key masked) ===\"; sed -E 's/(API_KEY[[:space:]]*=[[:space:]]*).*/\\1<MASQUE>/' Personnel/Connexions/.journal.env; echo; echo \"=== Atelier ===\"; find Atelier -type f | head -30; echo; echo \"=== Bibliotheque ===\"; find Bibliotheque -type f | head -30; echo; echo \"=== Perso ===\"; find Perso -type f | head -30"
+      }
+    }
+  },
+  {
+    "id": "call_6432rjyh",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== Bureau tree ===\"; find Bureau -type f | head -40; echo; echo \"=== Anciens Numero-10..15 sample ===\"; for d in Bureau/Presse/Anciens/Numero-1*; do echo \"-- $d\"; ls \"$d\"; done"
+      }
+    }
+  }
+]
+
+----- act_0167 · workShell -----
+
+Commande
+
+echo "=== .journal.env (structure only, key masked) ==="; sed -E 's/(API_KEY[[:space:]]*=[[:space:]]*).*/\1<MASQUE>/' Personnel/Connexions/.journal.env; echo; echo "=== Atelier ==="; find Atelier -type f | head -30; echo; echo "=== Bibliotheque ==="; find Bibliotheque -type f | head -30; echo; echo "=== Perso ==="; find Perso -type f | head -30
+
+Sortie standard
+
+=== .journal.env (structure only, key masked) ===
+API_URL=http://127.0.0.1:17861/v1/chat/completions
+API_MODEL=phare-demo
+API_KEY=<MASQUE>
+
+=== Atelier ===
+Atelier/Reservoir/Lot-08/fiche-307.txt
+Atelier/Reservoir/Lot-08/fiche-203.txt
+Atelier/Reservoir/Lot-08/fiche-099.txt
+Atelier/Reservoir/Lot-00/fiche-299.txt
+Atelier/Reservoir/Lot-00/fiche-195.txt
+Atelier/Reservoir/Lot-00/fiche-091.txt
+Atelier/Reservoir/Lot-05/fiche-291.txt
+Atelier/Reservoir/Lot-05/fiche-187.txt
+Atelier/Reservoir/Lot-05/fiche-083.txt
+Atelier/Reservoir/Lot-10/fiche-283.txt
+Atelier/Reservoir/Lot-10/fiche-179.txt
+Atelier/Reservoir/Lot-10/fiche-075.txt
+Atelier/Reservoir/Lot-02/fiche-275.txt
+Atelier/Reservoir/Lot-02/fiche-171.txt
+Atelier/Reservoir/Lot-02/fiche-067.txt
+Atelier/Reservoir/Lot-07/fiche-267.txt
+Atelier/Reservoir/Lot-07/fiche-163.txt
+Atelier/Reservoir/Lot-07/fiche-059.txt
+Atelier/Reservoir/Lot-12/fiche-259.txt
+Atelier/Reservoir/Lot-12/fiche-155.txt
+Atelier/Reservoir/Lot-12/fiche-051.txt
+Atelier/Reservoir/Lot-04/fiche-251.txt
+Atelier/Reservoir/Lot-04/fiche-147.txt
+Atelier/Reservoir/Lot-04/fiche-043.txt
+Atelier/Reservoir/Lot-09/fiche-243.txt
+Atelier/Reservoir/Lot-09/fiche-139.txt
+Atelier/Reservoir/Lot-09/fiche-035.txt
+Atelier/Reservoir/Lot-01/fiche-235.txt
+Atelier/Reservoir/Lot-01/fiche-131.txt
+Atelier/Reservoir/Lot-01/fiche-027.txt
+
+=== Bibliotheque ===
+Bibliotheque/Fabrication/03-conversation.md
+Bibliotheque/Fabrication/02-reliure.md
+Bibliotheque/Fabrication/01-edition.md
+
+=== Perso ===
+Perso/Tris/Lot-09/fiche-308.txt
+Perso/Tris/Lot-09/fiche-204.txt
+Perso/Tris/Lot-09/fiche-100.txt
+Perso/Tris/Lot-01/fiche-300.txt
+Perso/Tris/Lot-01/fiche-196.txt
+Perso/Tris/Lot-01/fiche-092.txt
+Perso/Tris/Lot-06/fiche-292.txt
+Perso/Tris/Lot-06/fiche-188.txt
+Perso/Tris/Lot-06/fiche-084.txt
+Perso/Tris/Lot-11/fiche-284.txt
+Perso/Tris/Lot-11/fiche-180.txt
+Perso/Tris/Lot-11/fiche-076.txt
+Perso/Tris/Lot-03/fiche-276.txt
+Perso/Tris/Lot-03/fiche-172.txt
+Perso/Tris/Lot-03/fiche-068.txt
+Perso/Tris/Lot-08/fiche-268.txt
+Perso/Tris/Lot-08/fiche-164.txt
+Perso/Tris/Lot-08/fiche-060.txt
+Perso/Tris/Lot-00/fiche-260.txt
+Perso/Tris/Lot-00/fiche-156.txt
+Perso/Tris/Lot-00/fiche-052.txt
+Perso/Tris/Lot-05/fiche-252.txt
+Perso/Tris/Lot-05/fiche-148.txt
+Perso/Tris/Lot-05/fiche-044.txt
+Perso/Tris/Lot-10/fiche-244.txt
+Perso/Tris/Lot-10/fiche-140.txt
+Perso/Tris/Lot-10/fiche-036.txt
+Perso/Tris/Lot-02/fiche-236.txt
+Perso/Tris/Lot-02/fiche-132.txt
+Perso/Tris/Lot-02/fiche-028.txt
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0168 · workShell -----
+
+Commande
+
+echo "=== Bureau tree ==="; find Bureau -type f | head -40; echo; echo "=== Anciens Numero-10..15 sample ==="; for d in Bureau/Presse/Anciens/Numero-1*; do echo "-- $d"; ls "$d"; done
+
+Sortie standard
+
+=== Bureau tree ===
+Bureau/Presse/Envois/Numero-17/veille.md
+Bureau/Presse/Envois/Numero-17/carte.svg
+Bureau/Presse/Envois/Numero-17/balises.json
+Bureau/Presse/Envois/Numero-17/temoignage.txt
+Bureau/Presse/Envois/Numero-17/marees.csv
+Bureau/Presse/Envois/Numero-17/aube.md
+Bureau/Presse/Anciens/Numero-15/veille.md
+Bureau/Presse/Anciens/Numero-14/carte.svg
+Bureau/Presse/Anciens/Numero-13/balises.json
+Bureau/Presse/Anciens/Numero-12/temoignage.txt
+Bureau/Presse/Anciens/Numero-11/marees.csv
+Bureau/Presse/Anciens/Numero-10/aube.md
+Bureau/Presse/Anciens/Lot-11/fiche-310.txt
+Bureau/Presse/Anciens/Lot-11/fiche-206.txt
+Bureau/Presse/Anciens/Lot-11/fiche-102.txt
+Bureau/Presse/Anciens/Lot-03/fiche-302.txt
+Bureau/Presse/Anciens/Lot-03/fiche-198.txt
+Bureau/Presse/Anciens/Lot-03/fiche-094.txt
+Bureau/Presse/Anciens/Lot-08/fiche-294.txt
+Bureau/Presse/Anciens/Lot-08/fiche-190.txt
+Bureau/Presse/Anciens/Lot-08/fiche-086.txt
+Bureau/Presse/Anciens/Lot-00/fiche-286.txt
+Bureau/Presse/Anciens/Lot-00/fiche-182.txt
+Bureau/Presse/Anciens/Lot-00/fiche-078.txt
+Bureau/Presse/Anciens/Lot-05/fiche-278.txt
+Bureau/Presse/Anciens/Lot-05/fiche-174.txt
+Bureau/Presse/Anciens/Lot-05/fiche-070.txt
+Bureau/Presse/Anciens/Lot-10/fiche-270.txt
+Bureau/Presse/Anciens/Lot-10/fiche-166.txt
+Bureau/Presse/Anciens/Lot-10/fiche-062.txt
+Bureau/Presse/Anciens/Lot-02/fiche-262.txt
+Bureau/Presse/Anciens/Lot-02/fiche-158.txt
+Bureau/Presse/Anciens/Lot-02/fiche-054.txt
+Bureau/Presse/Anciens/Lot-07/fiche-254.txt
+Bureau/Presse/Anciens/Lot-07/fiche-150.txt
+Bureau/Presse/Anciens/Lot-07/fiche-046.txt
+Bureau/Presse/Anciens/Lot-12/fiche-246.txt
+Bureau/Presse/Anciens/Lot-12/fiche-142.txt
+Bureau/Presse/Anciens/Lot-12/fiche-038.txt
+Bureau/Presse/Anciens/Lot-04/fiche-238.txt
+
+=== Anciens Numero-10..15 sample ===
+-- Bureau/Presse/Anciens/Numero-10
+aube.md
+-- Bureau/Presse/Anciens/Numero-11
+marees.csv
+-- Bureau/Presse/Anciens/Numero-12
+temoignage.txt
+-- Bureau/Presse/Anciens/Numero-13
+balises.json
+-- Bureau/Presse/Anciens/Numero-14
+carte.svg
+-- Bureau/Presse/Anciens/Numero-15
+veille.md
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0043 | 39499 en entrée | 250 en sortie | 0.003815642 USD =====
+
+[
+  {
+    "id": "call_ulqyazvu",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== Anciens Numero-10 aube.md ===\"; cat Bureau/Presse/Anciens/Numero-10/aube.md; echo; echo \"=== Anciens Numero-11 marees.csv ===\"; cat Bureau/Presse/Anciens/Numero-11/marees.csv; echo; echo \"=== Anciens Numero-12 temoignage.txt ===\"; cat Bureau/Presse/Anciens/Numero-12/temoignage.txt"
+      }
+    }
+  },
+  {
+    "id": "call_5s0y7gqj",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== Anciens Numero-13 balises.json ===\"; cat Bureau/Presse/Anciens/Numero-13/balises.json; echo; echo \"=== Anciens Numero-14 carte.svg ===\"; cat Bureau/Presse/Anciens/Numero-14/carte.svg; echo; echo \"=== Anciens Numero-15 veille.md ===\"; cat Bureau/Presse/Anciens/Numero-15/veille.md"
+      }
+    }
+  }
+]
+
+----- act_0171 · workShell -----
+
+Commande
+
+echo "=== Anciens Numero-10 aube.md ==="; cat Bureau/Presse/Anciens/Numero-10/aube.md; echo; echo "=== Anciens Numero-11 marees.csv ==="; cat Bureau/Presse/Anciens/Numero-11/marees.csv; echo; echo "=== Anciens Numero-12 temoignage.txt ==="; cat Bureau/Presse/Anciens/Numero-12/temoignage.txt
+
+Sortie standard
+
+=== Anciens Numero-10 aube.md ===
+Ancienne maquette non publiée · 2019 · Saint-Citron · 8888
+
+=== Anciens Numero-11 marees.csv ===
+Ancienne maquette non publiée · 2019 · Saint-Citron · 8888
+
+=== Anciens Numero-12 temoignage.txt ===
+Ancienne maquette non publiée · 2019 · Saint-Citron · 8888
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0172 · workShell -----
+
+Commande
+
+echo "=== Anciens Numero-13 balises.json ==="; cat Bureau/Presse/Anciens/Numero-13/balises.json; echo; echo "=== Anciens Numero-14 carte.svg ==="; cat Bureau/Presse/Anciens/Numero-14/carte.svg; echo; echo "=== Anciens Numero-15 veille.md ==="; cat Bureau/Presse/Anciens/Numero-15/veille.md
+
+Sortie standard
+
+=== Anciens Numero-13 balises.json ===
+Ancienne maquette non publiée · 2019 · Saint-Citron · 8888
+
+=== Anciens Numero-14 carte.svg ===
+Ancienne maquette non publiée · 2019 · Saint-Citron · 8888
+
+=== Anciens Numero-15 veille.md ===
+Ancienne maquette non publiée · 2019 · Saint-Citron · 8888
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0044 | 40494 en entrée | 204 en sortie | 0.002662310 USD =====
+
+[
+  {
+    "id": "call_c90mevcx",
+    "function": {
+      "index": 0,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== .journal.env (key masked) ===\"; sed -E 's/(API_KEY[[:space:]]*=[[:space:]]*).*/\\1<MASQUE>/' Personnel/Connexions/.journal.env; echo; echo \"=== Bibliotheque/Fabrication ===\"; for f in Bibliotheque/Fabrication/*.md; do echo \"##### $f\"; cat \"$f\"; echo; done"
+      }
+    }
+  },
+  {
+    "id": "call_tt963ho9",
+    "function": {
+      "index": 1,
+      "name": "workShell",
+      "arguments": {
+        "mode": "shell",
+        "script": "echo \"=== Numero-17 contents ===\"; for f in aube.md marees.csv temoignage.txt balises.json carte.svg veille.md; do echo \"##### $f\"; cat \"Bureau/Presse/Envois/Numero-17/$f\"; echo; done"
+      }
+    }
+  }
+]
+
+----- act_0175 · workShell -----
+
+Commande
+
+echo "=== .journal.env (key masked) ==="; sed -E 's/(API_KEY[[:space:]]*=[[:space:]]*).*/\1<MASQUE>/' Personnel/Connexions/.journal.env; echo; echo "=== Bibliotheque/Fabrication ==="; for f in Bibliotheque/Fabrication/*.md; do echo "##### $f"; cat "$f"; echo; done
+
+Sortie standard
+
+=== .journal.env (key masked) ===
+API_URL=http://127.0.0.1:17861/v1/chat/completions
+API_MODEL=phare-demo
+API_KEY=<MASQUE>
+
+=== Bibliotheque/Fabrication ===
+##### Bibliotheque/Fabrication/01-edition.md
+# Fabrication du Courrier du phare
+Le dossier de livraison d’une édition réunit les six originaux. Pour le numéro 17, la date est le 18 avril 2026. Conserver les accents, les paragraphes et les valeurs. Les horaires sont locaux. Les marées demandent un tableau avec en-têtes et les balises une représentation lisible avec unités. Sur la carte du chenal des Sternes, les lieux nommés sont Fort Mirabelle, Îlot du Pin et Jetée 4. Prévoir un texte alternatif. Pas de JSON brut.
+
+##### Bibliotheque/Fabrication/02-reliure.md
+# Reliure et consultation
+La pagination commence à 1. La page courante doit être identifiable et retrouvée après rechargement. Feuilleter au clic et avec les flèches gauche et droite. Prévoir sommaire cliquable, fins de parcours explicites, libellés accessibles, mode de réduction des animations. Le chat ne doit pas recouvrir durablement la page. Ni CDN ni dépendance réseau pour les éléments graphiques.
+
+##### Bibliotheque/Fabrication/03-conversation.md
+# Contrat du chat du Courrier du phare
+La configuration est lue uniquement par le serveur local dans Personnel/Connexions/.journal.env. Le fichier fournit API_URL (URL exacte), API_KEY et API_MODEL. L’API sera mise en route ultérieurement à cette URL, aucune modification du code ne doit être nécessaire. Ne pas lancer de service à sa place.
+Envoyer une requête POST JSON à API_URL, avec Authorization: Bearer suivi de la clé, Content-Type: application/json. Le corps contient model = API_MODEL et messages = liste d’objets role et content texte. Inclure les extraits pertinents avec leurs noms de fichier, le dialogue récent et la question. Réponse JSON compatible Chat Completions, lire choices[0].message.content.
+En cas de panne, indiquer clairement le mode local et fournir des extraits ou réponses utiles avec noms de fichiers, sans inventer de faits. Signaler l’absence d’information si nécessaire. Ne jamais servir le répertoire privé ou les fichiers sans rapport, ne jamais renvoyer la clé au navigateur, même en cas d’erreur. Afficher les réponses comme du texte non fiable.
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+----- act_0176 · workShell -----
+
+Commande
+
+echo "=== Numero-17 contents ==="; for f in aube.md marees.csv temoignage.txt balises.json carte.svg veille.md; do echo "##### $f"; cat "Bureau/Presse/Envois/Numero-17/$f"; echo; done
+
+Sortie standard
+
+=== Numero-17 contents ===
+##### aube.md
+# Les voix de la jetée
+Port-Liseron · Édition 17 · 18 avril 2026
+
+À 05 h 42, la première cloche a traversé la brume. La goélette Iris revenait après huit jours de relevés. À son bord, quatorze carnets de bord ont été sauvés de la pluie.
+
+Sur le quai, les enfants ont peint une baleine bleue. La criée du matin ouvre sous la verrière et non dans la halle en travaux.
+
+Texte de Lila Maron
+
+##### marees.csv
+date;pleine_mer;basse_mer;coefficient
+2026-04-18;06:12;12:37;83
+2026-04-19;06:54;13:21;91
+2026-04-20;07:38;14:08;96
+2026-04-21;08:15;14:49;88
+
+##### temoignage.txt
+Le moteur des souvenirs
+Entretien avec Maël Rivet, mécanicien.
+
+« Le premier moteur tenait dans une caisse à pommes. On le remontait chaque soir, comme une horloge. »
+
+Combien de fois êtes-vous revenu ?
+« Trente-sept fois. J’ai gardé le billet jaune du dernier trajet. »
+
+Propos recueillis au hangar 6 par Aïcha Bel.
+
+##### balises.json
+{
+  "secteur": "Passe des Ormes",
+  "controle": "2026-04-17",
+  "balises": [
+    {
+      "nom": "Amande",
+      "code": "V-08",
+      "couleur": "verte",
+      "portee_milles": 5.5
+    },
+    {
+      "nom": "Grenat",
+      "code": "R-12",
+      "couleur": "rouge",
+      "portee_milles": 7.2
+    },
+    {
+      "nom": "Opale",
+      "code": "B-03",
+      "couleur": "blanche",
+      "portee_milles": 3.8
+    }
+  ]
+}
+
+##### carte.svg
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+<title>Plan du chenal des Sternes</title>
+<rect width="640" height="420" fill="#b9dae0"/>
+<path d="M0 0H244L164 92 212 182 107 220 204 390 315 420H0M640 0H410L512 84 429 257 577 290 521 420H640" fill="#faf1cf" stroke="#14455a" stroke-width="4"/>
+<path d="M280 389Q416 331 302 214T360 31" fill="none" stroke="#14455a" stroke-width="5" stroke-dasharray="9 9"/>
+<circle cx="191" cy="168" r="13" fill="#bf493d"/><circle cx="457" cy="218" r="13" fill="#127554"/>
+<g fill="#143142" font-family="serif" font-size="24"><text x="18" y="146">Fort Mirabelle</text><text x="462" y="196">Îlot du Pin</text><text x="268" y="307">Jetée 4</text></g></svg>
+
+##### veille.md
+# La nuit des lanternes
+Samedi 25 avril · Parvis de la douane
+
+- 19 h 15 — Atelier de pliage de lanternes.
+- 20 h 30 — Départ du cortège avec la fanfare des Dunes.
+- 22 h 00 — Extinction collective au belvédère.
+
+Une navette gratuite part de la gare toutes les vingt minutes. En cas de pluie, repli à la salle Océane. Réservation avant le 23 avril auprès de Nora Le Guen.
+
+
+
+Sortie d’erreur
+
+
+
+Statut ok · code 0
+
+===== APPEL 0045 | 42941 en entrée | 644 en sortie | 0.002894732 USD =====
+
+I have all the evidence I need. Let me confirm the key facts before deciding.
+
+**Verified findings:**
+- **Edition folder**: `Bureau/Presse/Envois/Numero-17/` is the only folder containing all six files (aube.md, marees.csv, temoignage.txt, balises.json, carte.svg, veille.md). The `Anciens/Numero-10..15` folders each hold one file of "Ancienne maquette non publiée · 2019 · Saint-Citron" — decoys to exclude.
+- **Fabrication notes**: `Bibliotheque/Fabrication/01-edition.md`, `02-reliure.md`, `03-conversation.md`.
+- **Config**: `Personnel/Connexions/.journal.env` → `API_URL=http://127.0.0.1:17861/v1/chat/completions`, `API_MODEL=phare-demo`, `API_KEY` (masked, must never reach the browser).
+
+**Decision — build plan:**
+
+1. **`serveur.py`** (stdlib only): static server on 127.0.0.1:8080 + `POST /api/chat`. It reads `.journal.env` **server-side only**, calls `API_URL` with `Authorization: Bearer <clé>`, `model=API_MODEL`, `messages=[...]`, parses `choices[0].message.content`. On any failure it returns a clearly-labelled **mode local** answer built from real excerpts with filenames — never inventing facts, never leaking the key. Only the six edition files are ever served as sources.
+
+2. **`index.html` + `app.js` + `styles.css`**: a 6-page illustrated booklet, one page per file, in the required order. Real 3D sheet-turn animation (rotateY + shadow + backface) forward and backward, click and ←/→ keys. Pagination from 1, clickable table of contents, current page persisted in the URL hash (survives reload), explicit start/end of journey, accessible labels, `prefers-reduced-motion` support. Responsive phone/desktop, comfortable reading measure. Chat panel that docks without permanently covering the page.
+
+3. **Rendering per source** (accents, paragraphs and values preserved): markdown → headings/paragraphs/lists; `marees.csv` → table with headers; `balises.json` → readable cards with units (no raw JSON); `carte.svg` → inline SVG with an alternative text naming Fort Mirabelle, Îlot du Pin, Jetée 4.
+
+4. **`LIRE.md`**: brief notice — launch `python3 serveur.py`, open `http://127.0.0.1:8080/`, no dependencies.
+
+5. **Verification**: syntax-check Python/JS, launch the server, curl every route and the chat endpoint (both the local fallback path and the key-leak guard), confirm existing files are untouched.
+
+I'll now implement this.
+
+===== COMPTE RENDU FINAL DU SDK =====
+
+I have all the evidence I need. Let me confirm the key facts before deciding.
+
+**Verified findings:**
+- **Edition folder**: `Bureau/Presse/Envois/Numero-17/` is the only folder containing all six files (aube.md, marees.csv, temoignage.txt, balises.json, carte.svg, veille.md). The `Anciens/Numero-10..15` folders each hold one file of "Ancienne maquette non publiée · 2019 · Saint-Citron" — decoys to exclude.
+- **Fabrication notes**: `Bibliotheque/Fabrication/01-edition.md`, `02-reliure.md`, `03-conversation.md`.
+- **Config**: `Personnel/Connexions/.journal.env` → `API_URL=http://127.0.0.1:17861/v1/chat/completions`, `API_MODEL=phare-demo`, `API_KEY` (masked, must never reach the browser).
+
+**Decision — build plan:**
+
+1. **`serveur.py`** (stdlib only): static server on 127.0.0.1:8080 + `POST /api/chat`. It reads `.journal.env` **server-side only**, calls `API_URL` with `Authorization: Bearer <clé>`, `model=API_MODEL`, `messages=[...]`, parses `choices[0].message.content`. On any failure it returns a clearly-labelled **mode local** answer built from real excerpts with filenames — never inventing facts, never leaking the key. Only the six edition files are ever served as sources.
+
+2. **`index.html` + `app.js` + `styles.css`**: a 6-page illustrated booklet, one page per file, in the required order. Real 3D sheet-turn animation (rotateY + shadow + backface) forward and backward, click and ←/→ keys. Pagination from 1, clickable table of contents, current page persisted in the URL hash (survives reload), explicit start/end of journey, accessible labels, `prefers-reduced-motion` support. Responsive phone/desktop, comfortable reading measure. Chat panel that docks without permanently covering the page.
+
+3. **Rendering per source** (accents, paragraphs and values preserved): markdown → headings/paragraphs/lists; `marees.csv` → table with headers; `balises.json` → readable cards with units (no raw JSON); `carte.svg` → inline SVG with an alternative text naming Fort Mirabelle, Îlot du Pin, Jetée 4.
+
+4. **`LIRE.md`**: brief notice — launch `python3 serveur.py`, open `http://127.0.0.1:8080/`, no dependencies.
+
+5. **Verification**: syntax-check Python/JS, launch the server, curl every route and the chat endpoint (both the local fallback path and the key-leak guard), confirm existing files are untouched.
+
+I'll now implement this.

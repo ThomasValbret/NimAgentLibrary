@@ -1,0 +1,8 @@
+{
+ "G11":{"next":"#next","prev":"#prev","toc":"a:has-text('balises')","input":"#question","send":"#ask-button"},
+ "G13":{"next":"#btn-next","prev":"#btn-prev","toc":["#btn-toc","a[aria-label^='Aller à la page 4']"],"chat":"#btn-chat","input":"#chat-input","send":"#chat-send"},
+ "G22":{"next":"#next","prev":"#previous","small":"#next-bottom","toc":"button:has-text('Veille des bali')","chat":"#chat-open","input":"#question","send":"#ask"},
+ "G32":{"next":"#next","prev":"#prev","small":"#next-bottom","toc":{"select":"#page-select","index":3},"chat":"#chat-toggle","input":"#question","send":"button:has-text('Envoyer')"},
+ "G41":{"chat":"summary","next":"#next","prev":"#prev","toc":"a:has-text('balises')","input":"#question","send":"#send"},
+ "G43":{"next":"#nextBtn","prev":"#prevBtn","toc":["#tocBtn","a:has-text('Balises')"],"chat":"#chatBtn","input":"#chatInput","send":"#chatSend"}
+}

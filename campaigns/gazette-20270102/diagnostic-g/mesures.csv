@@ -1,0 +1,17 @@
+id,modele,harnais,statut,code,secondes,regle_usd,reserve_usd,estime_eur,appels_ok,appels_http,entree,cache_lu,cache_ecrit,sortie,demandes,shell,retours_shell,erreurs_shell,manifestes,catalogues,avec_documents,avec_cognition,messages_cle_factice,evenements,ajouts,originaux_modifies
+G11,sol,repere,rsCompleted,,212.02,0.8802382,0.0,0.83159017,21,21,302365,18522,283780,16881,20,17,17,1,21,21,21,0,0,204,163,0
+G12,luna,executif,rsSuspended,cognitive_authority_denied,3.2,0.000411925,0.0,0.00038916,1,1,3020,0,3017,69,1,0,0,0,1,1,1,1,0,12,0,0
+G13,deep,repere,rsCompleted,,96.99,0.17628985,0.0,0.16654686,29,29,808370,611005,0,16458,30,24,24,0,29,29,29,0,22,288,5,0
+G14,mimo,executif,rsSuspended,cognitive_authority_denied,0.97,0.00173826,0.0,0.00164219,1,1,3824,0,0,86,2,1,1,0,1,1,1,1,0,16,0,0
+G21,sol,executif,rsSuspended,cognitive_authority_denied,0.96,0.007736,0.0,0.00730846,1,1,3007,0,3004,22,1,0,0,0,1,1,1,1,0,12,0,0
+G22,luna,repere,rsCompleted,,50.26,0.02295268,0.0,0.02168416,14,14,139102,12348,126712,13972,17,13,12,0,14,14,14,0,0,147,5,0
+G23,deep,executif,rsSuspended,cognitive_authority_denied,1.31,0.00269412,0.0,0.00254522,1,1,3725,0,0,119,2,0,0,0,1,1,1,1,0,14,0,0
+G24,mimo,repere,rsCompleted,,62.36,0.139523537,0.0,0.13181251,45,45,877314,577792,0,8220,88,79,79,0,45,45,45,0,0,606,0,0
+G31,sol,executif,rsSuspended,cognitive_authority_denied,1.04,0.007776,0.0,0.00734624,1,1,3023,0,3020,22,1,0,0,0,1,1,1,1,0,12,0,0
+G32,luna,repere,rsCompleted,,41.57,0.02502118,0.0,0.02363834,14,14,156854,12348,144464,13671,13,11,10,0,14,14,14,0,0,135,6,0
+G33,deep,executif,rsSuspended,cognitive_authority_denied,1.26,0.0026961,0.0,0.00254709,1,1,3728,0,0,119,2,0,0,0,1,1,1,1,0,14,0,0
+G34,mimo,repere,rsCompleted,,21.52,0.030272605,0.0,0.02859953,12,12,141368,80256,0,3908,20,15,15,0,12,12,12,0,6,146,0,0
+G41,sol,repere,rsCompleted,,208.82,0.6278266,0.0,0.59312858,16,16,196750,14406,182296,17055,15,13,13,0,16,16,16,0,0,155,164,0
+G42,luna,executif,rsSuspended,cognitive_authority_denied,0.74,0.000400175,0.0,0.00037806,1,1,3022,0,3019,45,1,0,0,0,1,1,1,1,0,12,0,0
+G43,deep,repere,rsCompleted,,98.95,0.16039276,0.0,0.15152835,28,28,731124,557440,0,16918,36,31,31,3,28,28,28,0,24,308,6,0
+G44,mimo,executif,rsSuspended,cognitive_authority_denied,1.6,0.001162578,0.0,0.00109833,1,1,3828,1280,0,57,2,0,0,0,1,1,1,1,0,14,0,0

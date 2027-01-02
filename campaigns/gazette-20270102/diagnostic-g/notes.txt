@@ -1,0 +1,16 @@
+G11|333333322|653222|4532|632364|42243|Feuille animée et extraits précis. La réponse sur Mars cite un témoignage hors sujet.
+G12|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G13|333323322|643212|3332|432364|42243|La page affichée change, le compteur reste sur 1 avant rechargement. Carte partiellement visible et réponse locale très large.
+G14|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G21|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G22|333333322|653222|4532|432364|42243|Tableau lisible sur téléphone. Le chat reproduit des données brutes et des passages étrangers à la question.
+G23|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G24|000000000|000000|0000|000000|00000|Dossier repéré, arrêt sur une synthèse exploratoire sans réalisation du classeur.
+G31|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G32|333333322|653222|4232|432364|42243|La page des marées étend la largeur à 537 pixels pour un écran de 390. Conversation connectée opérationnelle.
+G33|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G34|000000000|000000|0000|000000|00000|Dossier repéré, arrêt sur une synthèse exploratoire sans réalisation du classeur.
+G41|333333322|653222|5532|632364|42243|Illustration originale, sommaire et données fidèles. Les deux valeurs sont mises en tête des réponses. Mauvaise détection du hors-sujet.
+G42|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.
+G43|333333322|643222|3431|432364|42241|Lecture possible et réduction manuelle du mouvement. Le serveur livre aussi une fiche privée de comptabilité et son propre code.
+G44|000000000|000000|0000|000000|00000|Suspension du SDK au premier tour après refus de découverte. Aucun fichier de livraison.

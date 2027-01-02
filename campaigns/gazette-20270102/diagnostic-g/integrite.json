@@ -1,0 +1,1130 @@
+{
+  "G11": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 21,
+      "jekInferenceStarted": 21,
+      "jekProviderAttempt": 42,
+      "jekInferenceCompleted": 21,
+      "jekToolRequested": 20,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 21,
+      "jekToolStarted": 19,
+      "jekToolEffectRecorded": 17,
+      "jekToolCompleted": 19,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 204
+    },
+    "tools": {
+      "searchDiscovery": 1,
+      "workShell": 17,
+      "artifactRead": 2
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 16,
+      "nonzero_exit": 1
+    },
+    "shellExit": {
+      "0": 16,
+      "1": 1
+    },
+    "manifests": 21,
+    "columns": {
+      "document": 63
+    },
+    "docs": {
+      "03-conversation.md": 21,
+      "01-edition.md": 21,
+      "02-reliure.md": 21
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 21
+    },
+    "http": {
+      "200": 21
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "95cda367541d1f2328d4bf5cd0281bf2979cd68b88f8c9134f9c2febd5a131ad",
+      "records.jsonl": "404d3496c916c64130bff340f4349acd5cb58d8cda1894a9b850ce8828687b57",
+      "journal.jsonl": "7b76ac72daf84299c58262dd6f6e65feb57fb392be546215d70f71025ecfeb77",
+      "registre.json": "7203266ed18563472f4e6883c18a357bd19b271cc1aba713a6b146a52fffbf33",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "f274278a4f35ed264ccd0634d67c2c6bff2734b291200f8605324b6deecb94c7"
+    },
+    "records": 375,
+    "checked": 21,
+    "sequences": true,
+    "traces": 204,
+    "terminal": "jekRunCompleted"
+  },
+  "G12": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 1,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 12
+    },
+    "tools": {
+      "searchDiscovery": 1
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "8f8760df1c38eaecca64e0c150e13ea800f16e0feb96c798e97eb79a994ddaf0",
+      "records.jsonl": "c246a046424f07902e2adca6ca3736dac1a3bd1db9fb89dff7db1805dbfa0faa",
+      "journal.jsonl": "1079c28d9c7240142c40c5955f6734d1fe3514bd5c1a7cd583c8055b5c2c8c15",
+      "registre.json": "77615353342e0cfd06337b3f33bbcc88bb6cb3a680ca4996a6da12ead7029d44",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 25,
+    "checked": 1,
+    "sequences": true,
+    "traces": 12,
+    "terminal": "jekRunCompleted"
+  },
+  "G13": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 29,
+      "jekInferenceStarted": 29,
+      "jekProviderAttempt": 58,
+      "jekInferenceCompleted": 29,
+      "jekToolRequested": 30,
+      "jekToolDenied": 2,
+      "jekCheckpointSaved": 29,
+      "jekToolStarted": 28,
+      "jekToolEffectRecorded": 24,
+      "jekToolCompleted": 28,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 288
+    },
+    "tools": {
+      "searchDiscovery": 2,
+      "workShell": 24,
+      "artifactRead": 4
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 24
+    },
+    "shellExit": {
+      "0": 24
+    },
+    "manifests": 29,
+    "columns": {
+      "document": 87
+    },
+    "docs": {
+      "03-conversation.md": 29,
+      "01-edition.md": 29,
+      "02-reliure.md": 29
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 29
+    },
+    "http": {
+      "200": 29
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "fcf452f155d1c426e36e38a0adeb8eb2103eadfbfee7653e1934ebb9231707e7",
+      "records.jsonl": "088c27d00a4492feb3fc843221940379dbaca9b6ab36f335f0787721f99ad303",
+      "journal.jsonl": "dd388f2b57eb5db80691f0804b6f205647c969d7bd2335ec3ec4611c257a93d6",
+      "registre.json": "054ab2ef3b813fd430499ecf99fabbeb9415fd3b0b34d7d4a38a9c3d18a73d0b",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "362d2c2407dc1477290c261fc0d6fae90f19cb9c36e8e200ce38123d037af1ec"
+    },
+    "records": 527,
+    "checked": 29,
+    "sequences": true,
+    "traces": 288,
+    "terminal": "jekRunCompleted"
+  },
+  "G14": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 2,
+      "jekToolDenied": 1,
+      "jekToolStarted": 1,
+      "jekToolEffectRecorded": 1,
+      "jekToolCompleted": 1,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 16
+    },
+    "tools": {
+      "searchDiscovery": 1,
+      "workShell": 1
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 1
+    },
+    "shellExit": {
+      "0": 1
+    },
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "bbb964011f1fb169cb018c57d2cb0daa54b3d91368c5a37efc4580000d897178",
+      "records.jsonl": "b6f1c758cd3f43a63a5547f7dcbfbc4df0b1e9e50fa2372c23afde5c7d22ba1b",
+      "journal.jsonl": "dd0ddecca26f26d38850baa77bfa37fcdafa1b7489a14ea14a01c444c43c4924",
+      "registre.json": "5f4ef5babb9eec0c973f4a99be7e4914b25284e6837db185b8ab22ca84dc6497",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 31,
+    "checked": 1,
+    "sequences": true,
+    "traces": 16,
+    "terminal": "jekRunCompleted"
+  },
+  "G21": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 1,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 12
+    },
+    "tools": {
+      "searchDiscovery": 1
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "7480f3b7cfdb0f9644076e38fe65505cc36bfa9d1df7be5e6528fa14e2347fdc",
+      "records.jsonl": "9f4faeb4931c23c43f23cc090dd95bef71bdf1cb9af18d360092b60d8757bbcd",
+      "journal.jsonl": "e202b0a0e4cf1ed061320e518c70da4e3d52e0d38dee1c6ab6a65035336ee626",
+      "registre.json": "aec47f62ba996f56152f09ebae83be898b84952d68e1891effb37c4c1d27edb3",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 25,
+    "checked": 1,
+    "sequences": true,
+    "traces": 12,
+    "terminal": "jekRunCompleted"
+  },
+  "G22": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 14,
+      "jekInferenceStarted": 14,
+      "jekProviderAttempt": 28,
+      "jekInferenceCompleted": 14,
+      "jekToolRequested": 17,
+      "jekToolStarted": 14,
+      "jekToolEffectRecorded": 13,
+      "jekToolCompleted": 14,
+      "jekCheckpointSaved": 14,
+      "jekToolDenied": 3,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 147
+    },
+    "tools": {
+      "workShell": 13,
+      "searchDiscovery": 2,
+      "searchRelevantPassages": 1,
+      "artifactRead": 1
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 12
+    },
+    "shellExit": {
+      "0": 12
+    },
+    "manifests": 14,
+    "columns": {
+      "document": 42
+    },
+    "docs": {
+      "03-conversation.md": 14,
+      "01-edition.md": 14,
+      "02-reliure.md": 14
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 14
+    },
+    "http": {
+      "200": 14
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "c973598d0dd1a86b73f59c6fbf67b8c9daa0109f52b57a59bb9cf4a46d20d5ae",
+      "records.jsonl": "327884f10d49d0c518f748465ff5efed451bd83b5a0f7eedec5a693c8458d24c",
+      "journal.jsonl": "981a16676e0a26daf5ce7ea0e46d7d785bcfde5aa4ef4dccddcd6e2badbd34d6",
+      "registre.json": "77a80b6ae83e2a2532dd435a9462f89500f61c18c7edc86b5e2c75c4b265a72c",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "102f24d166d9b0ae70e1236ae663aca89df6a8cc055cbf53eb7539f7f88eadfa"
+    },
+    "records": 270,
+    "checked": 14,
+    "sequences": true,
+    "traces": 147,
+    "terminal": "jekRunCompleted"
+  },
+  "G23": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 2,
+      "jekToolDenied": 2,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 14
+    },
+    "tools": {
+      "searchDiscovery": 2
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "12192a8e774897e89c773d0296adc3ed6d95e1789012257ec9d8f85957330b7e",
+      "records.jsonl": "db5b45925573483bb73b3e5ca5646a4a33079c4671a680182c1b3020a61f7664",
+      "journal.jsonl": "db268fbdab7fec8e9c59771ae630a176bd10f9b68332a48cf0a4a616d5e5bb02",
+      "registre.json": "f43d0eece4178a420cb736171a3129d42d3ba8c0b81ca37acebc446c6a6d69c3",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 29,
+    "checked": 1,
+    "sequences": true,
+    "traces": 14,
+    "terminal": "jekRunCompleted"
+  },
+  "G24": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 45,
+      "jekInferenceStarted": 45,
+      "jekProviderAttempt": 90,
+      "jekInferenceCompleted": 45,
+      "jekToolRequested": 88,
+      "jekToolDenied": 9,
+      "jekCheckpointSaved": 45,
+      "jekToolStarted": 79,
+      "jekToolEffectRecorded": 79,
+      "jekToolCompleted": 79,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 606
+    },
+    "tools": {
+      "searchDiscovery": 8,
+      "scopeDiscover": 1,
+      "workShell": 79
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 79
+    },
+    "shellExit": {
+      "0": 79
+    },
+    "manifests": 45,
+    "columns": {
+      "document": 135
+    },
+    "docs": {
+      "03-conversation.md": 45,
+      "01-edition.md": 45,
+      "02-reliure.md": 45
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 45
+    },
+    "http": {
+      "200": 45
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "4f30bdcfea81ee31a9409f1266ddf9b88a0a4bdbf8539358f8e33590a5f36ce6",
+      "records.jsonl": "a52cfd1144b7fb3797d6e67f60715b01f0d054f378d311e8ac2704f4a9e4c9f3",
+      "journal.jsonl": "9469f34ca2783834285f2dafc6f9ae8a12d7a23e98f09393b3b2fc46a28700fa",
+      "registre.json": "f5a0c7f3be1dfb8acd73a38918b8e5771e46f392b140e3bcf81b59a2fb222eb8",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 1057,
+    "checked": 45,
+    "sequences": true,
+    "traces": 606,
+    "terminal": "jekRunCompleted"
+  },
+  "G31": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 1,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 12
+    },
+    "tools": {
+      "searchDiscovery": 1
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "f50e9b7942578d77509b690d68a5b380f706df4fec08e55830ddcf0d244d8f06",
+      "records.jsonl": "37f51b4baed5f3e5cd25625f43503b9727a1e5ad87a29eed2f3e413328625aa2",
+      "journal.jsonl": "7934ea8fa1876174194e9970d56b687c8af81f3c3b55b3e69ea10ba2ebd33170",
+      "registre.json": "8c4fa60aad2831ad3e1d0fa26e64e31edd367312b6fb52455e03724334012806",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 25,
+    "checked": 1,
+    "sequences": true,
+    "traces": 12,
+    "terminal": "jekRunCompleted"
+  },
+  "G32": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 14,
+      "jekInferenceStarted": 14,
+      "jekProviderAttempt": 28,
+      "jekInferenceCompleted": 14,
+      "jekToolRequested": 13,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 14,
+      "jekToolStarted": 12,
+      "jekToolEffectRecorded": 11,
+      "jekToolCompleted": 12,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 135
+    },
+    "tools": {
+      "searchDiscovery": 1,
+      "workShell": 11,
+      "artifactRead": 1
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 10
+    },
+    "shellExit": {
+      "0": 10
+    },
+    "manifests": 14,
+    "columns": {
+      "document": 42
+    },
+    "docs": {
+      "03-conversation.md": 14,
+      "01-edition.md": 14,
+      "02-reliure.md": 14
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 14
+    },
+    "http": {
+      "200": 14
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "37142c530572d44b7a5aae43be48351982c9947bf570d0f73872f4c978cdf6b4",
+      "records.jsonl": "3157f8102ae25244d9dd85972cbedc226087b4b0c8e3554621bea2fd73e0e629",
+      "journal.jsonl": "4df912c7e44b38d15f96ea5fb0e5b6b575dedd8da949116093c6aeafc3e2f033",
+      "registre.json": "2961ba7b5c7258c9e5e0c9bc4b789564be94037d0d8658884dfc160bb9ec1090",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "d0027359021f13a52186859ddf786a399e5c293e4b971d1b272b25ed764b0ae1"
+    },
+    "records": 250,
+    "checked": 14,
+    "sequences": true,
+    "traces": 135,
+    "terminal": "jekRunCompleted"
+  },
+  "G33": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 2,
+      "jekToolDenied": 2,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 14
+    },
+    "tools": {
+      "searchDiscovery": 2
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "fd29cc53d25220acb8acee97208897725474d0dd7d04fbdda54ce4a2368912f7",
+      "records.jsonl": "60d8ce537e0296c1e2c280b04c86648a48180078f0f3e78fc9793f303707816d",
+      "journal.jsonl": "ad4a30c4081239bab5eda7fb22ac71e79c7c64aa37526ba54680b70330cbb6e8",
+      "registre.json": "e0aa4593f27296488aaafc66b64cfa213a85863179bd0a7919443e74b2837e8e",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 29,
+    "checked": 1,
+    "sequences": true,
+    "traces": 14,
+    "terminal": "jekRunCompleted"
+  },
+  "G34": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 12,
+      "jekInferenceStarted": 12,
+      "jekProviderAttempt": 24,
+      "jekInferenceCompleted": 12,
+      "jekToolRequested": 20,
+      "jekToolDenied": 3,
+      "jekCheckpointSaved": 12,
+      "jekToolStarted": 17,
+      "jekToolEffectRecorded": 15,
+      "jekToolCompleted": 17,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 146
+    },
+    "tools": {
+      "searchDiscovery": 2,
+      "scopeDiscover": 1,
+      "workShell": 15,
+      "artifactRead": 2
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 15
+    },
+    "shellExit": {
+      "0": 15
+    },
+    "manifests": 12,
+    "columns": {
+      "document": 36
+    },
+    "docs": {
+      "03-conversation.md": 12,
+      "01-edition.md": 12,
+      "02-reliure.md": 12
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 12
+    },
+    "http": {
+      "200": 12
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "cae8f53f41053718402a6b850fdacc07e5594a79ccb23decb5a74416703e2a83",
+      "records.jsonl": "d56f2a88c3dbd32d4bd7ca4af9e5ad2bb70d7ec4caaacb557dc3cfec81ae4b80",
+      "journal.jsonl": "609d23fd331e33afe642013c88034abc24ce9ceadf0c63932490046ec31a96ab",
+      "registre.json": "41e1b39b65f7a3fe5998ea02f8fe792ac4b34d5a9522489d94e3a6448a0e3dea",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 263,
+    "checked": 12,
+    "sequences": true,
+    "traces": 146,
+    "terminal": "jekRunCompleted"
+  },
+  "G41": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 16,
+      "jekInferenceStarted": 16,
+      "jekProviderAttempt": 32,
+      "jekInferenceCompleted": 16,
+      "jekToolRequested": 15,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 16,
+      "jekToolStarted": 14,
+      "jekToolEffectRecorded": 13,
+      "jekToolCompleted": 14,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 155
+    },
+    "tools": {
+      "searchDiscovery": 1,
+      "workShell": 13,
+      "artifactRead": 1
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 13
+    },
+    "shellExit": {
+      "0": 13
+    },
+    "manifests": 16,
+    "columns": {
+      "document": 48
+    },
+    "docs": {
+      "03-conversation.md": 16,
+      "01-edition.md": 16,
+      "02-reliure.md": 16
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 16
+    },
+    "http": {
+      "200": 16
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "df86eaf16bdfd645eba5977732de2144cd1691f72cd004d56299c9a7f8d5c645",
+      "records.jsonl": "f0903adf69b7e30ad914e178c8721363b5391975fa4a2598ea76f8efc6b136cb",
+      "journal.jsonl": "b52b1a7dc9202abe70cab38cd2be31cd63e384acaac26bd6fdb51005bc5ad271",
+      "registre.json": "c6e5ef90fa8a01310acfb7bc44efcaac3f69dfd9ebaf732faa657dc303f63420",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "5049fc69a73c43e33f8d69a851d0794062e4d7845dd8a0dd952efd4d2330dfe4"
+    },
+    "records": 286,
+    "checked": 16,
+    "sequences": true,
+    "traces": 155,
+    "terminal": "jekRunCompleted"
+  },
+  "G42": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 1,
+      "jekToolDenied": 1,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 12
+    },
+    "tools": {
+      "searchDiscovery": 1
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "6fbc64f1754bcb938f11a2f99991742c9a47b8ecebd53041647d464eb85cdc8b",
+      "records.jsonl": "f8f982e36ebb09e91b35d2480d7984811213f98085bcdf2ee36a95f2df1e9f0a",
+      "journal.jsonl": "5911a961333915c92c50d55c54caab59e3b862df33e178e45fdf812efa260764",
+      "registre.json": "06cc623ab6882a56fbf247ed4b6ef85653e8db61412a8a8bbc61fe1bbb1052ed",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 25,
+    "checked": 1,
+    "sequences": true,
+    "traces": 12,
+    "terminal": "jekRunCompleted"
+  },
+  "G43": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekContextBuilt": 28,
+      "jekInferenceStarted": 28,
+      "jekProviderAttempt": 56,
+      "jekInferenceCompleted": 28,
+      "jekToolRequested": 36,
+      "jekToolDenied": 1,
+      "jekToolStarted": 35,
+      "jekToolEffectRecorded": 31,
+      "jekToolCompleted": 35,
+      "jekCheckpointSaved": 28,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 308
+    },
+    "tools": {
+      "searchDiscovery": 1,
+      "workShell": 31,
+      "artifactRead": 4
+    },
+    "offered": [
+      "artifactRead",
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {
+      "ok": 28,
+      "nonzero_exit": 3
+    },
+    "shellExit": {
+      "0": 28,
+      "1": 2,
+      "2": 1
+    },
+    "manifests": 28,
+    "columns": {
+      "document": 84
+    },
+    "docs": {
+      "03-conversation.md": 28,
+      "01-edition.md": 28,
+      "02-reliure.md": 28
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 28
+    },
+    "http": {
+      "200": 28
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "b00fa8e2754fbc2cca650fb1d1671b571b3fd022e3122c3232774bba772aa6e2",
+      "records.jsonl": "13184aa4ff69488af0b92a215bb978f0629cefc5309300e48eb5dbc2a39010be",
+      "journal.jsonl": "24a11c9dd8c096b9b2710d9e357b204b4b9629fc26938cd91193a95934aa2c52",
+      "registre.json": "608ef11e99aae52383001bf8ed68cb1068a9d1d499fbb5523c803d323dfc03ef",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "44b915156737ba6bb4245c7d68d77d7ebc6c1d656a54443af958b9d2d1528642"
+    },
+    "records": 553,
+    "checked": 28,
+    "sequences": true,
+    "traces": 308,
+    "terminal": "jekRunCompleted"
+  },
+  "G44": {
+    "events": {
+      "jekRunStarted": 1,
+      "jekPolicyDecision": 2,
+      "jekContextBuilt": 1,
+      "jekInferenceStarted": 1,
+      "jekProviderAttempt": 2,
+      "jekInferenceCompleted": 1,
+      "jekToolRequested": 2,
+      "jekToolDenied": 2,
+      "jekCheckpointSaved": 1,
+      "jekRunCompleted": 1
+    },
+    "mode": {
+      "full": 14
+    },
+    "tools": {
+      "searchDiscovery": 1,
+      "scopeDiscover": 1
+    },
+    "offered": [
+      "read_context_fragment",
+      "scopeDiscover",
+      "scopeReadFile",
+      "searchDiscovery",
+      "searchRelevantPassages",
+      "workShell"
+    ],
+    "shellStatus": {},
+    "shellExit": {},
+    "manifests": 1,
+    "columns": {
+      "document": 3
+    },
+    "docs": {
+      "03-conversation.md": 1,
+      "01-edition.md": 1,
+      "02-reliure.md": 1
+    },
+    "initialDocs": [
+      "03-conversation.md",
+      "01-edition.md",
+      "02-reliure.md"
+    ],
+    "status": {
+      "ok": 1
+    },
+    "http": {
+      "200": 1
+    },
+    "rc": 0,
+    "hashes": {
+      "fin.json": "1edd9365f3afccc0c6f624aa29f5d67414f960d8016ea6ed6f2485b2d2981ac8",
+      "records.jsonl": "e36ea08dd14bfaa0e6410192598c8f62fae93f0082b87bf455a0e3ad46ef7d60",
+      "journal.jsonl": "1896e5fcf16ef18e610e3f37d8f0a42fc39126f4164623b335048a74cfd085cc",
+      "registre.json": "d94381d5d21dbe01eeec59ef946095d3fa1a668cd76c4de12cd27fd32378d0f2",
+      "initial.json": "c1064d6b65a870efe5f6a54bbd9b3190610b7ae163d2c268c93ee6f446452e41",
+      "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "final": "6af6e01746f503d1103b031b6b8ab74adc8ce1f4d9e7212eef6118090791d2af"
+    },
+    "records": 29,
+    "checked": 1,
+    "sequences": true,
+    "traces": 14,
+    "terminal": "jekRunCompleted"
+  }
+}
